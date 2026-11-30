@@ -18,7 +18,7 @@ const contrato: Record<string, Acao[]> = {
   "crm.atendimento.followup": ["visualizar", "editar"],
   "crm.atendimento.configuracoes": ["visualizar", "editar"],
   "crm.atendimento.modelos": ["visualizar", "adicionar", "editar", "excluir"],
-  "crm.atendimento.automacoes": ["visualizar"],
+  "crm.atendimento.automacoes": ["visualizar", "editar"],
   "crm.atendimento.canais": ["visualizar"],
   "crm.atendimento.equipe": ["visualizar"],
   "crm.atendimento.conversas": ["visualizar", "adicionar"],
