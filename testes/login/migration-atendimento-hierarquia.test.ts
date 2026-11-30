@@ -1,13 +1,18 @@
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
 import { CAPACIDADES_ATENDIMENTO, NOVAS_CAPACIDADES_ATENDIMENTO } from "@/lib/permissoes/atendimento";
-import { provarAtendimentoHierarquia } from "./prova-atendimento-hierarquia-banco";
+import { CAPACIDADES_POSTERIORES_A_HIERARQUIA, provarAtendimentoHierarquia } from "./prova-atendimento-hierarquia-banco";
 
 const arquivo = "prisma/migrations/20261021120000_atendimento_permissoes_hierarquia/migration.sql";
 it("mantém o mapa da migration alinhado ao contrato e não revoga sessões humanas", async () => {
   const sql = await readFile(arquivo, "utf8");
   const conferencia = await readFile("scripts/atendimento-permissoes-hierarquia-conferencia.sql", "utf8");
-  for (const [capacidade, regra] of Object.entries(NOVAS_CAPACIDADES_ATENDIMENTO)) {
+  for (const capacidade of CAPACIDADES_POSTERIORES_A_HIERARQUIA) {
+    expect(Object.hasOwn(NOVAS_CAPACIDADES_ATENDIMENTO, capacidade)).toBe(true);
+    expect(sql).not.toContain(`'${capacidade}'`);
+    expect(conferencia).not.toContain(`'${capacidade}'`);
+  }
+  for (const [capacidade, regra] of Object.entries(NOVAS_CAPACIDADES_ATENDIMENTO).filter(([capacidade]) => !CAPACIDADES_POSTERIORES_A_HIERARQUIA.includes(capacidade as never))) {
     const origens = regra.origens.map(o => `'${o}'`).join(",");
     expect(sql).toContain(`('${capacidade}','${regra.recurso}','${regra.acao}',ARRAY[${origens}]`);
     expect(conferencia).toContain(`('${capacidade}','${regra.recurso}','${regra.acao}',ARRAY[${origens}]`);

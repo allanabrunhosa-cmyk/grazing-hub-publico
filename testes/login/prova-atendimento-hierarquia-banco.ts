@@ -5,6 +5,10 @@ import { resolverPermissoesAtendimento } from "../../src/lib/permissoes/atendime
 import type { Excecoes, Permissoes } from "../../src/lib/permissoes/catalogo";
 
 const marcador = "atendimento-permissoes-hierarquia-20261021";
+/** Capacidades criadas depois da migration de 21/10. Ela não as conhece: nascem negadas
+ * e só valem quando concedidas no HUB, por isso ficam fora da equivalência antes/depois. */
+export const CAPACIDADES_POSTERIORES_A_HIERARQUIA: readonly CapacidadeAtendimento[] = ["automacoes.editar"];
+const comparadas = Object.keys(CAPACIDADES_ATENDIMENTO).filter(c => !CAPACIDADES_POSTERIORES_A_HIERARQUIA.includes(c as CapacidadeAtendimento));
 type Perfil = { id: string; permissoes: Permissoes; sistema?: string };
 type Pessoa = { id: string; perfil: string | null; excecoes?: Excecoes; excluido?: boolean; ativo?: boolean };
 type Linha = { id: string; permissoes: Permissoes | null; excecoes: Excecoes; perfilSistema: string | null; sessaoVersao: number; updatedAt: Date };
@@ -68,7 +72,7 @@ async function snapshot(banco: Client) {
   return resultado;
 }
 function efetivas(linha: Linha, granulares: boolean, hierarquia: boolean) {
-  return resolverPermissoesAtendimento({ ...linha, permissoesGranulares: granulares, permissoesHierarquia: hierarquia });
+  return resolverPermissoesAtendimento({ ...linha, permissoesGranulares: granulares, permissoesHierarquia: hierarquia }).filter(c => !CAPACIDADES_POSTERIORES_A_HIERARQUIA.includes(c));
 }
 async function preparar(banco: Client, sinal: boolean | "ausente" | "inusitado") {
   const sufixo = `${Date.now()}_${Math.random().toString(16).slice(2, 10)}`;
@@ -112,7 +116,7 @@ export async function provarAtendimentoHierarquia({ url, sql, conferencia }: { u
         for (const linha of depois) {
           assert.deepEqual(efetivas(linha, g, true).sort(), esperadas.get(linha.id)!.sort(), `${sinal}:${linha.id}`);
           assert.equal(linha.sessaoVersao, 7, "A migração não deve encerrar sessões humanas.");
-          comparacoes += Object.keys(CAPACIDADES_ATENDIMENTO).length;
+          comparacoes += comparadas.length;
         }
         assert.deepEqual((await banco.query(`SELECT id FROM ${integracao}.identidade ORDER BY id`)).rows, idsAntes, "Filtro da view precisa permanecer igual.");
         assert.deepEqual((await banco.query(`SELECT relowner,relacl,reloptions FROM pg_class WHERE oid='${integracao}.identidade'::regclass`)).rows[0], viewAntes);
@@ -175,6 +179,6 @@ export async function provarAtendimentoHierarquia({ url, sql, conferencia }: { u
         cenarios++;
       } finally { await banco.query("ROLLBACK"); }
     }
-    return { cenarios, pessoasPorCenario: pessoas.length, capacidades: Object.keys(CAPACIDADES_ATENDIMENTO).length, comparacoes, dadosReais: 0, sessoesPreservadas: true };
+    return { cenarios, pessoasPorCenario: pessoas.length, capacidades: comparadas.length, comparacoes, dadosReais: 0, sessoesPreservadas: true };
   } finally { await banco.end(); }
 }

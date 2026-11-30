@@ -114,6 +114,12 @@ mantêm allowlists próprias. O servidor relê permissões em cada ação da ses
 A exclusão na lista usa o X e a confirmação existente;
 o servidor revoga as sessões e preserva o histórico e o último administrador.
 
+A migration `20261021120000_atendimento_permissoes_hierarquia` só conhece as capacidades
+de 21/10. Capacidade criada depois nasce negada para todos e só vale quando marcada na
+matriz. Registrá-la em `CAPACIDADES_POSTERIORES_A_HIERARQUIA`
+(`testes/login/prova-atendimento-hierarquia-banco.ts`), sem editar a migration aplicada.
+Exemplo: `automacoes.editar` (Notificações de pedidos → Editar).
+
 Pedidos segue o mesmo contrato de entrada dedicada de Etiquetas, com identidade e
 allowlist de páginas próprias. Consultar [host de Pedidos](../pedidos-subdominio.md) e
 `testes/vendas/pedidos-hostname.test.ts` ao alterar hosts, origem ou rotas do gestor.
