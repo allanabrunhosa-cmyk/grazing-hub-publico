@@ -241,6 +241,6 @@ it("prepara os campos Raspberry no perfil sem declarar conexão ou imprimir", as
 
 it("acesso direto à seção de configuração não oferece formulário ao leitor", () => {
   render(<EtiquetasClient dedicado secao="configuracoes" produtos={[]} historico={[]} admin={false} responsaveis={[]} caminhoBase="/" loja={{ fusoHorario: "America/Sao_Paulo", maximoCopiasEtiqueta: 10 }} perfil={null} paginaHistorico={{ pagina: 1, porPagina: 25, total: 0 }} abaInicial="imprimir" />);
-  expect(screen.getByRole("status").textContent).toContain("administrador ativo");
+  expect(screen.getByRole("status").textContent).toContain("exige a permissão Produção › Pontos de impressão");
   expect(screen.queryByRole("button", { name: "Salvar perfil" })).toBeNull();
 });

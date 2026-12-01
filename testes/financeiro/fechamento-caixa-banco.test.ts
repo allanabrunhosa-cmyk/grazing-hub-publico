@@ -54,7 +54,7 @@ describe.skipIf(process.env.FECHAMENTO_BANCO_TESTE !== "1")("fechamento do mês 
   const baixar = (id: string, dia: string) => baixarLancamento({ lancamentoId: id, contaBancariaId: "conta", dataPagamento: new Date(`${dia}T12:00:00`) });
 
   it("só administrador fecha, e apenas mês encerrado e posterior ao último fechamento", async () => {
-    await expect(fechar("2026-09", comum)).rejects.toThrow("Somente administradores");
+    await expect(fechar("2026-09", comum)).rejects.toThrow("exige a permissão Financeiro › Fluxo de caixa");
     await expect(fechar("2026-11")).rejects.toThrow("já terminou");
     await expect(fechar("2026-13")).rejects.toThrow("mês válido");
     expect(await fechar("2026-09")).toEqual({ fechadoAte: "2026-09-30", mes: "2026-09" });
@@ -78,7 +78,7 @@ describe.skipIf(process.env.FECHAMENTO_BANCO_TESTE !== "1")("fechamento do mês 
 
   it("reabre o último mês com motivo, recua o bloqueio e conserva o histórico", async () => {
     await expect(reabrir("ok")).rejects.toThrow("motivo");
-    await expect(reabrir("Corrigir baixa lançada no mês errado", comum)).rejects.toThrow("Somente administradores");
+    await expect(reabrir("Corrigir baixa lançada no mês errado", comum)).rejects.toThrow("exige a permissão Financeiro › Fluxo de caixa");
     expect(await reabrir("Corrigir baixa lançada no mês errado")).toEqual({ fechadoAte: "2026-09-30", mes: "2026-10" });
     await estornarBaixaLancamento({ lancamentoId: "a" });
     expect((await estado.banco.lancamentoFinanceiro.findUniqueOrThrow({ where: { id: "a" } })).status).toBe("PENDENTE");

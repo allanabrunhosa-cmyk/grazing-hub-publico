@@ -104,7 +104,7 @@ describe.skipIf(process.env.CONTAGEM_BANCO_TESTE !== "1")("cancelamento de conta
   it("rejeita equipe com permissão de excluir e admin forjado no cookie", async () => {
     const c = await criar(); conectar(false);
     simulacao.sessao.mockResolvedValue({ userId: "equipe", admin: true, versao: 0 });
-    expect(await excluirContagemAction(c.id, confirmacao)).toEqual({ erro: "Somente administradores podem cancelar contagens finalizadas." });
+    expect(await excluirContagemAction(c.id, confirmacao)).toEqual({ erro: "Cancelar contagem finalizada exige a permissão Estoque › Cancelar contagem finalizada." });
     expect(await saldo()).toBe(13.125);
   });
   it.each([{ ativo: false }, { excluidoEm: new Date() }, { sessaoVersao: 1 }, { perfilAcessoId: "equipe-perfil" }])("revalida o administrador após mudança no banco: %j", async dados => {

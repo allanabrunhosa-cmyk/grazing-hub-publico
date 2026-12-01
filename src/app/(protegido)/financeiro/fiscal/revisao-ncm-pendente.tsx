@@ -37,13 +37,13 @@ export function RevisaoNcmPendentePainel({ revisoes, podeDecidir, manter }: { re
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0"><p className="break-words text-sm font-medium">{r.nome}</p><p className="text-xs text-muted-foreground">NCM atual: <span className="tabular-nums">{ncm(r)}</span></p></div>
         <GrupoAcoes nome={`Decisão de NCM de ${r.nome}`} className="flex-wrap">
-          <Button variant="entrada" size="sm" disabled={!podeDecidir || ocupado} title={podeDecidir ? undefined : "Somente o administrador pode decidir o NCM."} onClick={() => abrir(r)}><Check aria-hidden="true" />Manter NCM</Button>
+          <Button variant="entrada" size="sm" disabled={!podeDecidir || ocupado} title={podeDecidir ? undefined : "Decidir o NCM exige a permissão Fiscal › Aplicar alterações tributárias e NCM."} onClick={() => abrir(r)}><Check aria-hidden="true" />Manter NCM</Button>
           <Button variant="outline" size="sm" nativeButton={false} role="link" render={<Link href={`/financeiro/fiscal/vinculos?produto=${encodeURIComponent(r.produtoId)}`} />}>Alterar NCM<ArrowUpRight aria-hidden="true" className="size-3.5" /></Button>
         </GrupoAcoes>
       </div>
       <ul className="list-disc space-y-1 pl-4 text-xs text-muted-foreground">{r.mudancas.map(m => <li key={m} className="break-words">{m}</li>)}</ul>
     </li>)}</ul>
-    {!podeDecidir && <p className="text-xs text-muted-foreground">Seu acesso permite consultar estas revisões; a decisão sobre o NCM é do administrador.</p>}
+    {!podeDecidir && <p className="text-xs text-muted-foreground">Seu acesso permite consultar estas revisões; a decisão sobre o NCM exige a permissão de aplicar alterações tributárias.</p>}
     <Dialog open={Boolean(confirmando)} onOpenChange={aberto => { if (!ocupado && !aberto) fechar(); }}>
       <DialogContent showCloseButton={!ocupado}>
         <DialogHeader><DialogTitle>Manter o NCM deste produto?</DialogTitle><DialogDescription>{confirmando ? `${confirmando.nome} continua com o NCM ${ncm(confirmando)} para a composição atual. A decisão fica registrada em seu nome, em uma nova versão da classificação fiscal.` : ""}</DialogDescription></DialogHeader>

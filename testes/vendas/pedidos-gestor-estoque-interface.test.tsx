@@ -45,7 +45,7 @@ describe("configuração local de estoque do Gestor", () => {
     const usuario = userEvent.setup(), dialogo = await abrir(usuario);
     const controle = within(dialogo).getByRole("switch");
     expect(controle.hasAttribute("disabled")).toBe(true);
-    expect(dialogo.textContent).toContain("Somente administradores");
+    expect(dialogo.textContent).toContain("exige a permissão Pedidos › Configurar movimentação de estoque");
     expect(within(dialogo).queryByRole("button", { name: "Salvar" })).toBeNull();
     await usuario.click(within(dialogo).getAllByRole("button", { name: "Fechar" })[0]);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

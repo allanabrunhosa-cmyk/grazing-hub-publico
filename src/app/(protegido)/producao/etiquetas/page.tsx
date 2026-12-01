@@ -2,7 +2,7 @@ import { EtiquetasClient } from "@/app/(protegido)/producao/etiquetas/etiquetas-
 import { prisma } from "@/lib/prisma";
 import { nomeArquivoZpl } from "@/lib/etiquetas/zpl";
 import { exigirPermissao } from "@/lib/permissoes/servidor";
-import { permissaoEfetiva } from "@/lib/permissoes/catalogo";
+import { acessoPermite, permissaoEfetiva } from "@/lib/permissoes/catalogo";
 import { interfaceEtiquetasDedicada } from "@/lib/contexto-interface";
 import { redirect } from "next/navigation";
 import { CAMINHO_ETIQUETAS, HOST_ETIQUETAS } from "@/lib/hosts";
@@ -15,6 +15,7 @@ import type { PontoImpressaoTela } from "./pontos-impressao";
 
 export default async function EtiquetasPage({ searchParams }: { searchParams: Promise<{ pagina?: string; secao?: string; situacao?: string; prazos?: string; aba?: string }> }) {
   const sessao = await exigirPermissao("producao");
+  const gerirPontos = acessoPermite(sessao, "producao.pontos", "editar");
   const dedicado = await interfaceEtiquetasDedicada();
   if (!dedicado) redirect(`https://${HOST_ETIQUETAS}${CAMINHO_ETIQUETAS}`);
 
@@ -121,7 +122,7 @@ export default async function EtiquetasPage({ searchParams }: { searchParams: Pr
     prisma.configuracaoLoja.findUnique({ where: { id: "singleton" } }),
     prisma.perfilImpressora.findFirst({ where: { lojaId: "singleton", ativo: true }, orderBy: { updatedAt: "desc" } }),
     prisma.usuario.findMany({ where: { ativo: true, excluidoEm: null }, select: { id: true, nome: true, responsavelEtiquetaHabilitado: true }, orderBy: [{ nome: "asc" }, { id: "asc" }] }),
-    prisma.pontoImpressao.findMany({ where: { lojaId: "singleton", ...(sessao.admin ? {} : { excluidoEm: null }) }, include: { dispositivo: true, envios: { where: { estado: { in: ["PENDENTE", "INCERTO"] } }, select: { estado: true } }, mudancasWifi: { select: { estado: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 } }, orderBy: [{ padrao: "desc" }, { createdAt: "asc" }] }),
+    prisma.pontoImpressao.findMany({ where: { lojaId: "singleton", ...(gerirPontos ? {} : { excluidoEm: null }) }, include: { dispositivo: true, envios: { where: { estado: { in: ["PENDENTE", "INCERTO"] } }, select: { estado: true } }, mudancasWifi: { select: { estado: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 } }, orderBy: [{ padrao: "desc" }, { createdAt: "asc" }] }),
     prisma.envioPontoImpressao.findMany({ where: { lojaId: "singleton" }, select: { id: true, tipo: true, estado: true, createdAt: true, finalizadoEm: true, detalhe: true, ponto: { select: { nome: true } }, trabalho: { select: { produtoNome: true } } }, orderBy: { createdAt: "desc" }, take: 30 }),
   ]);
   const cadastrosResponsaveis = await prisma.responsavelEtiqueta.findMany({ where: { lojaId: "singleton" }, select: { id: true, nome: true, ativo: true }, orderBy: { nome: "asc" } });
@@ -130,12 +131,12 @@ export default async function EtiquetasPage({ searchParams }: { searchParams: Pr
     id: ponto.id, excluidoEm: ponto.excluidoEm?.toISOString() ?? null, nome: ponto.nome, icone: ponto.icone, ativo: ponto.ativo, padrao: ponto.padrao,
     situacao: situacaoConector(ponto.dispositivo), vistoEm: ponto.dispositivo?.vistoEm?.toISOString() ?? null,
     impressoraDetectada: ponto.dispositivo?.impressoraDetectada ?? false, impressoraSelecionadaId: ponto.impressoraSelecionadaId,
-    impressoras: sessao.admin && Array.isArray(ponto.dispositivo?.usbImpressoras) ? (ponto.dispositivo.usbImpressoras as { id: string; nome: string }[]) : [],
-    wifiSsid: sessao.admin ? ponto.dispositivo?.wifiSsid ?? null : null, wifiFrequenciaMhz: sessao.admin ? ponto.dispositivo?.wifiFrequenciaMhz ?? null : null,
-    wifiRedes: sessao.admin && Array.isArray(ponto.dispositivo?.wifiRedes) ? (ponto.dispositivo.wifiRedes as { ssid: string; frequenciaMhz: number }[]) : [],
-    wifiMudancaEstado: sessao.admin ? ponto.mudancasWifi[0]?.estado ?? null : null,
-    wifiEndereco: sessao.admin ? ponto.dispositivo?.wifiEndereco ?? null : null, ethernetEndereco: sessao.admin ? ponto.dispositivo?.ethernetEndereco ?? null : null,
-    hostname: sessao.admin ? ponto.dispositivo?.hostname ?? null : null, modelo: sessao.admin ? ponto.dispositivo?.modelo ?? null : null,
+    impressoras: gerirPontos && Array.isArray(ponto.dispositivo?.usbImpressoras) ? (ponto.dispositivo.usbImpressoras as { id: string; nome: string }[]) : [],
+    wifiSsid: gerirPontos ? ponto.dispositivo?.wifiSsid ?? null : null, wifiFrequenciaMhz: gerirPontos ? ponto.dispositivo?.wifiFrequenciaMhz ?? null : null,
+    wifiRedes: gerirPontos && Array.isArray(ponto.dispositivo?.wifiRedes) ? (ponto.dispositivo.wifiRedes as { ssid: string; frequenciaMhz: number }[]) : [],
+    wifiMudancaEstado: gerirPontos ? ponto.mudancasWifi[0]?.estado ?? null : null,
+    wifiEndereco: gerirPontos ? ponto.dispositivo?.wifiEndereco ?? null : null, ethernetEndereco: gerirPontos ? ponto.dispositivo?.ethernetEndereco ?? null : null,
+    hostname: gerirPontos ? ponto.dispositivo?.hostname ?? null : null, modelo: gerirPontos ? ponto.dispositivo?.modelo ?? null : null,
     pendentes: ponto.envios.filter((envio) => envio.estado === "PENDENTE").length,
     incertos: ponto.envios.filter((envio) => envio.estado === "INCERTO").length,
   }));
@@ -222,10 +223,10 @@ export default async function EtiquetasPage({ searchParams }: { searchParams: Pr
         gestaoValidades={gestaoValidades}
         produtos={produtos}
         historico={historico}
-        admin={sessao.admin}
+        admin={gerirPontos}
         podeConfigurarValidades={sessao.admin || permissaoEfetiva(sessao.permissoes, sessao.excecoes, "producao.validades", "editar")}
         responsaveis={opcoesResponsaveis}
-        configuracaoResponsaveis={sessao.admin ? { usuarios: responsaveis.map(item => ({ id: item.id, nome: item.nome, ativo: item.responsavelEtiquetaHabilitado })), cadastros: cadastrosResponsaveis } : undefined}
+        configuracaoResponsaveis={acessoPermite(sessao, "producao.responsaveis", "editar") ? { usuarios: responsaveis.map(item => ({ id: item.id, nome: item.nome, ativo: item.responsavelEtiquetaHabilitado })), cadastros: cadastrosResponsaveis } : undefined}
         caminhoBase={CAMINHO_ETIQUETAS}
         loja={{
           fusoHorario: lojaDb?.fusoHorario ?? "America/Sao_Paulo",

@@ -319,19 +319,19 @@
   {
     "arquivo": "src/app/(protegido)/configuracoes/actions.ts",
     "funcao": "uploadCertificadoAction",
-    "recurso": "configuracoes.loja",
+    "recurso": "configuracoes.certificado",
     "acao": "editar"
   },
   {
     "arquivo": "src/app/(protegido)/configuracoes/actions.ts",
     "funcao": "removerCertificadoAction",
-    "recurso": "configuracoes.loja",
+    "recurso": "configuracoes.certificado",
     "acao": "excluir"
   },
   {
     "arquivo": "src/app/(protegido)/configuracoes/actions.ts",
     "funcao": "obterSenhaCertificadoAction",
-    "recurso": "configuracoes.loja",
+    "recurso": "configuracoes.certificado",
     "acao": "editar"
   },
   {

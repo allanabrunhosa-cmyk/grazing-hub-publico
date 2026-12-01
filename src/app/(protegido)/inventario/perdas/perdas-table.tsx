@@ -37,7 +37,7 @@ function Vazio({ historico = false }: { historico?: boolean }) {
 
 function HistoricoExclusoes({ linhas }: { linhas: PerdaExcluidaRow[] }) {
   return <div className="space-y-3">
-    <p className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="size-4 shrink-0" />Histórico visível apenas aos administradores.</p>
+    <p className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="size-4 shrink-0" />Histórico visível só a quem tem a permissão de consultá-lo.</p>
     {linhas.length === 0 ? <Vazio historico /> : linhas.map((perda) => <Card key={perda.id}>
       <CardContent className="space-y-4 p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">

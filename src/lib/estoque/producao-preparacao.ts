@@ -21,7 +21,8 @@ async function autor(tx: Prisma.TransactionClient, sessao: SessaoAtual, somenteA
   const u = await tx.usuario.findUnique({ where: { id: sessao.userId }, include: { perfilAcesso: true } });
   if (!u?.ativo || u.excluidoEm || u.sessaoVersao !== (sessao.versao ?? 0)) throw new ErroProducaoPreparacao("Sua sessão foi encerrada.");
   const admin = u.perfilAcesso?.sistema === "ADMINISTRADOR";
-  if (!admin && (somenteAdmin || !permissaoEfetiva((u.perfilAcesso?.permissoes ?? {}) as Permissoes, u.permissoesPersonalizadas as Excecoes, "inventario", "editar"))) throw new ErroProducaoPreparacao("Seu acesso não permite registrar esta produção.");
+  const pode = (recurso: string) => permissaoEfetiva((u.perfilAcesso?.permissoes ?? {}) as Permissoes, u.permissoesPersonalizadas as Excecoes, recurso, "editar");
+  if (!admin && (!pode("inventario") || somenteAdmin && !pode("inventario.producao.corrigir"))) throw new ErroProducaoPreparacao("Seu acesso não permite registrar esta produção.");
   return u;
 }
 export async function registrarProducaoPreparacao(d: EntradaProducao, sessao: SessaoAtual) {

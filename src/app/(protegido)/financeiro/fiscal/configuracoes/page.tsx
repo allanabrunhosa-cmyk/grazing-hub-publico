@@ -24,10 +24,10 @@ export default async function ConfiguracoesFiscaisPage() {
   ]);
   const validade = certificado ? resumirCertificadoDashboard(certificado, new Date()) : null;
   const certificadoInfo = certificado ? { arquivoNome: certificado.arquivoNome, titular: certificado.titular, validoAte: certificado.validoAte?.toISOString() ?? null, diasParaVencer: validade?.diasParaVencer ?? null, atualizadoPorNome: certificado.atualizadoPor?.nome ?? null, updatedAt: certificado.updatedAt.toISOString() } : null;
-  const podeEditar = sessao.admin && await podeAcessar("configuracoes.loja", "editar");
-  const podeExcluir = sessao.admin && await podeAcessar("configuracoes.loja", "excluir");
+  const podeEditar = await podeAcessar("configuracoes.certificado", "editar");
+  const podeExcluir = await podeAcessar("configuracoes.certificado", "excluir");
   return <CentralConfiguracoesFiscais
-    operacao={<OperacaoFiscal administrarAcessos={await podeAcessar("configuracoes.usuarios")} administradorFiscal={sessao.admin && await podeAcessar("vendas.fiscal", "editar")} />}
+    operacao={<OperacaoFiscal administrarAcessos={await podeAcessar("configuracoes.usuarios")} administradorFiscal={await podeAcessar("financeiro.fiscal.tributacao", "editar") && await podeAcessar("vendas.fiscal", "editar")} />}
     empresa={await podeAcessar("vendas.fiscal") ? <EmpresaFiscalCard /> : <AvisoAcesso titulo="Empresa" motivo="Consultar o regime fiscal exige acesso aos cadastros fiscais." />}
     emissor={await podeAcessar("configuracoes.brasilnfe") ? <BlocoEmissorFiscal /> : <AvisoAcesso titulo="Emissor e CSC" motivo="Consultar conexão, credenciais e CSC exige acesso à integração Brasil NFe." />}
     certificado={podeVerCertificado ? <CertificadoCard certificado={certificadoInfo} podeEditar={podeEditar} podeExcluir={podeExcluir} /> : <AvisoAcesso titulo="Certificado digital" motivo="A administração do certificado exige acesso aos dados da empresa." />}

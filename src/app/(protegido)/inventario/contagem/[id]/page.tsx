@@ -1,4 +1,5 @@
 
+import { acessoPermite } from "@/lib/permissoes/catalogo";
 import { exigirPermissao } from "@/lib/permissoes/servidor";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -69,5 +70,5 @@ export default async function ContagemDetalhePage({ params }: { params: Promise<
     exclusao: contagem.excluidaEm ? { data: contagem.excluidaEm.toISOString(), autor: contagem.excluidaPorNome ?? "Não informado", motivo: contagem.motivoExclusao, ajustesEstornados: contagem.ajustesEstornados } : null,
   };
 
-  return <ContagemForm contagem={detalhe} administrador={sessao.admin} />;
+  return <ContagemForm contagem={detalhe} administrador={acessoPermite(sessao, "inventario.contagem.cancelar", "editar")} />;
 }

@@ -1,3 +1,4 @@
+import { acessoPermite } from "@/lib/permissoes/catalogo";
 import "server-only";
 import { codigoFiscalCorrespondeProduto } from "../codigos-produtos";
 import { instanteEmissaoRecenteBrasilNfe, MENSAGEM_PREVIA_NFCE_EXPIRADA } from "./datas-emissao";
@@ -254,7 +255,7 @@ async function resumoRevisaoConsolidada(t: Record<string, unknown>, sessao: Sess
       if (typeof responsavel.nome === "string") declaracoes.push(`Responsável: ${responsavel.nome}. Registro: ${String(registro.registradoEm ?? "")}. Alcance: este produto e a composição fotografada, operação SP → SP, modelo 55.`);
     }
   }
-  return { hash: selecionadas.length ? hashRevisaoConsolidadaGrazing1(selecionadas) : hashFiscal([]), pendente: versoes.some(v => v.status !== "ATIVO"), podeAprovar: sessao.admin === true,
+  return { hash: selecionadas.length ? hashRevisaoConsolidadaGrazing1(selecionadas) : hashFiscal([]), pendente: versoes.some(v => v.status !== "ATIVO"), podeAprovar: acessoPermite(sessao, "financeiro.fiscal.tributacao", "editar"),
     versoes: versoes.map(v => ({ id: v.id, hash: v.hash, tipo: v.tipo, rotulo: `${v.tipo} · ${v.chave} · v${v.versao}`, status: v.status })), parametros, declaracoes: [...new Set(declaracoes)] };
 }
 async function montarPlanoAutomaticamente(id: string, modelo: 55 | 65, ambiente: AmbienteEmissaoBrasilNfe, sessao: SessaoAtual): Promise<PendenciaEmissaoPedidoBrasilNfe[]> {

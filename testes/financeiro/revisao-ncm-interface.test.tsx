@@ -56,7 +56,7 @@ describe("Revisão de NCM pendente no painel fiscal", () => {
   it("sem permissão de administrador a decisão fica desabilitada; sem pendências nada é exibido", () => {
     const { rerender } = render(<RevisaoNcmPendentePainel revisoes={revisoes} podeDecidir={false} manter={vi.fn()} />);
     expect(screen.getAllByRole("button", { name: "Manter NCM" }).every(b => (b as HTMLButtonElement).disabled)).toBe(true);
-    expect(screen.getByText(/a decisão sobre o NCM é do administrador/)).toBeTruthy();
+    expect(screen.getByText(/a decisão sobre o NCM exige a permissão de aplicar alterações tributárias/)).toBeTruthy();
     rerender(<RevisaoNcmPendentePainel revisoes={[]} podeDecidir manter={vi.fn()} />);
     expect(screen.queryByRole("region", { name: "Revisão de NCM pendente" })).toBeNull();
   });

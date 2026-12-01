@@ -1,4 +1,5 @@
 
+import { acessoPermite } from "@/lib/permissoes/catalogo";
 import { BarraAcoes } from "@/components/padroes-operacionais";
 import { exigirPermissao } from "@/lib/permissoes/servidor";
 import { categoriasComCaminho, SELECAO_CATEGORIA_COM_CAMINHO } from "@/lib/financeiro/caminho-categoria";
@@ -40,7 +41,7 @@ export default async function FluxoDeCaixaPage() {
         fornecedores={fornecedores}
         formasPagamento={formasPagamento}
         contasBancarias={contasBancarias}
-        fechamento={{ ...fechamento, podeGerir: sessao.admin, fechar: fecharMesCaixaAction, reabrir: reabrirMesCaixaAction }}
+        fechamento={{ ...fechamento, podeGerir: acessoPermite(sessao, "financeiro.fluxo.fechamento", "editar"), fechar: fecharMesCaixaAction, reabrir: reabrirMesCaixaAction }}
       />
     </div>
   );

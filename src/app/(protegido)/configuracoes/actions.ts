@@ -30,7 +30,7 @@ export type ResultadoConfiguracao = { erro: string } | { ok: true };
 export async function salvarConfiguracaoLojaAction(_prevState: unknown, formData: FormData): Promise<ResultadoConfiguracao> {
   await exigirPermissao("configuracoes.loja", "editar");
   const session = await obterSessaoConfiguracoes();
-  if (!session) return { erro: "Apenas administradores podem alterar as configurações da loja." };
+  if (!session) return { erro: "Entre novamente para alterar as configurações da loja." };
 
   const nome = String(formData.get("nome") ?? "").trim() || null;
   const cnpj = String(formData.get("cnpj") ?? "").trim() || null;
@@ -63,9 +63,9 @@ export type ResultadoCertificado =
   | { ok: true; arquivoNome: string; titular: string | null; validoAte: string | null };
 
 export async function uploadCertificadoAction(_prevState: unknown, formData: FormData): Promise<ResultadoCertificado> {
-  await exigirPermissao("configuracoes.loja", "editar");
+  await exigirPermissao("configuracoes.certificado", "editar");
   const session = await obterSessaoConfiguracoes();
-  if (!session) return { erro: "Apenas administradores podem gerenciar o certificado digital." };
+  if (!session) return { erro: "Entre novamente para gerenciar o certificado digital." };
 
   const arquivo = formData.get("arquivo");
   const senha = String(formData.get("senha") ?? "");
@@ -117,9 +117,9 @@ export async function uploadCertificadoAction(_prevState: unknown, formData: For
 }
 
 export async function removerCertificadoAction(): Promise<ResultadoConfiguracao> {
-  await exigirPermissao("configuracoes.loja", "excluir");
+  await exigirPermissao("configuracoes.certificado", "excluir");
   const session = await obterSessaoConfiguracoes();
-  if (!session) return { erro: "Apenas administradores podem remover o certificado digital." };
+  if (!session) return { erro: "Entre novamente para remover o certificado digital." };
 
   await prisma.certificadoDigital.deleteMany({ where: { id: "singleton" } });
   invalidarCacheCertificado();
@@ -132,9 +132,9 @@ export async function removerCertificadoAction(): Promise<ResultadoConfiguracao>
 export type ResultadoSenhaCertificado = { erro: string } | { ok: true; senha: string };
 
 export async function obterSenhaCertificadoAction(): Promise<ResultadoSenhaCertificado> {
-  await exigirPermissao("configuracoes.loja", "editar");
+  await exigirPermissao("configuracoes.certificado", "editar");
   const session = await obterSessaoConfiguracoes();
-  if (!session) return { erro: "Apenas administradores podem consultar a senha do certificado." };
+  if (!session) return { erro: "Entre novamente para consultar a senha do certificado." };
 
   const registro = await prisma.certificadoDigital.findUnique({ where: { id: "singleton" } });
   if (!registro) return { erro: "Nenhum certificado cadastrado." };

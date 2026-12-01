@@ -1,5 +1,6 @@
 "use server";
 
+import { acessoPermite } from "@/lib/permissoes/catalogo";
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -44,7 +45,7 @@ async function obterUsuarioAtivo(exigirAdmin = false) {
     select: { id: true, nome: true, ativo: true, excluidoEm: true },
   });
   // getSession relê perfil e versão no banco; Usuario.admin é legado, não a autorização.
-  if (!usuario?.ativo || usuario.excluidoEm || (exigirAdmin && !sessao.admin)) return null;
+  if (!usuario?.ativo || usuario.excluidoEm || (exigirAdmin && !acessoPermite(sessao, "producao.pontos", "editar"))) return null;
   return usuario;
 }
 
@@ -552,7 +553,7 @@ export async function salvarConfiguracaoImpressoraAction(
   await exigirPermissao("producao");
   try {
     const usuario = await obterUsuarioAtivo(true);
-    if (!usuario) return { erro: "Apenas administradores ativos podem configurar a impressora." };
+    if (!usuario) return { erro: "Configurar a impressora exige a permissão Produção › Pontos de impressão, impressora e Wi-Fi." };
     const fuso = entrada.fusoHorario.trim();
     if (!fusoHorarioValido(fuso)) return { erro: "Informe um fuso IANA válido, como America/Sao_Paulo." };
     if (!Number.isInteger(entrada.maximoCopias) || entrada.maximoCopias < 1 || entrada.maximoCopias > 50) return { erro: "O limite de cópias deve ficar entre 1 e 50." };

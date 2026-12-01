@@ -69,7 +69,7 @@ export function ConfigurarEstoqueGestor({ configuracao }: { configuracao: Config
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm font-medium">Movimentar estoque</p>
           <StatusAtivo ativo={edicao.valor} nome="Movimentar estoque" salvando={salvando} disabled={!configuracao.podeAlterar}
-            motivoBloqueio={!configuracao.podeAlterar ? "Somente administradores podem alterar esta configuração." : undefined}
+            motivoBloqueio={!configuracao.podeAlterar ? "Alterar esta configuração exige a permissão Pedidos › Configurar movimentação de estoque." : undefined}
             onChange={valor => { tentativa.current = null; setEdicao(atual => ({ ...atual, valor })); setErro(""); }} />
         </div>
         <p className="text-sm text-muted-foreground">{edicao.valor

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { permissaoEfetiva, todasPermissoes, validarPermissoes, validarExcecoes, recursoDaRota } from "@/lib/permissoes/catalogo";
+import { acessoPermite, permissaoEfetiva, todasPermissoes, validarPermissoes, validarExcecoes, recursoDaRota } from "@/lib/permissoes/catalogo";
 describe("perfis e exceções", () => {
   it("bloqueia tudo que não foi concedido", () => expect(permissaoEfetiva({}, {}, "compras", "editar")).toBe(false));
   it("não transforma visualizar em permissão de escrita", () => expect(permissaoEfetiva({ compras: ["visualizar"] }, {}, "compras", "adicionar")).toBe(false));
@@ -51,6 +51,18 @@ describe("perfis e exceções", () => {
     const atendente = validarPermissoes({ "vendas.pedidos": ["visualizar"], "financeiro.fiscal.emissao": ["visualizar", "editar"] });
     expect(permissaoEfetiva(atendente, {}, "financeiro.fiscal.emissao", "editar")).toBe(true);
     for (const recurso of ["financeiro.fiscal.cancelamento", "financeiro.fiscal.numeracao", "vendas.fiscal", "configuracoes.brasilnfe"]) expect(permissaoEfetiva(atendente, {}, recurso, "editar")).toBe(false);
+  });
+  it("operações antes exclusivas do administrador têm recurso próprio na matriz e nascem negadas", () => {
+    const novos = ["financeiro.fluxo.fechamento", "inventario.contagem.cancelar", "inventario.producao.corrigir", "producao.pontos", "producao.responsaveis", "financeiro.fiscal.tributacao", "vendas.pedidos.estoque"];
+    const gerente = validarPermissoes({ "financeiro.fluxo": ["visualizar"], "inventario.contagem": ["visualizar", "editar", "adicionar", "excluir"], inventario: ["visualizar", "editar"], producao: ["visualizar", "adicionar"], "vendas.fiscal": ["visualizar", "editar"], "configuracoes.loja": ["visualizar", "editar", "excluir"] });
+    for (const recurso of [...novos, "inventario.perdas.exclusoes", "configuracoes.certificado"]) {
+      expect(acessoPermite({ admin: false, permissoes: gerente, excecoes: {} }, recurso)).toBe(false);
+      expect(acessoPermite({ admin: true, permissoes: {}, excecoes: {} }, recurso, "editar")).toBe(true);
+      expect(todasPermissoes()).toHaveProperty(recurso);
+    }
+    for (const recurso of novos) expect(acessoPermite({ permissoes: validarPermissoes({ [recurso]: ["visualizar", "editar"] }), excecoes: {} }, recurso, "editar")).toBe(true);
+    expect(acessoPermite({ permissoes: {}, excecoes: { "configuracoes.certificado": { visualizar: true, excluir: true } } }, "configuracoes.certificado", "excluir")).toBe(true);
+    expect(acessoPermite({}, "producao.pontos", "editar")).toBe(false);
   });
   it("reserva a Central de Design para administradores", () => {
     expect(recursoDaRota("/configuracoes/design/componentes")).toBe("configuracoes.design");
