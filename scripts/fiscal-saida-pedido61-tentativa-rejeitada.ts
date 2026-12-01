@@ -5,6 +5,7 @@
  * Antes de gravar, reconsulta o emissor (somente leitura) e exige a mesma evidência: situação 3,
  * não emitida, sem protocolo, mesma chave. Sem `--aplicar` desfaz tudo ao final (ensaio).
  * Executar: node --conditions=react-server --import tsx scripts/fiscal-saida-pedido61-tentativa-rejeitada.ts <usuarioId> [--aplicar] */
+export {};
 const DOCUMENTO = "cmww9g93t00gh2glfu8uzyg7y", PEDIDO = 61, NUMERO = "36", SERIE = "6";
 const CHAVE = "35261134599471000180550060000000361040157376";
 const ERRO = "O emissor não conseguiu comunicar com a SEFAZ nesta tentativa (nº 36, série 6). O responsável conferiu a chave no portal nacional da NF-e em 26/11/2026: não consta. Tentativa tratada como rejeitada; a nova emissão usa outra numeração. O nº 36 deve ser inutilizado na SEFAZ.";

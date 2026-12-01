@@ -9,7 +9,7 @@ import { conferirAutorizacaoBrasilNfe, interpretarEnvioFiscalBrasilNfe, interpre
 import type { ResultadoPayloadLocalBrasilNfe } from "./payload-local-tipos";
 import { ErroHttpBrasilNfe, type ClienteBrasilNfe } from "./cliente";
 import { exigirTransmissaoBrasilNfeLiberada } from "./bloqueio-transmissao";
-import { mensagemCodigoSefaz } from "./mensagens-sefaz";
+import { cancelamentoHomologadoSefaz, mensagemCodigoSefaz } from "./mensagens-sefaz";
 
 export type ClienteConsultaAdaptadorBrasilNfe = { consultarNotaFiscal(requisicao: RequisicaoConsultaBrasilNfe): Promise<unknown> };
 type ClienteOperacionalBrasilNfe = ClienteConsultaAdaptadorBrasilNfe & Partial<Pick<ClienteBrasilNfe, "enviarNotaFiscal" | "cancelarNotaFiscal" | "obterArquivoNotaFiscal" | "obterArquivoEvento">>;
@@ -92,7 +92,7 @@ export class AdaptadorBrasilNfeM1 implements AdaptadorFiscalSaida {
     if (r.statusEvento === 3 && r.codigoSefaz === 501 && !r.protocoloCancelamento && !r.Base64Xml)
       return respostaFiscalBrasilNfe(i, { status: "AUTORIZADO", referencia: a.chave, chave: a.chave, numero: a.numero, serie: a.serie, protocolo: a.protocolo,
         erro: `${mensagemCodigoSefaz(501, "CANCELAMENTO")} A nota permanece autorizada.` }, 501);
-    if (r.statusEvento !== 1 || r.codigoSefaz !== 135 || r.erroPresente || !r.protocoloCancelamento || !r.numeroSequencialEvento) return respostaFiscalBrasilNfe(i, { status: "PENDENTE_CONFERENCIA", erro: `${mensagemCodigoSefaz(r.codigoSefaz, "CANCELAMENTO") ?? "O fornecedor não informou um motivo fiscal válido."} Cancelamento não confirmado. Consulte o evento sem repetir a solicitação.` }, r.codigoSefaz);
+    if (r.statusEvento !== 1 || !cancelamentoHomologadoSefaz(r.codigoSefaz) || r.erroPresente || !r.protocoloCancelamento || !r.numeroSequencialEvento) return respostaFiscalBrasilNfe(i, { status: "PENDENTE_CONFERENCIA", erro: `${mensagemCodigoSefaz(r.codigoSefaz, "CANCELAMENTO") ?? "O fornecedor não informou um motivo fiscal válido."} Cancelamento não confirmado. Consulte o evento sem repetir a solicitação.` }, r.codigoSefaz);
     try {
       const xml = r.Base64Xml ?? (this.cliente.obterArquivoEvento ? await this.cliente.obterArquivoEvento({ ChaveNF: a.chave, NuProtocolo: r.protocoloCancelamento, TipoArquivo: 1 }) : null);
       if (!xml) throw new ErroAdaptadorBrasilNfe();
@@ -102,7 +102,7 @@ export class AdaptadorBrasilNfeM1 implements AdaptadorFiscalSaida {
       // Erro no download/contrato não comprova cancelamento e não autoriza reenvio.
       return respostaFiscalBrasilNfe(i, { status: "PENDENTE_CONFERENCIA", erro: "Protocolo de evento retornado sem XML verificável; conferência necessária sem reenvio.", protocoloCancelamento: r.protocoloCancelamento }, r.codigoSefaz);
     }
-    return respostaFiscalBrasilNfe(i, { status: "CANCELADO", referencia: a.chave, chave: a.chave, numero: a.numero, serie: a.serie, protocolo: a.protocolo, protocoloCancelamento: r.protocoloCancelamento }, 135);
+    return respostaFiscalBrasilNfe(i, { status: "CANCELADO", referencia: a.chave, chave: a.chave, numero: a.numero, serie: a.serie, protocolo: a.protocolo, protocoloCancelamento: r.protocoloCancelamento }, r.codigoSefaz);
   }
   async obterDocumentos(identidade: IdentidadeFiscalSaida): Promise<{ xml?: string; pdf?: Uint8Array; html?: string; xmlCancelamento?: string }> {
     const i = await this.autorizar("DOCUMENTOS", identidade);
