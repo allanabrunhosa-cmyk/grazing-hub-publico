@@ -5,8 +5,8 @@ import { resolverPermissoesAtendimento } from "../../src/lib/permissoes/atendime
 import type { Excecoes, Permissoes } from "../../src/lib/permissoes/catalogo";
 
 const marcador = "atendimento-permissoes-hierarquia-20261021";
-/** Capacidades criadas depois da migration de 21/10. Ela não as conhece: nascem negadas
- * e só valem quando concedidas no HUB, por isso ficam fora da equivalência antes/depois. */
+/** Capacidades criadas depois da migration de 21/10. Ela não as conhece, por isso ficam fora
+ * da equivalência antes/depois. automacoes.editar segue Configurações gerais › Editar. */
 export const CAPACIDADES_POSTERIORES_A_HIERARQUIA: readonly CapacidadeAtendimento[] = ["automacoes.editar"];
 const comparadas = Object.keys(CAPACIDADES_ATENDIMENTO).filter(c => !CAPACIDADES_POSTERIORES_A_HIERARQUIA.includes(c as CapacidadeAtendimento));
 type Perfil = { id: string; permissoes: Permissoes; sistema?: string };
