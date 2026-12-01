@@ -1,5 +1,20 @@
 # Fiscal
 
+## Cancelamento homologado fora de prazo (código 155) — 01/12/2026
+
+A SEFAZ aceita o cancelamento com dois códigos: 135 (no prazo) e 155 ("Cancelamento homologado
+fora de prazo"). O sistema só aceitava o 135 e deixava a nota AUTORIZADA com cancelamento
+pendente e sem protocolo do evento, sem caminho de recuperação pela tela.
+`cancelamentoHomologadoSefaz` (`brasilnfe/mensagens-sefaz.ts`) passa a valer no retorno de
+`cancelar` (`adaptador.ts`) e no XML do evento (`validarXmlCancelamentoBrasilNfe`). O 501
+continua sendo recusa de prazo, com a nota autorizada.
+
+Caso real: NF-e 79 (pedido 100), cancelada 25 h após a autorização. O protocolo do evento veio de
+`/services/fiscal/BuscarEventos` do emissor (por chave e tipo 110111; devolve protocolo, código
+e XML), que o cliente HTTP do sistema ainda não usa. Registro acertado por
+`scripts/fiscal-saida-nota79-cancelamento-155.ts`. Pendente: usar BuscarEventos na consulta
+quando houver cancelamento pendente sem protocolo.
+
 ## Falha de comunicação do emissor com a SEFAZ — 26/11/2026
 
 Quando o Brasil NFe responde ao envio com "Não foi possível obter comunicação com os serviços

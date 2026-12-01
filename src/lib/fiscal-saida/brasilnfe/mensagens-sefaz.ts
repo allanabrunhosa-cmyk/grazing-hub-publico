@@ -32,7 +32,10 @@ const emissao: Record<number, string> = {
   789: "NFC-e para destinatário contribuinte de ICMS. Confira a condição tributária do cliente e o modelo fiscal da operação.",
   796: "Empresa sem chave de segurança para o QR-Code. Confira o CSC e o ambiente da NFC-e no emissor.",
 };
+/** Cancelamento aceito pela SEFAZ: 135 no prazo; 155 homologado fora de prazo (MOC, evento 110111). */
+export const cancelamentoHomologadoSefaz = (codigo: number | null | undefined): codigo is 135 | 155 => codigo === 135 || codigo === 155;
 const cancelamento: Record<number, string> = {
+  155: "Cancelamento homologado fora de prazo. A nota está cancelada; avise o responsável fiscal, pois o cancelamento após o prazo pode gerar penalidade.",
   218: "A SEFAZ informa que a nota já está cancelada. Consulte o evento para confirmar o resultado.",
   219: "A SEFAZ registrou circulação da mercadoria. Confira a operação com o responsável fiscal.",
   221: "O destinatário confirmou o recebimento da nota. Confira a operação com o responsável fiscal.",

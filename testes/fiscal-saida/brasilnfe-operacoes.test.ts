@@ -191,6 +191,13 @@ describe("Operações técnicas Brasil NFe, exclusivamente simuladas", () => {
     expect(JSON.parse(String(m.transporte.mock.calls[0][1]?.body))).toEqual({ ChaveNF: chaveFicticia(modelo), Justificativa: "Motivo exclusivamente fictício para a suíte.", TipoAmbiente: 2, NumeroProtocolo: PROTOCOLO, TipoDocumento: 0 });
     if (modelo === 65) expect(JSON.parse(String(m.transporte.mock.calls[1][1]?.body))).toEqual({ ChaveNF: chaveFicticia(65), NuProtocolo: CANCELAMENTO, TipoArquivo: 1 });
   });
+  it("cancelamento homologado fora de prazo (155) também confirma, com o XML 155 da SEFAZ", async () => {
+    const xml155 = b64(xmlEvento(55).replace("<cStat>135</cStat>", "<cStat>155</cStat>"));
+    const m = montar([{ Status: 1, CodStatusRespostaSefaz: 155, NuProtocolo: CANCELAMENTO, NumeroSequencial: 1, Error: "", Base64Xml: xml155 }], porta(55, true));
+    expect(await m.adaptador.cancelar(m.identidade, "Motivo exclusivamente fictício para a suíte.")).toMatchObject({ status: "CANCELADO", protocolo: PROTOCOLO, protocoloCancelamento: CANCELAMENTO });
+    const outro = montar([{ Status: 1, CodStatusRespostaSefaz: 155, NuProtocolo: CANCELAMENTO, NumeroSequencial: 1, Error: "", Base64Xml: b64(xmlEvento(55).replace("<cStat>135</cStat>", "<cStat>573</cStat>")) }], porta(55, true));
+    expect(await outro.adaptador.cancelar(outro.identidade, "Motivo exclusivamente fictício para a suíte.")).toMatchObject({ status: "PENDENTE_CONFERENCIA" });
+  });
   it.each([1, 2, 3])("status evento%s sem135 não confirma cancelamento", async status => {
     const m = montar([{ Status: status, CodStatusRespostaSefaz: 100, NuProtocolo: CANCELAMENTO, NumeroSequencial: 1, Error: "" }], porta(55, true));
     expect(await m.adaptador.cancelar(m.identidade, "Motivo fictício válido somente na suíte.")).toMatchObject({ status: "PENDENTE_CONFERENCIA" });

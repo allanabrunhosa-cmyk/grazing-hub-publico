@@ -153,7 +153,7 @@ export function validarXmlCancelamentoBrasilNfe(base64: unknown, contexto: { ide
   if (/<!DOCTYPE|<!ENTITY|<\s*(?:html|script)\b/i.test(xml) || XMLValidator.validate(xml) !== true) throw new ErroArquivosBrasilNfe("ARQUIVO_INVALIDO");
   const raiz = objeto(new XMLParser({ ignoreAttributes: false, parseTagValue: false, parseAttributeValue: false, trimValues: true }).parse(xml));
   const proc = objeto(raiz.procEventoNFe), evento = objeto(objeto(proc.evento).infEvento), retorno = objeto(objeto(proc.retEvento).infEvento);
-  if (proc["@_xmlns"] !== "http://www.portalfiscal.inf.br/nfe" || retorno.cStat !== "135" || evento.tpEvento !== "110111" || retorno.tpEvento !== "110111") throw new ErroArquivosBrasilNfe("ARQUIVO_INVALIDO");
+  if (proc["@_xmlns"] !== "http://www.portalfiscal.inf.br/nfe" || !["135", "155"].includes(String(retorno.cStat)) || evento.tpEvento !== "110111" || retorno.tpEvento !== "110111") throw new ErroArquivosBrasilNfe("ARQUIVO_INVALIDO");
   if (evento.tpAmb !== String(codigoAmbienteBrasilNfe(i.ambiente)) || retorno.tpAmb !== String(codigoAmbienteBrasilNfe(i.ambiente)) || evento.CNPJ !== i.emitenteCnpj || evento.chNFe !== contexto.chave || retorno.chNFe !== contexto.chave || retorno.nProt !== contexto.protocoloCancelamento) throw new ErroArquivosBrasilNfe("IDENTIDADE_DIVERGENTE");
   if (typeof evento.nSeqEvento !== "string" || !/^[1-9]\d{0,2}$/.test(evento.nSeqEvento) || retorno.nSeqEvento !== evento.nSeqEvento || (contexto.numeroSequencialEvento !== undefined && evento.nSeqEvento !== String(contexto.numeroSequencialEvento))) throw new ErroArquivosBrasilNfe("IDENTIDADE_DIVERGENTE");
   return xml;
