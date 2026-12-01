@@ -54,6 +54,18 @@ registrados em [Atendimento](atendimento.md). Não duplicar cadastros ou autenti
   integração. Ao separar, materializar por migration quem já podia executar, sem ampliar
   acesso. Referência: [Fiscal](../modulos/fiscal.md), seção de permissões das notas de venda.
 
+- Trava fixa de administrador não é fonte de acesso para operação do negócio: usar recurso
+  próprio do catálogo e `acessoPermite` (`catalogo.ts`: administrador ou permissão efetiva),
+  relendo o usuário na transação quando a operação é crítica. Desde 01/12/2026 têm recurso
+  próprio: `financeiro.fluxo.fechamento`, `inventario.contagem.cancelar`,
+  `inventario.producao.corrigir`, `inventario.perdas.exclusoes`, `producao.pontos`,
+  `producao.responsaveis`, `financeiro.fiscal.tributacao` (inclui NCM e a aprovação da revisão
+  na emissão, via `conferirAutorFiscal`), `vendas.pedidos.estoque` e `configuracoes.certificado`.
+  Nascem negados; sem migration, porque antes só o administrador passava. Continuam exclusivos
+  do perfil Administrador: gestão do próprio perfil Administrador, Central de Design, importação
+  do histórico de vendas e funções MCP marcadas `somenteAdministrador`.
+  Regressão: `testes/permissoes/regras.test.ts`.
+
 Atividades por autor: [contrato de auditoria](auditoria-atividades.md). A capacidade
 `configuracoes.usuarios.atividades` é somente consulta e negada por padrão.
 Autor e usuário afetado são distintos; login sem identidade confirmada não recebe

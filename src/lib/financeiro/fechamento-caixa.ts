@@ -1,3 +1,4 @@
+import { acessoPermite } from "@/lib/permissoes/catalogo";
 import type { Prisma } from "@/generated/prisma/client";
 import { periodoDoMes, periodoMesAteHoje } from "@/lib/financeiro/periodos";
 import { registrarAtividade } from "@/lib/atividades/registro";
@@ -39,12 +40,12 @@ export async function exigirCaixaAberto(tx: Tx, datas: (Date | string | null | u
   await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${TRAVA}))`;
   const fechadoAte = await caixaFechadoAte(tx);
   if (fechadoAte && dias.some(d => d <= fechadoAte)) {
-    throw new Erro(`O fluxo de caixa está fechado até ${dataBr(fechadoAte)}. Peça a um administrador para reabrir o mês antes de movimentar esse período.`);
+    throw new Erro(`O fluxo de caixa está fechado até ${dataBr(fechadoAte)}. Peça a quem tem a permissão de fechar e reabrir o mês para reabri-lo antes de movimentar esse período.`);
   }
 }
 
 function exigirAdministrador(sessao: SessaoAtual) {
-  if (!sessao.admin) throw new ErroCaixaFechado("Somente administradores fecham ou reabrem o mês do fluxo de caixa.");
+  if (!acessoPermite(sessao, "financeiro.fluxo.fechamento", "editar")) throw new ErroCaixaFechado("Fechar ou reabrir o mês exige a permissão Financeiro › Fluxo de caixa › Fechar e reabrir o mês.");
 }
 
 /** Fecha o mês informado e, por consequência, todos os anteriores. */

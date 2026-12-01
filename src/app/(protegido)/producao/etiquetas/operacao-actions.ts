@@ -1,4 +1,5 @@
 "use server";
+import { acessoPermite } from "@/lib/permissoes/catalogo";
 import { Prisma } from "@/generated/prisma/client";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -10,9 +11,9 @@ const LOJA = "singleton";
 function mensagem(erro: unknown) {
   return { erro: erro instanceof Error && !erro.name.startsWith("Prisma") ? erro.message : "Não foi possível salvar. Atualize e tente novamente." };
 }
-async function administrador() {
+async function administrador(recurso = "producao.pontos") {
   const sessao = await getSession();
-  if (!sessao?.admin) throw new Error("A configuração exige administrador ativo.");
+  if (!sessao || !acessoPermite(sessao, recurso, "editar")) throw new Error(recurso === "producao.responsaveis" ? "Esta configuração exige a permissão Produção › Responsáveis das etiquetas." : "Esta configuração exige a permissão Produção › Pontos de impressão, impressora e Wi-Fi.");
   return sessao;
 }
 export async function excluirPontoImpressaoAction(pontoId: string) {
@@ -65,7 +66,7 @@ export async function baixarEtiquetaAction(entrada: { trabalhoId: string; quanti
 export async function configurarUsuarioResponsavelAction(usuarioId: string, habilitado: boolean) {
   await exigirPermissao("producao", "editar");
   try {
-    const ator = await administrador();
+    const ator = await administrador("producao.responsaveis");
     if (typeof habilitado !== "boolean") throw new Error("Opção inválida.");
     await prisma.$transaction(async tx => {
       const usuario = await tx.usuario.findFirst({ where: { id: usuarioId, ativo: true, excluidoEm: null } });
@@ -81,7 +82,7 @@ export async function configurarUsuarioResponsavelAction(usuarioId: string, habi
 export async function salvarResponsavelEtiquetaAction(entrada: { id?: string; nome: string; ativo: boolean }) {
   await exigirPermissao("producao", "editar");
   try {
-    const ator = await administrador();
+    const ator = await administrador("producao.responsaveis");
     const nome = validarTextoObrigatorio(entrada.nome, "O nome", 120);
     if (/[\u0000-\u001f\u007f]/.test(nome) || typeof entrada.ativo !== "boolean") throw new Error("Nome ou opção inválida.");
     await prisma.$transaction(async tx => {

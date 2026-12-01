@@ -1,4 +1,5 @@
 
+import { acessoPermite } from "@/lib/permissoes/catalogo";
 import { exigirPermissao } from "@/lib/permissoes/servidor";
 import { prisma } from "@/lib/prisma";
 import { NovaContagemDialog } from "@/app/(protegido)/inventario/contagem/nova-contagem-dialog";
@@ -43,7 +44,7 @@ export default async function ContagemPage() {
       <div className="flex justify-end">
         <NovaContagemDialog locais={locaisOptions} insumos={insumosOptions} categorias={categoriasOptions} podeCadastrarInsumo={podeCadastrarInsumo} />
       </div>
-      <ContagemTable linhas={linhas} administrador={sessao.admin} />
+      <ContagemTable linhas={linhas} administrador={acessoPermite(sessao, "inventario.contagem.cancelar", "editar")} />
     </div>
   );
 }

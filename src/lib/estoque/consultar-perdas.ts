@@ -1,3 +1,4 @@
+import { acessoPermite, type Excecoes, type Permissoes } from "@/lib/permissoes/catalogo";
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
@@ -24,7 +25,9 @@ function paraLinha(perda: Prisma.PerdaGetPayload<{ select: typeof camposPerda }>
 export async function obterUsuarioInventario() {
   const sessao = await getSession();
   if (!sessao) return null;
-  return prisma.usuario.findFirst({ where: { id: sessao.userId, ativo: true }, select: { id: true, nome: true, admin: true } });
+  // O banco decide: alegação antiga da sessão não concede o histórico de exclusões.
+  const u = await prisma.usuario.findFirst({ where: { id: sessao.userId, ativo: true }, select: { id: true, nome: true, admin: true, permissoesPersonalizadas: true, perfilAcesso: { select: { sistema: true, permissoes: true } } } });
+  return u && { id: u.id, nome: u.nome, admin: u.admin || acessoPermite({ admin: u.perfilAcesso?.sistema === "ADMINISTRADOR", permissoes: (u.perfilAcesso?.permissoes ?? {}) as Permissoes, excecoes: (u.permissoesPersonalizadas ?? {}) as Excecoes }, "inventario.perdas.exclusoes") };
 }
 
 export async function consultarPerdas(): Promise<{ erro: string } | {

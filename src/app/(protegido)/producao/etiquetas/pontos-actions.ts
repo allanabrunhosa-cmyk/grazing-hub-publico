@@ -1,5 +1,6 @@
 "use server";
 
+import { acessoPermite } from "@/lib/permissoes/catalogo";
 import { Prisma } from "@/generated/prisma/client";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -18,7 +19,7 @@ function falhaSegura(erro: unknown, padrao: string) {
 
 async function exigirAdministrador() {
   const sessao = await getSession();
-  if (!sessao?.admin) throw new Error("A gestão de pontos exige administrador ativo.");
+  if (!sessao || !acessoPermite(sessao, "producao.pontos", "editar")) throw new Error("A gestão de pontos exige a permissão Produção › Pontos de impressão, impressora e Wi-Fi.");
   return sessao;
 }
 

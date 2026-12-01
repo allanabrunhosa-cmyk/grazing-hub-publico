@@ -1,4 +1,5 @@
 "use server";
+import { acessoPermite } from "@/lib/permissoes/catalogo";
 import { ErroEstruturaFiscal } from "@/lib/tributacao/validacao";
 import { randomUUID } from "node:crypto";
 import { salvarVinculoFiscalSimples } from "@/lib/tributacao/edicao-simples";
@@ -73,9 +74,9 @@ export async function salvarGrupoVendaAction(entrada: GrupoEntrada) {
   const autor = await exigirPermissao("vendas.catalogo", entrada?.id ? "editar" : "adicionar");
   try {
     // O NCM do item só muda com a permissão do responsável: administrador, conferido no servidor.
-    if (entrada?.tipo === "OPCAO" && !autor.admin) {
+    if (entrada?.tipo === "OPCAO" && !acessoPermite(autor, "financeiro.fiscal.tributacao", "editar")) {
       const gravados = entrada.id ? await prisma.opcaoComplementoVenda.findMany({ where: { grupoId: entrada.id }, select: { id: true, ncm: true } }) : [];
-      if ((entrada.opcoes ?? []).some(o => (o.ncm || null) !== (gravados.find(g => g.id === o.id)?.ncm ?? null))) throw new ErroCadastroVenda("Somente administrador altera o NCM dos itens.");
+      if ((entrada.opcoes ?? []).some(o => (o.ncm || null) !== (gravados.find(g => g.id === o.id)?.ncm ?? null))) throw new ErroCadastroVenda("Alterar o NCM dos itens exige a permissão Fiscal › Aplicar alterações tributárias e NCM.");
     }
     const id = await salvarGrupo(entrada, autor);
     const fiscal = entrada?.tipo === "OPCAO" ? await sincronizarNcmDoComplementoOpcao(id, autor) : { atualizados: [], avisos: [] };

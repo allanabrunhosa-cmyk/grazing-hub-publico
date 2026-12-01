@@ -25,7 +25,7 @@ export async function cancelarContagem(contagemId: string, sessao: SessaoAtual, 
     if (contagem.status === "EXCLUIDO") throw new ErroContagem("Esta contagem já foi excluída. Nenhum novo estorno foi aplicado.");
     const finalizada = contagem.status === "FINALIZADO";
     const motivo = typeof confirmacao?.motivo === "string" ? confirmacao.motivo.trim() : "";
-    if (finalizada && !admin) throw new ErroContagem("Somente administradores podem cancelar contagens finalizadas.");
+    if (finalizada && !admin && !permissaoEfetiva((usuario.perfilAcesso?.permissoes ?? {}) as Permissoes, usuario.permissoesPersonalizadas as Excecoes, "inventario.contagem.cancelar", "editar")) throw new ErroContagem("Cancelar contagem finalizada exige a permissão Estoque › Cancelar contagem finalizada.");
     if (finalizada && (confirmacao?.confirmarEstorno !== true || motivo.length < 3 || motivo.length > 1000)) throw new ErroContagem("Confirme o estorno dos ajustes e informe o motivo com 3 a 1.000 caracteres.");
     if (!finalizada && confirmacao) throw new ErroContagem("A situação da contagem mudou. Atualize a página antes de confirmar.");
 

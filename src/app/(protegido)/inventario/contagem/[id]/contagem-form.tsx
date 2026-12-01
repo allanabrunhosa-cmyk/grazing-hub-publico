@@ -250,7 +250,7 @@ export function ContagemForm({ contagem, administrador = false }: { contagem: Co
                   <DialogTitle>Finalizar contagem?</DialogTitle>
                   <DialogDescription>
                     Itens não contados mantêm o saldo atual do sistema. Para os demais, qualquer diferença vira um
-                    ajuste de estoque automático. Somente um administrador poderá cancelar a contagem e estornar esses ajustes.
+                    ajuste de estoque automático. Só quem tem a permissão de cancelar contagem finalizada poderá cancelá-la e estornar esses ajustes.
                   </DialogDescription>
                 </DialogHeader>
                 {erroFinalizacao && <p role="alert" className="text-sm text-destructive">{erroFinalizacao}</p>}

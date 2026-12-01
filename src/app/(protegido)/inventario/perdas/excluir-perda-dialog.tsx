@@ -46,7 +46,7 @@ export function ExcluirPerdaDialog({ perda, responsavelNome, aoFechar, aoExcluir
     <DialogContent showCloseButton={!salvando} className="sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>Excluir registro de perda?</DialogTitle>
-        <DialogDescription>O registro sairá da lista de perdas. A exclusão, o motivo e os responsáveis ficarão no histórico restrito aos administradores.</DialogDescription>
+        <DialogDescription>O registro sairá da lista de perdas. A exclusão, o motivo e os responsáveis ficarão no histórico de exclusões, de acesso restrito.</DialogDescription>
       </DialogHeader>
       <div className="space-y-4">
         <div className="space-y-2 rounded-lg border bg-muted/40 p-3">

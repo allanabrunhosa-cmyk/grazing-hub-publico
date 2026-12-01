@@ -35,9 +35,9 @@ it("consulta do certificado seleciona apenas metadados sem conceder numeração 
   const selecao = sim.certificado.mock.calls[0][0].select;
   expect(selecao).not.toHaveProperty("senhaCifrada"); expect(selecao).not.toHaveProperty("arquivoData");
 });
-it("administrador conserva as permissões separadas de editar e excluir", async () => {
+it("certificado tem permissões próprias de editar e excluir, sem depender dos dados da empresa", async () => {
   sim.guarda.mockResolvedValue({ admin: true });
-  sim.acesso.mockImplementation(async (recurso, acao) => recurso === "configuracoes.loja" && acao !== "excluir");
+  sim.acesso.mockImplementation(async (recurso, acao) => recurso === "configuracoes.loja" || recurso === "configuracoes.certificado" && acao !== "excluir");
   const tela = await ConfiguracoesFiscaisPage();
   expect(tela.props.certificado.props.podeEditar).toBe(true); expect(tela.props.certificado.props.podeExcluir).toBe(false);
   expect(sim.numeracao).not.toHaveBeenCalled();

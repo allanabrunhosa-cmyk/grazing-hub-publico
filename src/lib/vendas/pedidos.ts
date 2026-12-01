@@ -769,8 +769,8 @@ export async function registrarEntregaPedido(pedidoId: unknown, versaoAtual: unk
 }
 
 async function administradorRealPedidos(tx: Tx, usuarioId: string) {
-  const usuario = await tx.usuario.findUniqueOrThrow({ where: { id: usuarioId }, select: { perfilAcesso: { select: { sistema: true } } } });
-  return usuario.perfilAcesso?.sistema === "ADMINISTRADOR";
+  const usuario = await tx.usuario.findUniqueOrThrow({ where: { id: usuarioId }, select: { permissoesPersonalizadas: true, perfilAcesso: { select: { sistema: true, permissoes: true } } } });
+  return usuario.perfilAcesso?.sistema === "ADMINISTRADOR" || permissaoEfetiva((usuario.perfilAcesso?.permissoes ?? {}) as Permissoes, usuario.permissoesPersonalizadas as Excecoes, "vendas.pedidos.estoque", "editar");
 }
 export async function consultarMovimentacaoEstoqueGestorPedidos(sessao: SessaoAtual): Promise<ConfiguracaoMovimentacaoEstoqueGestor> {
   return prisma.$transaction(async tx => {
@@ -788,7 +788,7 @@ export async function salvarMovimentacaoEstoqueGestorPedidos(movimentarEstoque: 
   const chaveOperacao = chave(operacao), resumo = hash({ movimentarEstoque, versao: versaoAtual, localId: localInformado === undefined ? { preservar: true } : localInformado });
   return prisma.$transaction(async tx => {
     const autor = await conferirAcesso(tx, sessao, ["consultar"]);
-    if (!await administradorRealPedidos(tx, autor.userId)) throw new ErroPedidoVenda("Somente um administrador pode alterar a configuração de estoque do Gestor.");
+    if (!await administradorRealPedidos(tx, autor.userId)) throw new ErroPedidoVenda("Alterar a configuração de estoque do Gestor exige a permissão Pedidos › Configurar movimentação de estoque.");
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('pedidos-estoque-gestor'))`;
     const idEvento = `gestor-estoque:${chaveOperacao}`;
     const repetido = await tx.historicoCadastroVenda.findUnique({ where: { id: idEvento } });

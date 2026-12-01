@@ -19,14 +19,18 @@ export const CATALOGO = [
     { id: "notas", nome: "Manifesto de notas", rota: "/notas-fiscais", acoes: ["visualizar", "adicionar", "editar"] },
     { id: "notas.manifestar", nome: "Manifestar e conciliar notas", rota: "", acoes: ["visualizar", "editar"] },
     { id: "inventario", nome: "Estoque e locais", rota: "/inventario", acoes: ACOES },
+    { id: "inventario.producao.corrigir", nome: "Produção de preparações: corrigir registro", rota: "", acoes: ["visualizar", "editar"] },
     { id: "inventario.contagem", nome: "Contagens", rota: "/inventario/contagem", acoes: ACOES },
+    { id: "inventario.contagem.cancelar", nome: "Contagens: cancelar contagem finalizada", rota: "", acoes: ["visualizar", "editar"] },
     { id: "inventario.entrada", nome: "Entrada de insumo", rota: "/inventario/entrada-avulsa", acoes: ["visualizar", "adicionar"] },
     { id: "inventario.perdas", nome: "Perdas", rota: "/inventario/perdas", acoes: ["visualizar", "adicionar", "editar", "excluir"] },
+    { id: "inventario.perdas.exclusoes", nome: "Perdas: histórico de exclusões", rota: "", acoes: ["visualizar"] },
     { id: "inventario.perdas.categorias", nome: "Categorias de perdas", rota: "", acoes: ["visualizar", "adicionar", "editar", "excluir"] },
   ] },
   { id: "financeiro", nome: "Financeiro", secoes: [
     { id: "financeiro.dre", nome: "DRE", rota: "/financeiro", acoes: ["visualizar"] },
     { id: "financeiro.fluxo", nome: "Fluxo de caixa", rota: "/financeiro/fluxo-de-caixa", acoes: ["visualizar"] },
+    { id: "financeiro.fluxo.fechamento", nome: "Fluxo de caixa: fechar e reabrir mês", rota: "", acoes: ["visualizar", "editar"] },
     { id: "financeiro.movimentacoes", nome: "Movimentações e lançamentos", rota: "/financeiro/movimentacoes", acoes: ACOES },
     { id: "financeiro.conciliacao", nome: "Conciliação bancária (importar, conciliar e desfazer)", rota: "", acoes: ACOES },
     { id: "financeiro.nfse", nome: "Manifesto de NFS-e", rota: "/financeiro/manifesto-nfs", acoes: ["visualizar", "adicionar", "editar"] },
@@ -43,6 +47,7 @@ export const CATALOGO = [
     { id: "financeiro.fiscal.emissao", nome: "Fiscal: emitir notas de venda", rota: "", acoes: ["visualizar", "editar"] },
     { id: "financeiro.fiscal.cancelamento", nome: "Fiscal: cancelar notas emitidas", rota: "", acoes: ["visualizar", "editar"] },
     { id: "financeiro.fiscal.numeracao", nome: "Fiscal: numeração das notas", rota: "", acoes: ["visualizar", "editar"] },
+    { id: "financeiro.fiscal.tributacao", nome: "Fiscal: aplicar alterações tributárias e NCM", rota: "", acoes: ["visualizar", "editar"] },
     // ID histórico mantido: concessões e exceções existentes não são alteradas.
     { id: "vendas.fiscal", nome: "Fiscal: grupos e vínculos dos produtos", rota: "/financeiro/fiscal/grupos", acoes: ["visualizar", "editar", "excluir"] },
   ] },
@@ -50,6 +55,8 @@ export const CATALOGO = [
     { id: "producao", nome: "Validades (consultar e preparar etiquetas)", rota: "/producao", acoes: ["visualizar", "adicionar"] },
     { id: "producao.imprimir", nome: "Imprimir, reimprimir e conferir etiquetas", rota: "", acoes: ["visualizar", "adicionar"] },
     { id: "producao.validades", nome: "Configurar prazos de validade dos produtos", rota: "", acoes: ["visualizar", "editar"] },
+    { id: "producao.pontos", nome: "Etiquetas: pontos de impressão, impressora e Wi-Fi", rota: "", acoes: ["visualizar", "editar"] },
+    { id: "producao.responsaveis", nome: "Etiquetas: responsáveis", rota: "", acoes: ["visualizar", "editar"] },
   ] },
   { id: "vendas", nome: "Vendas & CRM", secoes: [
     { id: "vendas.bi", nome: "Dashboard", rota: "/vendas/bi", acoes: ["visualizar"], descricao: "Consulta os indicadores comerciais, sem alterar pedidos, financeiro ou estoque." },
@@ -76,6 +83,7 @@ export const CATALOGO = [
     { id: "vendas.pedidos.frete", nome: "Pedidos: ajustar frete manualmente", rota: "", acoes: ["visualizar", "editar"] },
     { id: "vendas.pedidos.cobertura", nome: "Pedidos: aprovar cobertura excepcional", rota: "", acoes: ["visualizar", "editar"] },
     { id: "vendas.pedidos.logistica", nome: "Pedidos: registrar custos de entrega", rota: "", acoes: ["visualizar", "editar"] },
+    { id: "vendas.pedidos.estoque", nome: "Pedidos: configurar movimentação de estoque", rota: "", acoes: ["visualizar", "editar"] },
   ] },
   ...[ ["rh", "RH"], ["patrimonio", "Patrimônio"] ].map(([id,nome]) => ({ id, nome, secoes: [{ id, nome: "Acesso ao módulo", rota: `/${id}`, acoes: ["visualizar"] }] })),
   { id: "configuracoes", nome: "Configurações", secoes: [
@@ -84,6 +92,7 @@ export const CATALOGO = [
     { id: "configuracoes.usuarios", nome: "Usuários & Permissões", rota: "/configuracoes/usuarios", acoes: ACOES },
     { id: "configuracoes.usuarios.atividades", nome: "Usuários: consultar atividades", rota: "", acoes: ["visualizar"] },
     { id: "configuracoes.loja", nome: "Dados da empresa e certificado", rota: "/configuracoes/empresa", acoes: ["visualizar", "editar", "excluir"] },
+    { id: "configuracoes.certificado", nome: "Certificado digital A1", rota: "", acoes: ["visualizar", "editar", "excluir"] },
     { id: "configuracoes.design", nome: "Central de Design", rota: "/configuracoes/design", acoes: ["visualizar"], administradorApenas: true },
   ] },
 ] as ModuloCatalogo[];
@@ -110,6 +119,10 @@ export function permissaoEfetiva(base: Permissoes, excecoes: Excecoes, recurso: 
 export function permissaoOperarPedido(base: Permissoes, excecoes: Excecoes) {
   return permissaoEfetiva(base, excecoes, "vendas.pedidos.producao", "editar") ||
     permissaoEfetiva(base, excecoes, "vendas.pedidos.revisar", "editar");
+}
+/** Sessão já resolvida: administrador ou permissão efetiva. Operações que antes eram só do administrador usam um recurso próprio do catálogo. */
+export function acessoPermite(acesso: { admin?: boolean; permissoes?: Permissoes; excecoes?: Excecoes }, recurso: string, acao: Acao = "visualizar") {
+  return acesso.admin === true || permissaoEfetiva(acesso.permissoes ?? {}, acesso.excecoes ?? {}, recurso, acao);
 }
 export const RECURSOS_CONSULTA_PORCOES = ["suprimentos.porcoes", "insumos", "vendas.produtos"] as const;
 export function permissaoConsultarPorcoes(base: Permissoes, excecoes: Excecoes) {

@@ -11,7 +11,7 @@ function revalidar() {
   revalidatePath("/financeiro/movimentacoes");
 }
 
-// Somente administradores: a regra é conferida de novo no servidor, dentro da transação.
+// Exige a permissão de fechar e reabrir o mês: a regra é conferida de novo no servidor, dentro da transação.
 export async function fecharMesCaixaAction(mes: string): Promise<ResultadoFechamento> {
   const sessao = await exigirPermissao("financeiro.fluxo");
   try {

@@ -1,3 +1,4 @@
+import { acessoPermite } from "@/lib/permissoes/catalogo";
 import { obterDashboardFiscal } from "@/lib/fiscal-dashboard/servidor";
 import { PainelFiscal } from "./painel-fiscal";
 import Link from "next/link";
@@ -21,5 +22,5 @@ export default async function VisaoGeralFiscal({ searchParams }: { searchParams:
   const sessao = await exigirPermissao("financeiro.fiscal.painel");
   const revisoes = await consultarRevisoesNcmPendentes().catch(() => []);
   if (revisoes.length) after(() => verificarEAlertarRevisoesNcm(revisoes).catch(() => undefined));
-  return <PainelFiscal dados={dados} revisaoNcm={<RevisaoNcmPendentePainel revisoes={revisoes} podeDecidir={sessao.admin === true} manter={manterNcmRevisadoAction} />} />;
+  return <PainelFiscal dados={dados} revisaoNcm={<RevisaoNcmPendentePainel revisoes={revisoes} podeDecidir={acessoPermite(sessao, "financeiro.fiscal.tributacao", "editar")} manter={manterNcmRevisadoAction} />} />;
 }

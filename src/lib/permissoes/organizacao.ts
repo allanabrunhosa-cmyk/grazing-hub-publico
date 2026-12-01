@@ -33,11 +33,14 @@ export const ORGANIZACAO_PERMISSOES: readonly Modulo[] = [
     ] },
     { id: "estoque", nome: "Estoque", temas: [
       { id: "inventario", descricao: "Inventário, locais de armazenamento e movimentações de estoque." },
+      { id: "inventario.producao.corrigir", nome: "Corrigir produção de preparação", descricao: `Estorna um registro de produção de preparação, com motivo. Exige também Editar em Estoque. Antes era exclusivo do administrador. ${so}`, termos: "estornar produção preparo correção" },
       { id: "inventario.entrada", descricao: "Entrada avulsa de insumo, sem pedido de compra." },
       { id: "inventario.contagem", nome: "Contagem de estoque" },
+      { id: "inventario.contagem.cancelar", nome: "Cancelar contagem finalizada", descricao: `Cancela uma contagem já finalizada e estorna os ajustes de estoque. Exige também Excluir em Contagem de estoque. Antes era exclusivo do administrador. ${so}`, termos: "estornar ajuste inventário excluir contagem" },
     ] },
     { id: "perdas", nome: "Perdas", temas: [
       { id: "inventario.perdas", nome: "Registro de perdas" },
+      { id: "inventario.perdas.exclusoes", nome: "Histórico de perdas excluídas", descricao: "Mostra as perdas excluídas, com motivo e responsáveis. Antes era exclusivo do administrador." },
       { id: "inventario.perdas.categorias" },
     ] },
   ] },
@@ -47,6 +50,7 @@ export const ORGANIZACAO_PERMISSOES: readonly Modulo[] = [
     ] },
     { id: "fluxo", nome: "Fluxo de caixa", temas: [
       { id: "financeiro.fluxo", nome: "Consultar o fluxo de caixa" },
+      { id: "financeiro.fluxo.fechamento", nome: "Fechar e reabrir o mês", descricao: `Fecha o mês do fluxo de caixa (bloqueia movimentações do período) e reabre. Exige Visualizar no fluxo de caixa. Antes era exclusivo do administrador. ${so}`, termos: "fechamento caixa travar período reabrir" },
       { id: "financeiro.saldo", descricao: `Corrigir o saldo inicial das contas. ${so}` },
     ] },
     { id: "movimentacoes", nome: "Movimentações", temas: [
@@ -73,6 +77,7 @@ export const ORGANIZACAO_PERMISSOES: readonly Modulo[] = [
       { id: "financeiro.fiscal.emissao", nome: "Emitir notas de venda (NF-e e NFC-e)", descricao: `Visualizar mostra as notas do pedido e permite consultar e baixar XML e DANFE. Editar prepara, emite e consulta a nota do pedido e registra nota emitida fora do HUB (esta última exige também Pedidos › Revisar). Exige Visualizar em Vendas › Gestor de pedidos. Não libera cadastros fiscais nem a configuração do emissor. ${so}`, termos: "emitir emissão nota fiscal nf nfe nfce danfe xml baixar download saída venda atendente transmitir sefaz" },
       { id: "financeiro.fiscal.cancelamento", nome: "Cancelar notas emitidas", descricao: `Solicita o cancelamento de uma nota de venda autorizada, com justificativa. Para enxergar a nota no pedido, habilite também Visualizar em Emitir notas de venda. ${so}`, termos: "cancelar cancelamento nota fiscal nfe nfce sefaz estornar" },
       { id: "financeiro.fiscal.numeracao", nome: "Numeração das notas", descricao: `Visualizar consulta série e próximo número das notas. Editar consulta a numeração no emissor e altera os contadores, com a emissão parada. ${so}`, termos: "série numero sequência inutilizar contador nfe nfce" },
+      { id: "financeiro.fiscal.tributacao", nome: "Aplicar alterações tributárias e NCM", descricao: `Cria, revisa e ativa versões fiscais (regime, regras, classificação, complementos), decide revisões de NCM, altera o NCM dos itens e aprova a revisão fiscal pendente na emissão. Exige também Cadastros fiscais. Antes era exclusivo do administrador. ${so}`, termos: "ncm regra tributária regime versão fiscal aprovar revisão cfop cst" },
       { id: "vendas.fiscal", nome: "Cadastros fiscais: grupos, vínculos e tributação", descricao: "Grupos fiscais, vínculos e tributação dos produtos, regime da empresa e homologação. Não emite nem cancela notas: use Emitir notas de venda e Cancelar notas emitidas.", termos: "tributação ncm cfop cst csosn grupo fiscal regime simples homologação" },
     ] },
   ] },
@@ -83,6 +88,8 @@ export const ORGANIZACAO_PERMISSOES: readonly Modulo[] = [
     ] },
     { id: "prazos", nome: "Prazos de validade", temas: [
       { id: "producao.validades", nome: "Configurar prazos dos produtos" },
+      { id: "producao.pontos", nome: "Pontos de impressão, impressora e Wi-Fi", descricao: `Cria, edita, exclui e restaura pontos de impressão, emite código, escolhe impressora, troca o Wi-Fi e imprime teste. Exige também Validades. Antes era exclusivo do administrador. ${so}`, termos: "impressora etiqueta ponto wifi raspberry código pareamento" },
+      { id: "producao.responsaveis", nome: "Responsáveis das etiquetas", descricao: `Define quem aparece como responsável nas etiquetas. Antes era exclusivo do administrador. ${so}` },
     ] },
   ] },
   { id: "vendas", nome: "Vendas", secoes: [
@@ -112,6 +119,7 @@ export const ORGANIZACAO_PERMISSOES: readonly Modulo[] = [
       { id: "vendas.pedidos.producao", nome: "Equipe de produção", descricao: "Tela de produção dos pedidos. Editar permite operar o pedido." },
       { id: "vendas.pedidos.revisar", nome: "Revisar e registrar entrega", descricao: "Editar permite revisar o pedido, operá-lo e registrar a entrega." },
       { id: "vendas.pedidos.logistica", nome: "Registrar custos de entrega", descricao: so },
+      { id: "vendas.pedidos.estoque", nome: "Configurar movimentação de estoque", descricao: `Liga ou desliga a movimentação de estoque pelo Gestor de pedidos e escolhe o local. Antes era exclusivo do administrador. ${so}`, termos: "estoque gestor baixa automática local" },
     ] },
     { id: "pedidos-excecoes", nome: "Pedidos: preços e exceções", temas: [
       { id: "vendas.pedidos.desconto", nome: "Conceder desconto", descricao: so },
@@ -135,6 +143,7 @@ export const ORGANIZACAO_PERMISSOES: readonly Modulo[] = [
     ] },
     { id: "empresa", nome: "Empresa", temas: [
       { id: "configuracoes.loja", termos: "cnpj certificado digital a1" },
+      { id: "configuracoes.certificado", nome: "Certificado digital A1", descricao: "Editar envia o certificado e consulta sua senha. Excluir remove o certificado. Exige Visualizar em Dados da empresa. Antes era exclusivo do administrador.", termos: "certificado digital a1 pfx senha sefaz" },
     ] },
     { id: "integracoes", nome: "Integrações", temas: [
       { id: "configuracoes.brasilnfe", nome: "Emissor fiscal Brasil NFe", descricao: "Credenciais, CSC, conexão, diagnóstico e habilitação do emissor de notas. Não é necessária para emitir ou cancelar notas." },

@@ -32,7 +32,7 @@ export function SaldoInicialDialog({ conta }: { conta: ContaBancariaRow }) {
   return <Dialog open={aberto} onOpenChange={(valor) => { if (!salvando) { definirAberto(valor); definirErro(""); } }}>
     <DialogTrigger render={<Button variant="editar" aria-label="Editar saldo inicial" />}><Pencil className="size-3.5" /></DialogTrigger>
     <DialogContent className="sm:max-w-md" showCloseButton={!salvando}>
-      <DialogHeader><DialogTitle>Editar saldo inicial</DialogTitle><DialogDescription>{conta.nome} · Apenas administradores</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>Editar saldo inicial</DialogTitle><DialogDescription>{conta.nome} · Exige a permissão de alterar saldo inicial</DialogDescription></DialogHeader>
       <form action={salvar} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor={`saldo-${conta.id}`}>Saldo inicial</Label>
