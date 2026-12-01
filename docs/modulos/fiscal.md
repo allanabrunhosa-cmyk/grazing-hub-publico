@@ -45,6 +45,10 @@ a tentativa foi marcada como `REJEITADO` por `scripts/fiscal-saida-pedido61-tent
 SEFAZ, que o sistema ainda não faz. Não há ação na tela para esse caso: cada ocorrência exige
 operação assistida.
 
+Segundo caso, 01/12/2026: pedido 108, nº 83 da série 6. Portal nacional respondeu "NF-e inexistente
+na base nacional"; mesmo tratamento por `scripts/fiscal-saida-pedido108-tentativa-rejeitada.ts`.
+O nº 83 também exige inutilização.
+
 ## Destaque da nota cancelada no pedido — 24/11/2026
 
 No bloco Fiscal do pedido (`emitir-nota-pedido.tsx`), nota `CANCELADO` mostra selo vermelho
