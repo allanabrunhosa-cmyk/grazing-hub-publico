@@ -45,7 +45,7 @@ async function executar() {
       const restantes = versoesVigentes(await consultarVersoesFiscais(tx, ["REGRA"]), hojeFiscal()).filter(v => (v.dados as Dados).modelo != null).length;
       if (restantes) throw new Error("Ainda há regra vigente restrita a um modelo; nada foi alterado.");
       for (const numero of PEDIDOS) {
-        const p = await tx.pedidoVenda.findFirstOrThrow({ where: { numero } });
+        const p = await tx.pedidoVenda.findFirstOrThrow({ where: { numero }, include: { itens: { where: { vigente: true }, orderBy: { ordem: "asc" } } } });
         const pre = await calcularPreviaPedido(tx, p as never, "55", { consumidorFinal: true, indicadorPresenca: 2 } as never).then(x => x.previa, e => ({ apto: false, pendencias: [e instanceof Error ? e.message : "erro"] }));
         relatorio.push({ pedido: numero, modelo: "55", apto: pre.apto, pendencias: pre.pendencias });
       }
