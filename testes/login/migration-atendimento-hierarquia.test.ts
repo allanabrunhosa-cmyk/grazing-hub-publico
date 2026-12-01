@@ -8,7 +8,7 @@ it("mantém o mapa da migration alinhado ao contrato e não revoga sessões huma
   const sql = await readFile(arquivo, "utf8");
   const conferencia = await readFile("scripts/atendimento-permissoes-hierarquia-conferencia.sql", "utf8");
   for (const capacidade of CAPACIDADES_POSTERIORES_A_HIERARQUIA) {
-    expect(Object.hasOwn(NOVAS_CAPACIDADES_ATENDIMENTO, capacidade)).toBe(true);
+    expect(Object.hasOwn(CAPACIDADES_ATENDIMENTO, capacidade)).toBe(true);
     expect(sql).not.toContain(`'${capacidade}'`);
     expect(conferencia).not.toContain(`'${capacidade}'`);
   }
@@ -17,7 +17,7 @@ it("mantém o mapa da migration alinhado ao contrato e não revoga sessões huma
     expect(sql).toContain(`('${capacidade}','${regra.recurso}','${regra.acao}',ARRAY[${origens}]`);
     expect(conferencia).toContain(`('${capacidade}','${regra.recurso}','${regra.acao}',ARRAY[${origens}]`);
   }
-  for (const [capacidade, regra] of Object.entries(CAPACIDADES_ATENDIMENTO).filter(([capacidade]) => !Object.hasOwn(NOVAS_CAPACIDADES_ATENDIMENTO, capacidade))) {
+  for (const [capacidade, regra] of Object.entries(CAPACIDADES_ATENDIMENTO).filter(([capacidade]) => !Object.hasOwn(NOVAS_CAPACIDADES_ATENDIMENTO, capacidade) && !CAPACIDADES_POSTERIORES_A_HIERARQUIA.includes(capacidade as never))) {
     const linha = `('${capacidade}','${regra.recurso}','${regra.acao}','${regra.origemLegada}')`;
     expect(sql).toContain(linha);
     expect(conferencia).toContain(linha);
