@@ -70,6 +70,15 @@ export function regraComCampos(base: RegraFiscal | undefined, f: Record<string, 
   if (f.reducaoIcms !== undefined) r.icms.reducaoBase = f.reducaoIcms.replace(",", ".") || "0";
   return r;
 }
+/** Regra própria do produto. Conserva o alcance da regra mostrada, inclusive 55/65
+ * quando genérica. Sem regra anterior, vale para NF-e e NFC-e: o modelo selecionado
+ * na tela é só o cenário de consulta e não restringe a configuração do produto. */
+export function regraDoProdutoComCampos(base: RegraFiscal | undefined, f: Record<string, string>, perfil: PerfilFiscal, c: ContextoEdicaoFiscal, produtoId: string): RegraFiscal {
+  const r = regraComCampos(base, f, perfil, c);
+  delete r.origem;
+  r.produtoId = produtoId; r.grupo = null; r.grupoFiscalId = null; r.ncm = null; r.natureza = null;
+  return r;
+}
 async function aplicar(tx: Prisma.TransactionClient, tipo: TipoVersaoFiscal, chave: string, dados: unknown, op: string, sessao: SessaoAtual, hashEntrada: string) {
   const ultima = await tx.versaoEstruturaFiscal.findFirst({ where: { tipo, chave }, orderBy: { versao: "desc" }, select: { versao: true } });
   const v = await salvarVersaoFiscalNaTransacao(tx, { tipo, chave, dados, versaoBase: ultima?.versao ?? 0, vigenciaInicio: hojeFiscal(), justificativa: motivo, fontes: ["Cadastro fiscal preenchido pelo responsável.", `Entrada fiscal ${hashEntrada}`], chaveOperacao: op }, sessao);
@@ -138,13 +147,7 @@ export async function salvarFiscalSimples(e: EdicaoFiscalSimples, sessao: Sessao
     const visiveis = camposDaRegra(base);
     const editados = ["cfop", "csosn", "cstIcms", "pis", "cofins", "cest", "st", "evidenciaSt", "aliquotaIcms", "reducaoIcms", "aliquotaPis", "aliquotaCofins"];
     if (base && editados.every(k => (e.fiscal[k] ?? "") === (visiveis[k] ?? ""))) return;
-    const r = regraComCampos(base, e.fiscal, perfil!, e.contexto);
-    delete r.origem;
-    r.produtoId = e.produtoId; r.grupo = null; r.grupoFiscalId = null; r.ncm = null; r.natureza = null;
-    // A exceção conserva o alcance da regra mostrada, inclusive 55/65 quando genérica.
-    // O cadastro anterior de um agrupador não diferenciava 55/65. A correção
-    // explícita conserva esses impostos na mesma operação interna dos dois modelos.
-    if (!base && !corrigirKit) r.modelo = e.contexto.modelo;
+    const r = regraDoProdutoComCampos(base, e.fiscal, perfil!, e.contexto, e.produtoId);
     const chave = base?.produtoId === e.produtoId ? rv!.chave : `produto-${e.produtoId.replace(/^INSUMO:/, "i-")}-${e.contexto.ufDestino}-${e.contexto.destinatario === "CONTRIBUINTE" ? "C" : "F"}-${e.contexto.modelo}`;
     await aplicar(tx, "REGRA", chave, r, `${e.chaveOperacao}-regra`, sessao, hashFiscal(e));
   }, { timeout: 30000 });
@@ -166,7 +169,7 @@ export async function salvarGrupoFiscalSimples(e: EdicaoGrupoFiscalSimples, sess
     if (!e.ativo) throw new ErroEstruturaFiscal("Ative o grupo antes de alterar seus impostos.");
     const regra = regraComCampos(base, e.fiscal, perfil!, e.contexto);
     regra.grupoFiscalId = id; regra.grupo = null;
-    if (!base && e.contexto.modelo === "55") regra.modelo = "55";
+    // Grupo novo vale para NF-e e NFC-e: o modelo da tela é só o cenário de consulta.
     const chave = base?.grupoFiscalId === id ? resolucao!.efetiva!.chave : `grupo-${id}-${e.contexto.ufDestino}-${e.contexto.destinatario === "CONTRIBUINTE" ? "C" : "F"}`;
     const vinculados = await tx.produtoVenda.findMany({ where: { grupoFiscalId: id }, select: { id: true } });
     const ids = new Set(vinculados.map(p => p.id));

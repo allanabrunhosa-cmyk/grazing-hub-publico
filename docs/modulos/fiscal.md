@@ -1,5 +1,19 @@
 # Fiscal
 
+## Regra tributária não se restringe a NF-e ou NFC-e — 01/12/2026
+
+Os parâmetros fiscais do produto (CFOP, CSOSN/CST, PIS, COFINS) são os mesmos nos modelos 55 e
+65; o que muda entre eles é a identificação do destinatário, resolvida no documento. O modelo
+escolhido na ficha fiscal (que abre em NFC-e) é só o cenário de consulta. Até esta data,
+`salvarFiscalSimples` gravava a primeira regra própria do produto presa ao modelo da tela, e
+`salvarGrupoFiscalSimples` prendia o grupo novo ao 55: a nota do outro modelo acusava
+"regra tributária vigente ausente". `regraDoProdutoComCampos` (`tributacao/edicao-simples.ts`)
+não grava mais `modelo`; uma regra antiga que já tenha `modelo` conserva o alcance ao ser editada.
+
+Caso real: pedidos 104 e 116 (NF-e) com nove produtos configurados em 27/11. As regras ganharam
+nova versão sem `modelo` por `scripts/fiscal-regras-produto-sem-modelo.ts` (serviço oficial de
+versões, impostos idênticos). O sufixo `-65` das chaves dessas regras é só histórico.
+
 ## Cancelamento homologado fora de prazo (código 155) — 01/12/2026
 
 A SEFAZ aceita o cancelamento com dois códigos: 135 (no prazo) e 155 ("Cancelamento homologado
