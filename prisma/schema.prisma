@@ -716,6 +716,17 @@ model McpToken {
 }
 
 // Renovação do acesso sem novo consentimento. Uso único com rotação; só o hash é guardado.
+// Token de vida curta para o Atendimento conferir uma leitura pedida pelo MCP.
+// Só o hash é gravado; a linha é apagada ao fim da consulta. FKs definidas no SQL.
+model AtendimentoAcessoDelegado {
+  tokenHash String @id
+  usuarioId String
+  autorizacaoId String
+  expiraEm DateTime
+  createdAt DateTime @default(now())
+  @@index([expiraEm])
+}
+
 model McpRefreshToken {
   hash String @id
   familia String
