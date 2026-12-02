@@ -40,7 +40,9 @@ export async function salvarClienteNaTransacao(tx: Banco, entrada: unknown, auto
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('vendas-cadastros'))::text`;
   let cliente = formatarNomesClienteNovo(validarCliente(entrada));
   const antes = cliente.id ? await tx.clienteVenda.findUnique({ where: { id: cliente.id } }) : null;
-  if (!cliente.email && ((!cliente.id && origem !== "LEGADO") || antes?.email)) throw new ErroCadastroVenda("Informe o e-mail para identificar o cliente.");
+  // E-mail já gravado não é removido; sem e-mail, o CPF/CNPJ passa a ser a identificação e também não pode ser apagado.
+  if (!cliente.email && antes?.email) throw new ErroCadastroVenda("Informe o e-mail para identificar o cliente.");
+  if (!cliente.email && !cliente.documento && ((!cliente.id && origem !== "LEGADO") || antes?.documento)) throw new ErroCadastroVenda("Informe o e-mail ou o CPF/CNPJ para identificar o cliente.");
   if (antes?.unificadoEmId) throw new ErroCadastroVenda("Este cadastro foi unificado. Abra o cadastro da empresa para editar.");
   if (antes) cliente = validarCliente(preservarNomesNaMudancaTipo({ ...antes, tipo: antes.tipo === "PJ" ? "PJ" : "PF" }, cliente));
   const { id, versao, regrasPagamento, entregaPadrao, ...validado } = cliente;

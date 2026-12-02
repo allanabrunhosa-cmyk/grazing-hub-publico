@@ -8,6 +8,7 @@ import type { ClienteEntrada } from "@/lib/vendas/dominio";
 import { editarTelefone, formatarTelefone, TAMANHO_CAMPO_TELEFONE } from "@/lib/vendas/telefone";
 import { alterarTipoClientePreservandoNomes } from "@/lib/vendas/clientes-identidade";
 import type { AvisoIdentidadeCliente } from "@/lib/vendas/cliente-identidade-consulta";
+import { documentoIdentificaCliente } from "@/lib/vendas/cliente-pedido";
 
 export const novoClientePedido = (): ClienteEntrada => ({ id: "", versao: 0, nome: "", primeiroNome: "", sobrenome: "", razaoSocial: "", inscricaoEstadual: "", dataNascimento: "", tipo: "PF", tipoEscolhido: false, documento: null, email: null, telefone: null, contato: null, observacoes: null, enderecos: [], ativo: true });
 
@@ -33,10 +34,14 @@ export function AvisoCampoIdentidade({ aviso, id }: { aviso?: AvisoIdentidadeCli
 export function CamposClientePedido({ valor: d, alterar, somenteLeitura = false, mostrarTipo = true, emailSomenteLeitura = false, avisoEmail }: PropriedadesCliente & { mostrarTipo?: boolean; emailSomenteLeitura?: boolean; avisoEmail?: AvisoIdentidadeCliente }) {
   const avisoEmailId = useId();
   const bloqueado = d.tipoEscolhido === false;
-  const emailObrigatorio = !d.id && !somenteLeitura && !emailSomenteLeitura;
+  const cadastroNovo = !d.id && !somenteLeitura && !emailSomenteLeitura;
+  // Cadastro novo é identificado por e-mail ou pelo CPF/CNPJ completo.
+  const emailObrigatorio = cadastroNovo && !documentoIdentificaCliente(d.tipo, d.documento);
+  const dicaIdentificacaoId = useId();
+  const dicaIdentificacao = emailObrigatorio && !d.email?.trim() && !avisoEmail?.mensagem;
   const campo = <K extends keyof ClienteEntrada>(chave: K, valor: ClienteEntrada[K]) => alterar({ ...d, [chave]: valor });
   return <div className="space-y-3">
-    <div className="grid gap-3 sm:grid-cols-2"><Campo nome={emailObrigatorio ? "E-mail *" : "E-mail"}><Input aria-label="E-mail" aria-invalid={avisoEmail?.invalido || undefined} aria-describedby={avisoEmail?.mensagem ? avisoEmailId : undefined} ref={campo => campo?.setCustomValidity(avisoEmail?.invalido ? avisoEmail.mensagem : "")} readOnly={somenteLeitura || emailSomenteLeitura} required={emailObrigatorio} autoComplete="email" title={emailSomenteLeitura ? "E-mail vinculado à identificação do cliente; não pode ser alterado no pedido." : undefined} type="email" pattern="[^\s@]+@[^\s@]+\.[^\s@]+" value={d.email ?? ""} maxLength={254} onBlur={avisoEmail?.verificarAgora} onChange={e => { if (!emailSomenteLeitura) campo("email", e.target.value); }} /><AvisoCampoIdentidade aviso={avisoEmail} id={avisoEmailId} /></Campo></div>
+    <div className="grid gap-3 sm:grid-cols-2"><Campo nome={emailObrigatorio ? "E-mail *" : "E-mail"}><Input aria-label="E-mail" aria-invalid={avisoEmail?.invalido || undefined} aria-describedby={avisoEmail?.mensagem ? avisoEmailId : dicaIdentificacao ? dicaIdentificacaoId : undefined} ref={campo => campo?.setCustomValidity(avisoEmail?.invalido ? avisoEmail.mensagem : "")} readOnly={somenteLeitura || emailSomenteLeitura} required={emailObrigatorio} autoComplete="email" title={emailSomenteLeitura ? "E-mail vinculado à identificação do cliente; não pode ser alterado no pedido." : undefined} type="email" pattern="[^\s@]+@[^\s@]+\.[^\s@]+" value={d.email ?? ""} maxLength={254} onBlur={avisoEmail?.verificarAgora} onChange={e => { if (!emailSomenteLeitura) campo("email", e.target.value); }} /><AvisoCampoIdentidade aviso={avisoEmail} id={avisoEmailId} />{dicaIdentificacao && <span id={dicaIdentificacaoId} className="text-xs text-muted-foreground">Sem e-mail? Informe o CPF/CNPJ completo para identificar o cliente.</span>}</Campo></div>
     {mostrarTipo && <div className="sm:max-w-xs"><TipoClientePedido valor={d} alterar={alterar} somenteLeitura={somenteLeitura} /></div>}
     {bloqueado && <p className="text-sm text-muted-foreground">Escolha o tipo para preencher os dados cadastrais.</p>}
     <fieldset disabled={bloqueado} className="grid min-w-0 items-start gap-3 sm:grid-cols-2 lg:grid-cols-12">

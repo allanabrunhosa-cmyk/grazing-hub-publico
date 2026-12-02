@@ -288,7 +288,7 @@ it("exige e-mail válido para salvar cadastro novo e mantém foco no campo sem g
   await escolherTipo();
   fireEvent.change(screen.getAllByLabelText("Nome Completo *")[0], { target: { value: "Nova Pessoa" } });
   fireEvent.click(screen.getByRole("button", { name: "Salvar orçamento" }));
-  await screen.findByText("Informe um e-mail válido para cadastrar o cliente.");
+  await screen.findByText("Informe o e-mail ou o CPF/CNPJ completo para cadastrar o cliente.");
   await waitFor(() => expect(document.activeElement).toBe(email));
   expect(criarRascunhoPedidoAction).not.toHaveBeenCalled();
   fireEvent.change(email, { target: { value: "emailsemarroba" } });
