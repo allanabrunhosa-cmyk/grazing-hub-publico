@@ -10,6 +10,8 @@ import type { SessaoAtual } from "@/lib/session";
 const s = vi.hoisted(() => ({ banco: null as unknown as PrismaClient, navegador: null as SessaoAtual | null }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// O Atendimento é outro serviço: nenhum teste consulta o ambiente publicado.
+vi.mock("@/lib/atendimento/leitura-delegada", async original => ({ ...await original<typeof import("@/lib/atendimento/leitura-delegada")>(), lerAtendimento: vi.fn(async () => ({ registros: [], pagina: 0, mais: false })) }));
 vi.mock("@/lib/prisma", async original => {
   const real = await original<typeof import("@/lib/prisma")>();
   return { ...real, get bancoPrincipal() { return s.banco; }, get prisma() { return real.clienteComContexto(s.banco); } };

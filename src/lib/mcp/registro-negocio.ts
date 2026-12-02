@@ -7,6 +7,7 @@ import { FUNCOES_PRODUCAO_MCP } from "./registro-producao";
 import { FUNCOES_CADASTROS_MCP } from "./registro-cadastros";
 import { FUNCOES_CANAIS_FISCAL_MCP } from "./registro-canais-fiscal";
 import { FUNCOES_COMPLEMENTARES_MCP } from "./registro-complementar";
+import { FUNCOES_ATENDIMENTO_MCP } from "./registro-atendimento";
 import { camposAtualizacaoMcp, ClienteMcp, ClienteAtualizacaoMcp, ConsultaMcp, DataMcp, DinheiroMcp, IdMcp, LancamentoMcp, LancamentoCriacaoMcp, PedidoMcp, ProdutoMcp, ProdutoAtualizacaoMcp, ReferenciaMcp, TextoMcp } from "./contratos-negocio";
 
 const alvo = ReferenciaMcp;
@@ -42,6 +43,7 @@ export const FUNCOES_NEGOCIO_MCP = [
   ...FUNCOES_CADASTROS_MCP,
   ...FUNCOES_CANAIS_FISCAL_MCP,
   ...FUNCOES_COMPLEMENTARES_MCP,
+  ...FUNCOES_ATENDIMENTO_MCP,
 ] as const;
 export type NomeNegocioMcp = typeof FUNCOES_NEGOCIO_MCP[number]["nome"];
 export const SAIDA_NEGOCIO_MCP = z.object({ estado: z.enum(["OK", "VAZIO", "AGUARDANDO_APROVACAO"]), geradoEm: z.iso.datetime(), moeda: z.literal("BRL"), fuso: z.string(), dados: z.json(), limitacoes: z.array(z.string()) }).strict();
