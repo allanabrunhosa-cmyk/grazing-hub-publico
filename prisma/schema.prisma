@@ -3525,6 +3525,8 @@ model RhConfiguracao {
   aceitaAusenciaLocal Boolean @default(true)
   clinicaAso String? @db.VarChar(160)
   emailContador String? @db.VarChar(160)
+  // Teto da diária de freelancer no plantão; nulo = sem teto.
+  tetoDiariaCentavos Int?
   updatedAt DateTime @updatedAt
 }
 
@@ -3915,4 +3917,55 @@ model RhEventoDesligamento {
   resumo String @db.VarChar(240)
   createdAt DateTime @default(now())
   @@index([desligamentoId, createdAt])
+}
+
+// Plantão: quadro do dia dos freelancers. Um quadro por dia civil; itens copiam nome e Pix do momento.
+model RhFreelancer {
+  id String @id @default(cuid())
+  nome String @db.VarChar(120)
+  funcao String? @db.VarChar(60)
+  celular String? @db.VarChar(11)
+  chavePix String? @db.VarChar(160)
+  observacao String? @db.VarChar(240)
+  ativo Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  itens RhQuadroItem[]
+  @@index([ativo, nome])
+}
+model RhQuadroDia {
+  id String @id @default(cuid())
+  data DateTime @unique @db.Date
+  // RASCUNHO, CONFIRMADO, PAGO_PARCIAL, PAGO
+  status String @default("RASCUNHO") @db.VarChar(12)
+  totalCentavos Int @default(0)
+  pagoCentavos Int @default(0)
+  versao Int @default(1)
+  confirmadoPorId String?
+  confirmadoEm DateTime?
+  reabertoPorId String?
+  reabertoEm DateTime?
+  motivoReabertura String? @db.VarChar(240)
+  janelaExtraAte DateTime?
+  pagoEm DateTime?
+  criadoPorId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  itens RhQuadroItem[]
+  @@index([status])
+}
+model RhQuadroItem {
+  id String @id @default(cuid())
+  quadroId String
+  quadro RhQuadroDia @relation(fields: [quadroId], references: [id], onDelete: Restrict)
+  freelancerId String
+  freelancer RhFreelancer @relation(fields: [freelancerId], references: [id], onDelete: Restrict)
+  nome String @db.VarChar(120)
+  chavePix String? @db.VarChar(160)
+  funcao String? @db.VarChar(60)
+  entrada String? @db.VarChar(5)
+  saida String? @db.VarChar(5)
+  diariaCentavos Int @default(0)
+  incluido Boolean @default(true)
+  @@unique([quadroId, freelancerId])
 }

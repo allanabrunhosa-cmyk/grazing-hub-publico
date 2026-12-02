@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { exigirPermissao } from "@/lib/permissoes/servidor";
 import { executarRh } from "@/lib/rh/comum";
 import { salvarConfiguracaoRh, type ConfiguracaoRh } from "@/lib/rh/configuracoes";
+import { pagarQuadro, reabrirQuadroDoDia, salvarFreelancer, salvarQuadro, type EntradaFreelancer, type EntradaQuadro } from "@/lib/rh/plantao";
 import { salvarCargo, salvarColaborador, consultarDadosColaborador, type EntradaCargo, type EntradaColaborador } from "@/lib/rh/colaboradores";
 import { abrirAdmissao, atualizarVaga, cancelarAdmissao, concluirAdmissao, dispensarAso, enviarPeloRh, reenviarLink, removerArquivo, salvarDadosPeloRh, type EntradaAbertura, type EntradaVaga } from "@/lib/rh/admissoes";
 import { enviarLinkAdmissao, enviarLinkRescisao, origemPublicaRh, urlDaAdmissao, urlDaRescisao } from "@/lib/rh/email";
@@ -225,5 +226,32 @@ export async function salvarConfiguracaoRhAction(entrada: ConfiguracaoRh) {
   const sessao = await exigirPermissao("rh.configuracoes", "editar");
   const r = await executarRh(() => salvarConfiguracaoRh(sessao, entrada));
   revalidatePath("/rh/configuracoes"); revalidatePath("/rh/desligamentos");
+  return r;
+}
+
+// ---------- Plantão de freelancers ----------
+
+export async function salvarFreelancerAction(entrada: EntradaFreelancer) {
+  const sessao = await exigirPermissao("rh.plantao", entrada.id ? "editar" : "adicionar");
+  const r = await executarRh(() => salvarFreelancer(sessao, entrada));
+  revalidatePath("/rh/plantao");
+  return r;
+}
+export async function salvarQuadroPlantaoAction(entrada: EntradaQuadro) {
+  const sessao = await exigirPermissao("rh.plantao", "editar");
+  const r = await executarRh(() => salvarQuadro(sessao, entrada));
+  revalidatePath("/rh/plantao");
+  return r;
+}
+export async function reabrirQuadroPlantaoAction(id: string, versao: number, motivo: string) {
+  const sessao = await exigirPermissao("rh.plantao", "editar");
+  const r = await executarRh(() => reabrirQuadroDoDia(sessao, id, versao, motivo));
+  revalidatePath("/rh/plantao");
+  return r;
+}
+export async function pagarQuadroPlantaoAction(id: string, versao: number, valorCentavos: number) {
+  const sessao = await exigirPermissao("rh.plantao", "editar");
+  const r = await executarRh(() => pagarQuadro(sessao, id, versao, valorCentavos));
+  revalidatePath("/rh/plantao");
   return r;
 }

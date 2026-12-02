@@ -12,6 +12,8 @@ import { DetalheDesligamentoRh } from "@/app/(protegido)/rh/desligamentos/[id]/d
 import { ReciboRescisao } from "@/app/receber-rescisao/recibo-rescisao";
 import type { DesligamentoQuadro, DetalheDesligamento } from "@/lib/rh/desligamentos";
 import { ConfiguracoesRh } from "@/app/(protegido)/rh/configuracoes/configuracoes-client";
+import { PlantaoRh } from "@/app/(protegido)/rh/plantao/plantao-client";
+import type { QuadroDoDia } from "@/lib/rh/plantao";
 import { FormularioAdmissao } from "@/app/admissao/formulario-admissao";
 import type { AdmissaoQuadro, DetalheAdmissao } from "@/lib/rh/admissoes";
 import type { CargoRh, ColaboradorLista } from "@/lib/rh/colaboradores";
@@ -97,6 +99,14 @@ const desligamento: DetalheDesligamento = {
   eventos: [{ id: "v3", tipo: "ANEXO", resumo: "Anexado: TRCT", ator: "Equipe Grazing", em: "2026-11-28T15:00:00.000Z" }, { id: "v2", tipo: "PEDIDO_CONTADOR", resumo: "Pedido ao contador registrado (email)", ator: "Equipe Grazing", em: "2026-11-25T14:00:00.000Z" }, { id: "v1", tipo: "ABERTO", resumo: "Desligamento aberto: Acordo", ator: "Equipe Grazing", em: "2026-10-26T13:00:00.000Z" }],
   temEmail: parametros.get("estado") !== "sem-email",
 };
+// Plantão fictício de 14/11/2026: Dora e Edu incluídos, Ivo fora (exemplo do blueprint).
+const estadoPlantao = parametros.get("estado") ?? "rascunho";
+const itemPlantao = (freelancerId: string, nome: string, diariaCentavos: number, incluido = true) => ({ freelancerId, nome, chavePix: `${freelancerId}@example.invalid`, funcao: incluido ? "Garçom" : "", entrada: incluido ? "18:00" : "", saida: incluido ? "23:30" : "", diariaCentavos, incluido });
+const plantao: QuadroDoDia = { data: "2026-11-14", hoje: "2026-11-15", id: estadoPlantao === "vazio" ? null : "quadroficticio01", versao: estadoPlantao === "vazio" ? 0 : 3, status: estadoPlantao === "confirmado" ? "CONFIRMADO" : estadoPlantao === "pago" ? "PAGO" : "RASCUNHO",
+  totalCentavos: estadoPlantao === "vazio" ? 0 : 33_000, pagoCentavos: estadoPlantao === "pago" ? 33_000 : 0, editavel: ["rascunho", "vazio"].includes(estadoPlantao), motivoTrava: estadoPlantao === "confirmado" ? "Quadro confirmado. Para corrigir, um administrador precisa reabrir." : estadoPlantao === "pago" ? "Quadro pago não muda." : "",
+  fechaEm: "2026-11-18T03:00:00.000Z", tetoCentavos: 22_000, confirmadoEm: estadoPlantao === "rascunho" || estadoPlantao === "vazio" ? null : "2026-11-15T13:00:00.000Z", reabertura: null,
+  itens: estadoPlantao === "vazio" ? [] : [itemPlantao("dora", "Dora Demonstração", 17_000), itemPlantao("edu", "Edu Teste de Nome Bastante Comprido", 16_000), itemPlantao("ivo", "Ivo Exemplo", 0, false)],
+  freelancers: [{ id: "dora", nome: "Dora Demonstração", funcao: "Garçom", chavePix: "dora@example.invalid" }, { id: "edu", nome: "Edu Teste de Nome Bastante Comprido", funcao: "Garçom", chavePix: "" }, { id: "ivo", nome: "Ivo Exemplo", funcao: "Montador", chavePix: "" }, { id: "lia", nome: "Lia Exemplo", funcao: "Copeira", chavePix: "" }] };
 if (tela === "recibo") {
   // Rede simulada do link de rescisão: CPF e código fictícios, nenhum documento real.
   const estadoRecibo = parametros.get("estado");
@@ -133,7 +143,9 @@ createRoot(document.getElementById("root")!).render(<ThemeProvider attribute="cl
     {tela === "detalhe" && <DetalheAdmissaoRh admissao={detalhe} cargos={cargos} exigirTitulo pode={pode} />}
     {tela === "desligamentos" && <DesligamentosRh desligamentos={desligamentos} colaboradores={[{ id: "colaborador01", nome: "Ana Exemplo", cargo: "Auxiliar de cozinha" }]} adicionar hoje="2026-12-02" />}
     {tela === "desligamento" && <DetalheDesligamentoRh desligamento={desligamento} pode={{ editar: true, cancelar: true, reabrir: true }} />}
-    {tela === "configuracoes" && <ConfiguracoesRh editar={parametros.get("estado") !== "leitura"} configuracao={{ exigirTituloEleitor: true, diasAnonimizar: 30, diasRetroativosAdmissao: 10, clinicaAso: "Clínica Fictícia de Medicina do Trabalho", emailContador: "contador@example.invalid", prazoDias: 10, prazoContagem: "CORRIDOS", prazoDiaSemExpediente: "MANTER", aceitaAusenciaSelfie: true, aceitaAusenciaLocal: true }} />}
+    {tela === "configuracoes" && <ConfiguracoesRh editar={parametros.get("estado") !== "leitura"} configuracao={{ exigirTituloEleitor: true, diasAnonimizar: 30, diasRetroativosAdmissao: 10, clinicaAso: "Clínica Fictícia de Medicina do Trabalho", emailContador: "contador@example.invalid", prazoDias: 10, prazoContagem: "CORRIDOS", prazoDiaSemExpediente: "MANTER", aceitaAusenciaSelfie: true, aceitaAusenciaLocal: true, tetoDiariaCentavos: 22000 }} />}
+    {tela === "plantao" && <PlantaoRh quadro={plantao} pode={{ adicionar: true, editar: true, administrador: true }} historico={[{ id: "quadroficticio01", data: "2026-11-14", status: plantao.status, pessoas: 2, totalCentavos: 33_000, pagoCentavos: plantao.pagoCentavos }, { id: "quadroficticio00", data: "2026-11-07", status: "PAGO_PARCIAL", pessoas: 3, totalCentavos: 51_000, pagoCentavos: 34_000 }]}
+      freelancers={plantao.freelancers.map((f, i) => ({ ...f, celular: "11999990000", observacao: "", ativo: i !== 3 }))} />}
     {tela === "escalas" && <EscalasRh escala={escala} editar={parametros.get("estado") !== "leitura"} />}
     {tela === "folgas" && <FolgasRh painel={folgas} adicionar editar />}
     {tela === "colaboradores" && <ColaboradoresRh colaboradores={parametros.get("estado") === "vazio" ? [] : colaboradores} cargos={cargos} adicionar editar verDados editarDados />}

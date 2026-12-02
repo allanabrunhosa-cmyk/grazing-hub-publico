@@ -48,7 +48,7 @@ export async function executarRh<T extends object>(operacao: () => Promise<T>): 
 
 export async function configuracaoRh(cliente: Prisma.TransactionClient | typeof prisma = prisma) {
   return await cliente.rhConfiguracao.findUnique({ where: { id: "singleton" } })
-    ?? { id: "singleton", exigirTituloEleitor: true, diasAnonimizar: 30, diasRetroativosAdmissao: 10, regraPrazoRescisao: { dias: 10, contagem: "CORRIDOS", diaSemExpediente: "MANTER" } as Prisma.JsonValue, aceitaAusenciaSelfie: true, aceitaAusenciaLocal: true, clinicaAso: null as string | null, emailContador: null as string | null, updatedAt: new Date(0) };
+    ?? { id: "singleton", exigirTituloEleitor: true, diasAnonimizar: 30, diasRetroativosAdmissao: 10, regraPrazoRescisao: { dias: 10, contagem: "CORRIDOS", diaSemExpediente: "MANTER" } as Prisma.JsonValue, aceitaAusenciaSelfie: true, aceitaAusenciaLocal: true, clinicaAso: null as string | null, emailContador: null as string | null, tetoDiariaCentavos: null as number | null, updatedAt: new Date(0) };
 }
 
 /** Limite persistente de requisições de um link público (janela de 10 minutos). */

@@ -247,3 +247,33 @@ test("configurações do RH mostram as regras e editam em diálogo", async ({ pa
   await abrir(page, info, "tela=configuracoes&estado=leitura");
   await expect(page.getByRole("button", { name: "Editar" })).toHaveCount(0);
 });
+
+test("plantão soma só quem foi incluído, confirma, paga e reabre conforme a situação", async ({ page }, info) => {
+  await abrir(page, info, "tela=plantao");
+  const quadro = page.getByRole("table", { name: "Quadro de 14/11/2026" });
+  await expect(quadro.getByRole("row")).toHaveCount(4);
+  await expect(page.getByText("R$ 330,00")).toBeVisible();
+  await expect(page.getByText("Teto da diária: R$ 220,00", { exact: false })).toBeVisible();
+  await conferir(page, info, "plantao");
+  await quadro.getByRole("checkbox", { name: "Incluir Dora Demonstração no pagamento" }).uncheck();
+  await expect(page.getByText("R$ 160,00")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Salvar rascunho" })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Dia do plantão" })).toBeDisabled();
+  await abrir(page, info, "tela=plantao&estado=confirmado");
+  await expect(page.getByRole("button", { name: "Confirmar quadro" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Registrar pagamento" }).click();
+  await expect(page.getByRole("dialog", { name: "Registrar pagamento" })).toContainText("falta R$ 330,00");
+  await page.getByRole("dialog").getByRole("button", { name: "Voltar" }).click();
+  await page.getByRole("button", { name: "Reabrir quadro" }).click();
+  await expect(page.getByRole("dialog", { name: "Reabrir quadro" }).getByRole("button", { name: "Reabrir quadro" })).toBeDisabled();
+  await conferir(page, info, "plantao-confirmado");
+  await abrir(page, info, "tela=plantao&estado=pago");
+  await expect(page.getByRole("button", { name: /Reabrir|Registrar pagamento|Confirmar/ })).toHaveCount(0);
+  await abrir(page, info, "tela=plantao&estado=vazio");
+  await expect(page.getByText("Ninguém no quadro deste dia. Adicione quem trabalhou.")).toBeVisible();
+  await page.getByRole("tab", { name: "Histórico" }).click();
+  await expect(page.getByText("Pago em parte")).toBeVisible();
+  await page.getByRole("tab", { name: "Freelancers" }).click();
+  await expect(page.getByRole("cell", { name: "Inativo" })).toBeVisible();
+  await conferir(page, info, "plantao-freelancers");
+});

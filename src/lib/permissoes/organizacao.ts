@@ -144,6 +144,9 @@ export const ORGANIZACAO_PERMISSOES: readonly Modulo[] = [
       { id: "rh.escalas", descricao: "Editar define a regra de cada pessoa, gera o mês e ajusta dias.", termos: "6x1 5x2 12x36 turno" },
       { id: "rh.folgas", descricao: "Adicionar registra pedidos de folga, férias e afastamentos. Editar decide pedidos, lança banco de horas, confere créditos e mantém feriados.", termos: "ferias feriado banco de horas afastamento" },
     ] },
+    { id: "plantao", nome: "Plantão", temas: [
+      { id: "rh.plantao", nome: "Quadro do dia dos freelancers", descricao: "Adicionar cadastra freelancers. Editar lança e confirma o quadro do dia e registra o pagamento. Reabrir quadro confirmado é exclusivo do administrador.", termos: "freelancer diaria extra evento" },
+    ] },
     { id: "desligamentos", nome: "Desligamentos", temas: [
       { id: "rh.desligamentos", descricao: "Adicionar abre o processo e corta o acesso. Editar anexa documentos, envia o link de recibo e avança etapas. Excluir cancela antes de encerrar o vínculo.", termos: "rescisao demissao trct" },
       { id: "rh.desligamentos.reabrir", nome: "Reabrir após encerrar o vínculo", descricao: so },

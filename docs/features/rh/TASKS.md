@@ -42,14 +42,34 @@ nenhum banco real.
   carga automática de feriados oficiais; situação Férias/Afastado segue manual no cadastro.
 - [ ] Deploy e smoke: não autorizado nesta etapa.
 
-## Etapa 3 — desligamentos e recibo (pendente)
+## Etapa 3 — desligamentos e recibo (concluída em 02/12/2026)
 
-Travas de etapa, prazo, código e hash do recibo prontos e testados (`desligamento-dominio.ts`).
-Falta: serviço (abertura com corte de acesso, anexos por etapa, pedido ao contador, entrega com
-link, confirmação com código/selfie/localização, encerrar vínculo, pagamento, cancelar/reabrir),
-PDF do recibo, telas `/rh/desligamentos` e `/receber-rescisao`, testes.
+- [x] Backend e autorização: `src/lib/rh/desligamentos.ts`, 10 ações com guarda no contrato,
+  rotas `src/app/api/rh/desligamentos/**` e `src/app/api/rh/rescisao-publica`, exceção pública
+  de `/receber-rescisao` no `src/middleware.ts`, e-mails do link e do código.
+- [x] Interface: `/rh/desligamentos`, `/rh/desligamentos/[id]`, `/receber-rescisao`, item de
+  menu e contagens na visão geral. Consumidor de referência: Admissões (quadro e detalhe).
+- [x] Testes focados: `testes/rh/desligamentos-banco.test.ts` (6, schema temporário local).
+- [x] QA isolado: 4 cenários × 12 projetos em `testes/visual/rh.spec.ts`. **Em revisão**.
+- [ ] Não verificado: envio real dos e-mails (link e código), câmera e localização em aparelho
+  real, PDF do recibo aberto em leitor (só gerado pelo build).
 
-## Etapa 4 — configurações do RH e plantão de freelancers (pendente; plantão depende de decisão)
+## Etapa 4 — configurações do RH e plantão de freelancers (concluída em 02/12/2026)
 
-**Próximo passo exato:** criar `src/lib/rh/desligamentos.ts` (abertura com corte de acesso e
-travas de `desligamento-dominio.ts`) e a página `/rh/desligamentos`.
+- [x] Banco: migration aditiva `20261202130000_rh_plantao` (não aplicada em banco real).
+- [x] Backend: `src/lib/rh/{configuracoes,plantao,plantao-dominio}.ts`, 5 ações, recurso de
+  permissão `rh.plantao`.
+- [x] Interface: `/rh/configuracoes` e `/rh/plantao`, itens de menu.
+- [x] Testes: `testes/rh/plantao-dominio.test.ts` (6, exemplo do blueprint) e
+  `testes/rh/plantao-banco.test.ts` (3, inclui os gatilhos de quadro pago); 2 cenários visuais.
+- [ ] Pendências reais: check-in por QR Code com selfie e localização; pagamento do plantão
+  lançado no Financeiro; envio do link por WhatsApp; assinatura eletrônica no HUB.
+
+## Publicação (não autorizada)
+
+- [ ] Aplicar as migrations `20261202120000_rh_modulo` e `20261202130000_rh_plantao`, merge
+  na `main`, deploy e smoke. Depois: liberar as permissões do RH nos perfis e cadastrar
+  cargos, feriados e configurações reais.
+
+**Próximo passo exato:** revisão humana das telas (capturas em `evidencias/2026-12-02`) e
+decisão de publicar.

@@ -21,7 +21,8 @@ feriados, e desligamentos com recibo assinado pelo celular.
 
 ## Decisões abertas (do usuário)
 
-- Plantão de freelancers (check-in por QR Code, selfie e localização): confirmar se a empresa usa.
+- Plantão de freelancers: o quadro do dia foi implementado; falta decidir se o check-in por QR
+  Code (selfie e localização) e o lançamento do pagamento no Financeiro são necessários.
 - Lista de documentos exigida pelo contador, clínica do ASO e jornada por cargo: hoje valem os
   padrões do blueprint; `RhConfiguracao` guarda o que é ajustável.
 - Envio do link por WhatsApp (via Atendimento): hoje o link é copiado pelo RH e enviado por e-mail
@@ -57,6 +58,33 @@ feriados, e desligamentos com recibo assinado pelo celular.
   a situação do colaborador (Férias/Afastado) continua manual no cadastro; feriados são
   cadastrados à mão, sem carga automática de calendário oficial.
 
+## Comportamento implementado (etapa 3)
+
+- **Desligamentos** (`/rh/desligamentos`, `/rh/desligamentos/[id]`): quadro por etapa com o prazo
+  de pagamento; abrir marca o colaborador como "em desligamento" e corta o acesso ao HUB na hora
+  (ou na data de uma exceção de até 60 dias, com motivo); condições (tipo, aviso, datas) travam
+  quando o contador emite documentos; pedido ao contador registrado à parte; anexos por etapa;
+  valores lançados como vieram do contador; encerrar vínculo, concluir, cancelar (antes do
+  vínculo) e reabrir (permissão própria, com motivo).
+- **Recibo de entrega** (`/receber-rescisao`): o RH escolhe os documentos (o TRCT sempre vai) e
+  gera um link de 14 dias; o colaborador confirma CPF e código de 6 dígitos enviado por e-mail,
+  abre os documentos, lê a declaração até o fim, registra selfie e localização (ou o motivo da
+  ausência) e confirma. O recibo tem hash SHA-256 e sai em PDF.
+- Decisões desta etapa: o código vai só por e-mail (sem SMS/WhatsApp); conta de administrador
+  não é desativada automaticamente; cancelar o processo não reativa o acesso; o HUB não calcula
+  verbas nem gera TRCT.
+
+## Comportamento implementado (etapa 4)
+
+- **Configurações** (`/rh/configuracoes`): título de eleitor obrigatório, admissão retroativa,
+  clínica do ASO, e-mail do contador, anonimização, regra do prazo de rescisão (dias, corridos
+  ou úteis, dia sem expediente), recibo sem selfie/localização e teto da diária de freelancer.
+- **Plantão** (`/rh/plantao`): cadastro de freelancers e quadro do dia (função, entrada, saída,
+  diária, incluir ou não). Confirmar exige os quatro campos de cada pessoa incluída; o quadro
+  pode ser alterado até 72 h depois do fim do dia; reabrir é do administrador, com motivo, por
+  24 h; pagamento parcial ou total trava o quadro. Não foi feito: check-in por QR Code com
+  selfie e localização (o RH adiciona quem trabalhou) nem lançamento automático no Financeiro.
+
 Regras de negócio e seus testes ficam em `src/lib/rh/*-dominio.ts` e `testes/rh`; os exemplos
 dos blueprints (Maria, Ana/Bruno/Carla, João) são reproduzidos com dados fictícios.
 
@@ -65,12 +93,15 @@ dos blueprints (Maria, Ana/Bruno/Carla, João) são reproduzidos com dados fict�
 Migration aditiva `20261202120000_rh_modulo`: 21 tabelas `Rh*`, três índices únicos parciais
 (CPF vigente, link ativo, desligamento aberto) e gatilho que torna eventos e banco de horas
 somente inclusão. Não altera tabelas existentes. As tabelas de desligamento já existem para a etapa 3 e ainda
-não têm tela que as grave. A etapa 2 não precisou de migration nova.
+não têm tela que as grave. As etapas 2 e 3 não precisaram de migration nova.
+
+Migration aditiva `20261202130000_rh_plantao`: tabelas `RhFreelancer`, `RhQuadroDia`,
+`RhQuadroItem`, coluna `RhConfiguracao.tetoDiariaCentavos` e gatilhos que protegem quadro pago.
 
 ## Permissões
 
 Recursos `rh`, `rh.colaboradores`, `rh.colaboradores.dados`, `rh.admissoes`,
-`rh.admissoes.saude`, `rh.escalas`, `rh.folgas`, `rh.desligamentos`,
+`rh.admissoes.saude`, `rh.escalas`, `rh.folgas`, `rh.plantao`, `rh.desligamentos`,
 `rh.desligamentos.reabrir`, `rh.configuracoes`. Nascem negados. Dispensa do ASO é exclusiva do
 perfil Administrador. Toda escrita relê a permissão dentro da transação
 (`exigirNaTransacao`, `src/lib/rh/comum.ts`).

@@ -93,6 +93,7 @@ export const CATALOGO = [
     { id: "rh.admissoes.saude", nome: "Admissões: ASO e saúde ocupacional", rota: "", acoes: ["visualizar", "editar"] },
     { id: "rh.escalas", nome: "Escalas", rota: "/rh/escalas", acoes: ["visualizar", "editar"] },
     { id: "rh.folgas", nome: "Folgas, banco de horas e feriados", rota: "/rh/folgas", acoes: ["visualizar", "adicionar", "editar"] },
+    { id: "rh.plantao", nome: "Plantão de freelancers", rota: "/rh/plantao", acoes: ["visualizar", "adicionar", "editar"] },
     { id: "rh.desligamentos", nome: "Desligamentos", rota: "/rh/desligamentos", acoes: ACOES },
     { id: "rh.desligamentos.reabrir", nome: "Desligamentos: reabrir após encerrar o vínculo", rota: "", acoes: ["visualizar", "editar"] },
     { id: "rh.configuracoes", nome: "Configurações do RH", rota: "/rh/configuracoes", acoes: ["visualizar", "editar"] },
