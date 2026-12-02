@@ -816,5 +816,18 @@
   {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"dispensarAsoAction","recurso":"rh.admissoes","acao":"editar","argumentos":["existente","motivo",false]},
   {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"atualizarVagaAction","recurso":"rh.admissoes","acao":"editar","argumentos":["existente",1,{}]},
   {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"concluirAdmissaoAction","recurso":"rh.admissoes","acao":"editar","argumentos":["existente",1,"operacao-1"]},
-  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"cancelarAdmissaoAction","recurso":"rh.admissoes","acao":"excluir","argumentos":["existente","motivo"]}
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"cancelarAdmissaoAction","recurso":"rh.admissoes","acao":"excluir","argumentos":["existente","motivo"]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"previaEscalaAction","recurso":"rh.escalas","acao":"editar","argumentos":["2026-01",[]]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"gerarEscalaAction","recurso":"rh.escalas","acao":"editar","argumentos":["2026-01",[],"x"]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"salvarRegraEscalaAction","recurso":"rh.escalas","acao":"editar","argumentos":[{}]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"ajustarDiaEscalaAction","recurso":"rh.escalas","acao":"editar","argumentos":[{}]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"salvarFeriadoAction","recurso":"rh.folgas","acao":"editar","argumentos":[{}]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"removerFeriadoAction","recurso":"rh.folgas","acao":"editar","argumentos":["existente"]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"registrarAusenciaAction","recurso":"rh.folgas","acao":"adicionar","argumentos":[{}]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"removerAusenciaAction","recurso":"rh.folgas","acao":"editar","argumentos":["existente"]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"registrarPedidoFolgaAction","recurso":"rh.folgas","acao":"adicionar","argumentos":[{}]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"decidirPedidoFolgaAction","recurso":"rh.folgas","acao":"editar","argumentos":["existente",1,"APROVAR",""]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"cancelarPedidoFolgaAction","recurso":"rh.folgas","acao":"editar","argumentos":["existente",1]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"lancarBancoHorasAction","recurso":"rh.folgas","acao":"editar","argumentos":["existente",60,"motivo"]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"conferirCreditoFeriadoAction","recurso":"rh.folgas","acao":"editar","argumentos":["existente",true]}
 ]

@@ -39,6 +39,24 @@ feriados, e desligamentos com recibo assinado pelo celular.
   lista de pendências vazia; cancelar apaga os arquivos e agenda a anonimização.
 - **Visão geral** (`/rh`): contagens e pendências das áreas que a pessoa pode ver.
 
+## Comportamento implementado (etapa 2)
+
+- **Escalas** (`/rh/escalas?mes=AAAA-MM`): grade do mês por setor; regra por pessoa com data de
+  vigência (6x1 com folga fixa e rodízio de domingo por âncora, 5x2, 12x36 com acordo informado);
+  "Gerar mês" mostra a prévia (dias a gravar, ajustes preservados, férias, pessoas sem regra,
+  avisos) e só grava o que foi conferido; dias de operação cheia remanejam a folga; ajuste manual
+  de um dia pede motivo e pode voltar à regra. Avisos (7+ dias seguidos, interjornada menor que
+  11 h, dia a conferir) não bloqueiam.
+- **Folgas** (`/rh/folgas`): pedidos de folga do banco de horas (débito na aprovação, saldo
+  nunca negativo por aprovação) ou de feriado trabalhado (reserva o crédito); ninguém decide a
+  própria folga (colaborador vinculado ao usuário); recusa pede motivo; cancelar devolve débito e
+  crédito. Férias (até 30 dias por período) e afastamentos; lançamentos manuais no banco de
+  horas com motivo; conferência de créditos de feriado; calendário de feriados (empresa fecha ou
+  abre).
+- Decisões desta etapa: o pedido de folga é registrado pelo RH (não há portal do colaborador);
+  a situação do colaborador (Férias/Afastado) continua manual no cadastro; feriados são
+  cadastrados à mão, sem carga automática de calendário oficial.
+
 Regras de negócio e seus testes ficam em `src/lib/rh/*-dominio.ts` e `testes/rh`; os exemplos
 dos blueprints (Maria, Ana/Bruno/Carla, João) são reproduzidos com dados fictícios.
 
@@ -46,9 +64,8 @@ dos blueprints (Maria, Ana/Bruno/Carla, João) são reproduzidos com dados fict�
 
 Migration aditiva `20261202120000_rh_modulo`: 21 tabelas `Rh*`, três índices únicos parciais
 (CPF vigente, link ativo, desligamento aberto) e gatilho que torna eventos e banco de horas
-somente inclusão. Não altera tabelas existentes. As tabelas de escala e desligamento já existem
-para as próximas etapas; ainda não há tela que as grave, exceto a regra de escala criada na
-conclusão da admissão.
+somente inclusão. Não altera tabelas existentes. As tabelas de desligamento já existem para a etapa 3 e ainda
+não têm tela que as grave. A etapa 2 não precisou de migration nova.
 
 ## Permissões
 

@@ -94,3 +94,67 @@ test("link do candidato tira o link da URL, valida a etapa e mostra link recusad
   await abrir(page, info, "tela=publico&estado=recusado");
   await expect(page.getByText("Este link não está mais válido. Peça um novo ao RH.")).toBeVisible();
 });
+
+test("escala mostra a grade por setor, ajusta um dia com motivo e confere a prévia antes de gerar", async ({ page }, info) => {
+  await abrir(page, info, "tela=escalas");
+  const grade = page.getByRole("table", { name: "Escala de dezembro de 2026" });
+  await expect(grade.getByRole("row")).toHaveCount(8);
+  await expect(grade.getByRole("button", { name: /Ana Exemplo, 10\/12\/2026: Folga, ajuste manual/ })).toBeVisible();
+  await expect(page.getByText("Sem regra de escala: Davi Exemplo.", { exact: false })).toBeVisible();
+  await conferir(page, info, "escalas");
+  await grade.getByRole("button", { name: /Ana Exemplo, 03\/12\/2026: Trabalho/ }).click();
+  const ajuste = page.getByRole("dialog", { name: "Ajustar dia" });
+  await ajuste.getByRole("button", { name: /Salvar/ }).click();
+  await expect(ajuste.getByRole("alert")).toContainText("Preencha os campos destacados");
+  expect(await ajuste.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Regra de escala de Carla Exemplo" }).click();
+  await expect(page.getByRole("dialog", { name: "Regra de escala" }).getByRole("textbox", { name: "Acordo ou convenção que autoriza" })).toHaveValue("Acordo coletivo fictício 2026");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Gerar mês" }).click();
+  const geracao = page.getByRole("dialog", { name: "Gerar escala de dezembro de 2026" });
+  await expect(geracao.getByText("Sem regra, ficam de fora: Davi Exemplo.")).toBeVisible();
+  await expect(geracao.getByRole("button", { name: "Gerar escala" })).toBeEnabled();
+  await page.screenshot({ path: info.outputPath("gerar-escala.png") });
+});
+
+test("escala sem geração avisa e, sem permissão de editar, não oferece ações", async ({ page }, info) => {
+  await abrir(page, info, "tela=escalas&estado=vazio");
+  await expect(page.getByText(/ainda não foi gerada/)).toBeVisible();
+  await conferir(page, info, "escalas-vazia");
+  await abrir(page, info, "tela=escalas&estado=leitura");
+  await expect(page.getByRole("button", { name: "Gerar mês" })).toHaveCount(0);
+  await expect(page.getByRole("table").getByRole("button")).toHaveCount(0);
+});
+
+test("folgas decide pedido com confirmação, exige motivo na recusa e mostra as abas", async ({ page }, info) => {
+  await abrir(page, info, "tela=folgas");
+  await expect(page.getByRole("tab", { name: "Pedidos (1)" })).toBeVisible();
+  await conferir(page, info, "folgas-pedidos");
+  await page.getByRole("button", { name: "Recusar" }).click();
+  const recusa = page.getByRole("dialog", { name: "Recusar folga" });
+  await expect(recusa.getByRole("button", { name: "Recusar folga" })).toBeDisabled();
+  await recusa.getByRole("textbox").fill("Equipe completa no evento");
+  await expect(recusa.getByRole("button", { name: "Recusar folga" })).toBeEnabled();
+  await recusa.getByRole("button", { name: "Voltar" }).click();
+  await page.getByRole("button", { name: "Aprovar" }).click();
+  await expect(page.getByRole("dialog", { name: "Aprovar folga" })).toContainText("7 h 20 min");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Novo pedido" }).click();
+  const novo = page.getByRole("dialog", { name: "Novo pedido de folga" });
+  await expect(novo.getByText("Saldo atual do banco de horas: 8 h 30 min.", { exact: false })).toBeVisible();
+  expect(await novo.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await page.keyboard.press("Escape");
+  for (const [aba, texto, nome] of [["Férias e afastamentos", "Primeiro período", "folgas-ausencias"], ["Banco de horas", "Horas extras do evento de novembro", "folgas-banco"], ["Créditos de feriado (1)", "A conferir", "folgas-creditos"], ["Feriados", "Confraternização Universal", "folgas-feriados"]]) {
+    await page.getByRole("tab", { name: aba }).click();
+    await expect(page.getByText(texto).first()).toBeVisible();
+    await conferir(page, info, nome);
+  }
+});
+
+test("folgas sem dados orienta cada aba", async ({ page }, info) => {
+  await abrir(page, info, "tela=folgas&estado=vazio");
+  await expect(page.getByText("Nenhum pedido de folga nos últimos 90 dias.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Novo pedido" })).toBeDisabled();
+  await conferir(page, info, "folgas-vazio");
+});

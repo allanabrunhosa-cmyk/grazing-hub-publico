@@ -4,6 +4,9 @@ import { Toaster } from "@/components/ui/sonner";
 import { AdmissoesRh } from "@/app/(protegido)/rh/admissoes/admissoes-client";
 import { DetalheAdmissaoRh } from "@/app/(protegido)/rh/admissoes/[id]/detalhe-client";
 import { ColaboradoresRh } from "@/app/(protegido)/rh/colaboradores/colaboradores-client";
+import { EscalasRh } from "@/app/(protegido)/rh/escalas/escalas-client";
+import { FolgasRh } from "@/app/(protegido)/rh/folgas/folgas-client";
+import type { CelulaEscala, EscalaMes, PainelFolgas } from "@/lib/rh/escalas";
 import { FormularioAdmissao } from "@/app/admissao/formulario-admissao";
 import type { AdmissaoQuadro, DetalheAdmissao } from "@/lib/rh/admissoes";
 import type { CargoRh, ColaboradorLista } from "@/lib/rh/colaboradores";
@@ -45,6 +48,28 @@ const detalhe: DetalheAdmissao = {
   eventos: [{ id: "e3", tipo: "ASSINATURA_REGISTRADA", resumo: "Contrato assinado registrado", ator: "Equipe Grazing", em: "2026-11-26T15:00:00.000Z" }, { id: "e2", tipo: "CADASTRO_ENVIADO", resumo: "Cadastro enviado pelo candidato", ator: "Candidato", em: "2026-11-18T23:15:00.000Z" }, { id: "e1", tipo: "ABERTA", resumo: "Admissão aberta com link para o candidato", ator: "Equipe Grazing", em: "2026-11-17T13:00:00.000Z" }],
   colaboradorId: null, motivoCancelamento: null,
 };
+// Escala fictícia de dezembro de 2026: 6x1 com folga na segunda, 5x2 e 12x36; feriado no dia 25.
+const diasDoMes = Array.from({ length: 31 }, (_, i) => { const data = `2026-12-${String(i + 1).padStart(2, "0")}`; return { data, semana: new Date(`${data}T00:00:00Z`).getUTCDay(), feriado: i === 24 ? "Natal" : "", empresaFecha: false }; });
+const celulas = (tipoDe: (d: typeof diasDoMes[number], i: number) => CelulaEscala["tipo"], extras: Record<number, Partial<CelulaEscala>> = {}): CelulaEscala[] => diasDoMes.map((d, i) => { const tipo = tipoDe(d, i); return { data: d.data, tipo, camada: tipo === "FERIAS" ? "ferias" : "escala", pendente: false, manual: false, horaEntrada: tipo === "TRABALHO" ? "07:00" : "", horaSaida: tipo === "TRABALHO" ? "15:20" : "", nota: "", conferir: "", ...extras[i + 1] }; });
+const regraBase = { horaEntrada: "07:00", horaSaida: "15:20", intervaloMin: 60, folgaFixa: 1, folgaFixa2: null, domingoACada: 3, ancoraDomingo: "2026-12-06", inicio12x36: "", acordo12x36: "", vigenteDesde: "2026-01-05" };
+const escala: EscalaMes = { mes: "2026-12", hoje: "2026-12-02", dias: diasDoMes, gerado: parametros.get("estado") !== "vazio", avisos: parametros.get("estado") === "vazio" ? [] : [{ colaborador: "Ana Exemplo", mensagem: "7 dias seguidos de trabalho", inicio: "2026-12-08", fim: "2026-12-14" }],
+  pessoas: [
+    { id: "colaborador01", nome: "Ana Exemplo", cargo: "Auxiliar de cozinha", setor: "Cozinha", regra: { ...regraBase, tipo: "6X1" }, celulas: celulas(d => d.semana === 1 ? "FOLGA" : d.data === "2026-12-06" || d.data === "2026-12-27" ? "DSR" : "TRABALHO", { 10: { tipo: "FOLGA", manual: true, nota: "Troca combinada com a chefia" }, 18: { pendente: true } }) },
+    { id: "colaborador02", nome: "Bruno Teste de Nome Bastante Comprido", cargo: "Auxiliar de cozinha", setor: "Cozinha", regra: { ...regraBase, tipo: "5X2", folgaFixa: 0, folgaFixa2: 6 }, celulas: celulas((d, i) => i >= 13 && i <= 22 ? "FERIAS" : d.semana === 0 || d.semana === 6 ? "FOLGA" : "TRABALHO") },
+    { id: "colaborador03", nome: "Carla Exemplo", cargo: "Montador de mesas", setor: "Montagem", regra: { ...regraBase, tipo: "12X36", horaEntrada: "07:00", horaSaida: "19:00", folgaFixa: null, inicio12x36: "TRABALHO", acordo12x36: "Acordo coletivo fictício 2026" }, celulas: celulas((_, i) => i % 2 === 0 ? "TRABALHO" : "FOLGA") },
+    { id: "colaborador04", nome: "Davi Exemplo", cargo: "Motorista", setor: "Entrega", regra: null, celulas: celulas(() => "SEM_ESCALA") },
+  ].map(p => parametros.get("estado") === "vazio" ? { ...p, celulas: celulas(() => "SEM_ESCALA") } : p) as EscalaMes["pessoas"] };
+const folgas: PainelFolgas = parametros.get("estado") === "vazio" ? { hoje: "2026-12-02", colaboradores: [], pedidos: [], ausencias: [], lancamentos: [], creditos: [], feriados: [] } : { hoje: "2026-12-02",
+  colaboradores: [{ id: "colaborador01", nome: "Ana Exemplo", saldoMin: 510 }, { id: "colaborador02", nome: "Bruno Teste de Nome Bastante Comprido", saldoMin: -90 }, { id: "colaborador03", nome: "Carla Exemplo", saldoMin: 0 }],
+  pedidos: [
+    { id: "pedido01", versao: 1, colaboradorId: "colaborador01", colaborador: "Ana Exemplo", tipo: "BANCO_HORAS", inicio: "2026-12-18", fim: "2026-12-18", minutos: 440, status: "PENDENTE", observacao: "Consulta médica do filho", motivoRecusa: "", feriado: "" },
+    { id: "pedido02", versao: 2, colaboradorId: "colaborador03", colaborador: "Carla Exemplo", tipo: "FOLGA_FERIADO", inicio: "2026-12-22", fim: "2026-12-22", minutos: null, status: "APROVADA", observacao: "", motivoRecusa: "", feriado: "Proclamação da República" },
+    { id: "pedido03", versao: 2, colaboradorId: "colaborador02", colaborador: "Bruno Teste de Nome Bastante Comprido", tipo: "BANCO_HORAS", inicio: "2026-11-20", fim: "2026-11-21", minutos: 880, status: "RECUSADA", observacao: "", motivoRecusa: "Semana de evento grande, equipe completa", feriado: "" },
+  ],
+  ausencias: [{ id: "ausencia01", colaborador: "Bruno Teste de Nome Bastante Comprido", tipo: "FERIAS", inicio: "2026-12-14", fim: "2026-12-23", observacao: "Primeiro período" }],
+  lancamentos: [{ id: "l1", colaborador: "Ana Exemplo", minutos: 510, motivo: "Horas extras do evento de novembro", em: "2026-11-30T15:00:00.000Z" }, { id: "l2", colaborador: "Bruno Teste de Nome Bastante Comprido", minutos: -90, motivo: "Saída antecipada combinada", em: "2026-11-28T15:00:00.000Z" }],
+  creditos: [{ id: "credito01", colaboradorId: "colaborador01", colaborador: "Ana Exemplo", feriadoData: "2026-11-15", feriadoNome: "Proclamação da República", status: "PENDENTE_CONFERENCIA" }, { id: "credito02", colaboradorId: "colaborador01", colaborador: "Ana Exemplo", feriadoData: "2026-11-02", feriadoNome: "Finados", status: "DISPONIVEL" }],
+  feriados: [{ id: "feriado01", data: "2026-12-25", nome: "Natal", tipo: "NACIONAL", empresaFecha: false }, { id: "feriado02", data: "2027-01-01", nome: "Confraternização Universal", tipo: "NACIONAL", empresaFecha: true }] };
 if (tela === "publico") {
   // Rede simulada do link público: devolve um rascunho fictício e aceita as gravações.
   const arquivosPublicos = parametros.get("estado") === "recusado" ? null : [{ id: "p1", tipo: "cnh" }, { id: "p2", tipo: "ctps" }];
@@ -63,6 +88,8 @@ createRoot(document.getElementById("root")!).render(<ThemeProvider attribute="cl
     <p className="mb-4 text-xs text-muted-foreground">Prévia isolada do RH: dados fictícios, sem gravação.</p>
     {tela === "quadro" && <AdmissoesRh admissoes={admissoes} cargos={cargos.filter(c => c.ativo)} adicionar hoje="2026-12-02" />}
     {tela === "detalhe" && <DetalheAdmissaoRh admissao={detalhe} cargos={cargos} exigirTitulo pode={pode} />}
+    {tela === "escalas" && <EscalasRh escala={escala} editar={parametros.get("estado") !== "leitura"} />}
+    {tela === "folgas" && <FolgasRh painel={folgas} adicionar editar />}
     {tela === "colaboradores" && <ColaboradoresRh colaboradores={parametros.get("estado") === "vazio" ? [] : colaboradores} cargos={cargos} adicionar editar verDados editarDados />}
   </main>}
   <Toaster />

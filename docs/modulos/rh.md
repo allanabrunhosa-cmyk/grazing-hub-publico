@@ -11,6 +11,7 @@ Colaboradores, admissão por link, escalas e desligamentos. Feature em andamento
 | `src/lib/rh/desligamento-dominio.ts` | Travas de etapa, prazo de pagamento, código e hash do recibo |
 | `src/lib/rh/comum.ts` | `exigirNaTransacao`, `auditarRh`, `executarRh`, `configuracaoRh` |
 | `src/lib/rh/{colaboradores,admissoes,email}.ts` | Serviços com transação, versão e auditoria |
+| `src/lib/rh/escalas.ts` | Regra por pessoa, prévia e geração do mês, ajuste de dia, feriados, férias/afastamentos, pedidos de folga, banco de horas e créditos de feriado |
 | `src/app/(protegido)/rh` | Páginas, `actions.ts` e `componentes.tsx` (quadro por etapas) |
 | `src/app/admissao`, `src/app/api/rh/admissao-publica` | Página e rota públicas do candidato |
 | `src/app/api/rh/admissoes/[id]` | Upload, leitura de arquivo e pacote da contabilidade |
@@ -33,6 +34,15 @@ Colaboradores, admissão por link, escalas e desligamentos. Feature em andamento
   própria porque Server Actions têm limite de 3 MB.
 - Dados pessoais, salário e ASO têm recursos próprios (`rh.colaboradores.dados`,
   `rh.admissoes.saude`). Listagens não carregam CPF nem `dados`. Eventos não guardam CPF.
+- Escala: prévia e geração usam o mesmo `calcularMes`; `gerarMes` só grava com o hash da prévia
+  e sob trava do mês (`pg_advisory_xact_lock`). Ajuste `MANUAL` nunca é reescrito; dia passado com
+  registro também não. Férias e afastamento não apagam o dia salvo: valem por cima na leitura
+  (`camadaDoDia`).
+- Banco de horas é somente inclusão (gatilho no banco): cancelar folga aprovada lança estorno,
+  nunca apaga o débito. O débito nasce na mesma transação da aprovação, com `pedidoFolgaId` único.
+- Crédito de feriado segue a escala enquanto está `PENDENTE_CONFERENCIA`; depois de conferido,
+  só muda por pedido de folga (`RESERVADO`, `COMPENSADO`, de volta a `DISPONIVEL`).
+- Dentro de `$transaction`, consultas em sequência (sem `Promise.all` no `tx`).
 - Ação nova em `actions.ts` começa pela guarda e entra em `testes/permissoes/contrato-acoes.json`.
 
 ## Testes

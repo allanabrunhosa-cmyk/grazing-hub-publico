@@ -6,6 +6,7 @@ import { executarRh } from "@/lib/rh/comum";
 import { salvarCargo, salvarColaborador, consultarDadosColaborador, type EntradaCargo, type EntradaColaborador } from "@/lib/rh/colaboradores";
 import { abrirAdmissao, atualizarVaga, cancelarAdmissao, concluirAdmissao, dispensarAso, enviarPeloRh, reenviarLink, removerArquivo, salvarDadosPeloRh, type EntradaAbertura, type EntradaVaga } from "@/lib/rh/admissoes";
 import { enviarLinkAdmissao, origemPublicaRh, urlDaAdmissao } from "@/lib/rh/email";
+import { ajustarDia, cancelarPedidoFolga, conferirCreditoFeriado, decidirPedidoFolga, gerarMes, lancarBancoHoras, previaDoMes, registrarAusencia, registrarPedidoFolga, removerAusencia, removerFeriado, salvarFeriado, salvarRegraEscala, type EntradaAjuste, type EntradaAusencia, type EntradaFeriado, type EntradaPedidoFolga, type EntradaRegra } from "@/lib/rh/escalas";
 
 // Cada ação exige a permissão na entrada e o serviço a relê dentro da transação.
 
@@ -90,4 +91,72 @@ export async function concluirAdmissaoAction(id: string, versao: number, operaca
 export async function cancelarAdmissaoAction(id: string, motivo: string) {
   const sessao = await exigirPermissao("rh.admissoes", "excluir");
   return editarAdmissao(id, () => cancelarAdmissao(sessao, id, motivo));
+}
+
+// ---------- Escalas, folgas, banco de horas e feriados ----------
+
+export async function previaEscalaAction(mes: string, operacaoCheia: string[]) {
+  await exigirPermissao("rh.escalas", "editar");
+  return executarRh(() => previaDoMes(mes, operacaoCheia));
+}
+export async function gerarEscalaAction(mes: string, operacaoCheia: string[], hash: string) {
+  const sessao = await exigirPermissao("rh.escalas", "editar");
+  const r = await executarRh(() => gerarMes(sessao, { mes, operacaoCheia, hash }));
+  revalidatePath("/rh/escalas"); revalidatePath("/rh/folgas");
+  return r;
+}
+export async function salvarRegraEscalaAction(entrada: EntradaRegra) {
+  const sessao = await exigirPermissao("rh.escalas", "editar");
+  const r = await executarRh(() => salvarRegraEscala(sessao, entrada));
+  revalidatePath("/rh/escalas");
+  return r;
+}
+export async function ajustarDiaEscalaAction(entrada: EntradaAjuste) {
+  const sessao = await exigirPermissao("rh.escalas", "editar");
+  const r = await executarRh(() => ajustarDia(sessao, entrada));
+  revalidatePath("/rh/escalas"); revalidatePath("/rh/folgas");
+  return r;
+}
+
+/** Executa depois da guarda de cada ação; o serviço relê a permissão dentro da transação. */
+async function editarFolgas<T extends object>(operacao: () => Promise<T>) {
+  const r = await executarRh(operacao);
+  revalidatePath("/rh/folgas"); revalidatePath("/rh/escalas"); revalidatePath("/rh");
+  return r;
+}
+export async function salvarFeriadoAction(entrada: EntradaFeriado) {
+  const sessao = await exigirPermissao("rh.folgas", "editar");
+  return editarFolgas(() => salvarFeriado(sessao, entrada));
+}
+export async function removerFeriadoAction(id: string) {
+  const sessao = await exigirPermissao("rh.folgas", "editar");
+  return editarFolgas(() => removerFeriado(sessao, id));
+}
+export async function registrarAusenciaAction(entrada: EntradaAusencia) {
+  const sessao = await exigirPermissao("rh.folgas", "adicionar");
+  return editarFolgas(() => registrarAusencia(sessao, entrada));
+}
+export async function removerAusenciaAction(id: string) {
+  const sessao = await exigirPermissao("rh.folgas", "editar");
+  return editarFolgas(() => removerAusencia(sessao, id));
+}
+export async function registrarPedidoFolgaAction(entrada: EntradaPedidoFolga) {
+  const sessao = await exigirPermissao("rh.folgas", "adicionar");
+  return editarFolgas(() => registrarPedidoFolga(sessao, entrada));
+}
+export async function decidirPedidoFolgaAction(id: string, versao: number, acao: "APROVAR" | "RECUSAR", motivo: string) {
+  const sessao = await exigirPermissao("rh.folgas", "editar");
+  return editarFolgas(() => decidirPedidoFolga(sessao, { id, versao, acao, motivo }));
+}
+export async function cancelarPedidoFolgaAction(id: string, versao: number) {
+  const sessao = await exigirPermissao("rh.folgas", "editar");
+  return editarFolgas(() => cancelarPedidoFolga(sessao, id, versao));
+}
+export async function lancarBancoHorasAction(colaboradorId: string, minutos: number, motivo: string) {
+  const sessao = await exigirPermissao("rh.folgas", "editar");
+  return editarFolgas(() => lancarBancoHoras(sessao, { colaboradorId, minutos, motivo }));
+}
+export async function conferirCreditoFeriadoAction(id: string, aceitar: boolean) {
+  const sessao = await exigirPermissao("rh.folgas", "editar");
+  return editarFolgas(() => conferirCreditoFeriado(sessao, id, aceitar));
 }

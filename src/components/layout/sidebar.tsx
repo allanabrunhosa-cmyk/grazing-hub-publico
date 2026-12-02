@@ -23,6 +23,7 @@ import {
   CreditCard,
   TableProperties,
   UserPlus,
+  CalendarClock,
   type LucideIcon,
 } from "lucide-react";
 import { CabecalhoMenuLateral, MenuLateral, RodapeMenuLateral } from "./menu-lateral";
@@ -64,6 +65,8 @@ const NAV_ITEMS_BY_MODULE: Record<string, { href: string; destino?: string; labe
     { href: "/rh", label: "Visão geral", icon: LineChart, exact: true },
     { href: "/rh/colaboradores", label: "Colaboradores", icon: Users },
     { href: "/rh/admissoes", label: "Admissões", icon: UserPlus },
+    { href: "/rh/escalas", label: "Escalas", icon: CalendarRange },
+    { href: "/rh/folgas", label: "Folgas", icon: CalendarClock },
   ],
   producao: [
     { href: CAMINHO_ETIQUETAS, destino: `https://${HOST_ETIQUETAS}${CAMINHO_ETIQUETAS}`, label: "Controle de validades", icon: Tags },

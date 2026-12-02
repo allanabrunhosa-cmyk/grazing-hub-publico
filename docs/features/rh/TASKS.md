@@ -26,12 +26,21 @@ nenhum banco real.
 - [x] Documentação: `docs/modulos/rh.md`, SPEC e este arquivo.
 - [ ] Deploy e smoke: não autorizado nesta etapa.
 
-## Etapa 2 — escalas, folgas e feriados (pendente)
+## Etapa 2 — escalas, folgas e feriados (concluída em 02/12/2026)
 
-Motor e regras de folga prontos e testados (`escala-motor.ts`). Falta: serviço
-(regra por pessoa, prévia com hash, gerar, ajuste manual, feriados, ausências, pedidos de folga
-com débito do banco de horas, crédito de feriado), ações, telas `/rh/escalas` e `/rh/folgas`,
-itens de menu, teste de integração e contratos visuais.
+- [x] Banco e domínio: sem migration nova; usa as tabelas da etapa 1 e `escala-motor.ts`.
+- [x] Backend e autorização: `src/lib/rh/escalas.ts`; 13 ações em `actions.ts` com guarda
+  (`rh.escalas` e `rh.folgas`) registradas em `testes/permissoes/contrato-acoes.json`.
+- [x] Interface: `/rh/escalas` e `/rh/folgas`, itens de menu, contagens na visão geral.
+  Consumidor de referência: Colaboradores (abas, tabela, editor) e o diálogo de cancelamento da
+  Admissão. Sem variante nova; tipo do dia por sigla, sem cor local.
+- [x] Testes focados: `RH_BANCO_TESTE=1 npx vitest run testes/rh` — 6 testes novos em
+  `testes/rh/escalas-banco.test.ts` (schema temporário local).
+- [x] QA isolado: 4 cenários novos em `testes/visual/rh.spec.ts` × 12 projetos; capturas em
+  `evidencias/2026-12-02`, **Em revisão**. Não inspecionado: leitor de tela, contraste composto.
+- [ ] Pendências reais: pedido de folga feito pelo próprio colaborador (depende de portal);
+  carga automática de feriados oficiais; situação Férias/Afastado segue manual no cadastro.
+- [ ] Deploy e smoke: não autorizado nesta etapa.
 
 ## Etapa 3 — desligamentos e recibo (pendente)
 
@@ -42,5 +51,5 @@ PDF do recibo, telas `/rh/desligamentos` e `/receber-rescisao`, testes.
 
 ## Etapa 4 — configurações do RH e plantão de freelancers (pendente; plantão depende de decisão)
 
-**Próximo passo exato:** criar `src/lib/rh/escalas.ts` com `salvarRegraEscala`, `previaDoMes`
-e `gerarMes` usando `gerarDias`/`mesclarEscala`, e a página `/rh/escalas`.
+**Próximo passo exato:** criar `src/lib/rh/desligamentos.ts` (abertura com corte de acesso e
+travas de `desligamento-dominio.ts`) e a página `/rh/desligamentos`.
