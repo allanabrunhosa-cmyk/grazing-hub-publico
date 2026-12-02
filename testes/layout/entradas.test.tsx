@@ -17,6 +17,7 @@ vi.mock("@/lib/session", () => ({ getSession: async () => mocks.sessao }));
 vi.mock("@/lib/contexto-interface", () => ({ identidadeDaInterface: async () => mocks.pedidos ? "pedidos" : mocks.dedicado ? "etiquetas" : "hub" }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error("REDIRECT:" + url); } }));
 vi.mock("@/lib/rh/admissoes", () => ({ consultarAdmissoes: async () => [{ id: "a1", nome: "Maria Exemplo", cargo: "Auxiliar", dataAdmissao: "2026-12-15", coluna: "DOCUMENTOS", pendencias: 2, linkExpiraEm: null, preenchidoPeloRh: false }] }));
+vi.mock("@/lib/rh/desligamentos", () => ({ resumoDesligamentos: async () => ({ abertos: 1, prazoCritico: 0 }) }));
 vi.mock("@/lib/rh/escalas", () => ({ resumoEscalas: async () => ({ pedidos: 2, creditos: 1 }) }));
 vi.mock("@/lib/rh/colaboradores", () => ({ resumoColaboradores: async () => ({ ativos: 18, emDesligamento: 1 }) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); mocks.dedicado = false; mocks.pedidos = false; });

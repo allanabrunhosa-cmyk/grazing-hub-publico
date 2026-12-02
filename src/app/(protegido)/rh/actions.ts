@@ -5,7 +5,8 @@ import { exigirPermissao } from "@/lib/permissoes/servidor";
 import { executarRh } from "@/lib/rh/comum";
 import { salvarCargo, salvarColaborador, consultarDadosColaborador, type EntradaCargo, type EntradaColaborador } from "@/lib/rh/colaboradores";
 import { abrirAdmissao, atualizarVaga, cancelarAdmissao, concluirAdmissao, dispensarAso, enviarPeloRh, reenviarLink, removerArquivo, salvarDadosPeloRh, type EntradaAbertura, type EntradaVaga } from "@/lib/rh/admissoes";
-import { enviarLinkAdmissao, origemPublicaRh, urlDaAdmissao } from "@/lib/rh/email";
+import { enviarLinkAdmissao, enviarLinkRescisao, origemPublicaRh, urlDaAdmissao, urlDaRescisao } from "@/lib/rh/email";
+import { abrirDesligamento, avancarEtapa, cancelarDesligamento, criarEntrega, reabrirDesligamento, registrarPedidoContador, removerAnexoDesligamento, revogarEntrega, salvarCondicoes, salvarValores, type EntradaAbertura as EntradaAberturaDesligamento, type EntradaCondicoes, type EntradaValores } from "@/lib/rh/desligamentos";
 import { ajustarDia, cancelarPedidoFolga, conferirCreditoFeriado, decidirPedidoFolga, gerarMes, lancarBancoHoras, previaDoMes, registrarAusencia, registrarPedidoFolga, removerAusencia, removerFeriado, salvarFeriado, salvarRegraEscala, type EntradaAjuste, type EntradaAusencia, type EntradaFeriado, type EntradaPedidoFolga, type EntradaRegra } from "@/lib/rh/escalas";
 
 // Cada ação exige a permissão na entrada e o serviço a relê dentro da transação.
@@ -159,4 +160,60 @@ export async function lancarBancoHorasAction(colaboradorId: string, minutos: num
 export async function conferirCreditoFeriadoAction(id: string, aceitar: boolean) {
   const sessao = await exigirPermissao("rh.folgas", "editar");
   return editarFolgas(() => conferirCreditoFeriado(sessao, id, aceitar));
+}
+
+// ---------- Desligamentos ----------
+
+/** Executa depois da guarda de cada ação; o serviço relê a permissão dentro da transação. */
+async function editarDesligamento<T extends object>(id: string, operacao: () => Promise<T>) {
+  const r = await executarRh(operacao);
+  revalidatePath("/rh/desligamentos"); revalidatePath(`/rh/desligamentos/${id}`); revalidatePath("/rh/colaboradores"); revalidatePath("/rh");
+  return r;
+}
+export async function abrirDesligamentoAction(entrada: EntradaAberturaDesligamento) {
+  const sessao = await exigirPermissao("rh.desligamentos", "adicionar");
+  return editarDesligamento("", () => abrirDesligamento(sessao, entrada));
+}
+export async function salvarCondicoesDesligamentoAction(id: string, versao: number, entrada: EntradaCondicoes) {
+  const sessao = await exigirPermissao("rh.desligamentos", "editar");
+  return editarDesligamento(id, () => salvarCondicoes(sessao, id, versao, entrada));
+}
+export async function salvarValoresDesligamentoAction(id: string, versao: number, entrada: EntradaValores) {
+  const sessao = await exigirPermissao("rh.desligamentos", "editar");
+  return editarDesligamento(id, () => salvarValores(sessao, id, versao, entrada));
+}
+export async function registrarPedidoContadorAction(id: string, versao: number, canal: string) {
+  const sessao = await exigirPermissao("rh.desligamentos", "editar");
+  return editarDesligamento(id, () => registrarPedidoContador(sessao, id, versao, canal));
+}
+export async function avancarEtapaDesligamentoAction(id: string, versao: number, etapa: string, operacaoId: string) {
+  const sessao = await exigirPermissao("rh.desligamentos", "editar");
+  return editarDesligamento(id, () => avancarEtapa(sessao, id, versao, etapa, operacaoId));
+}
+export async function cancelarDesligamentoAction(id: string, versao: number, motivo: string) {
+  const sessao = await exigirPermissao("rh.desligamentos", "excluir");
+  return editarDesligamento(id, () => cancelarDesligamento(sessao, id, versao, motivo));
+}
+export async function reabrirDesligamentoAction(id: string, versao: number, motivo: string) {
+  const sessao = await exigirPermissao("rh.desligamentos.reabrir", "editar");
+  return editarDesligamento(id, () => reabrirDesligamento(sessao, id, versao, motivo));
+}
+export async function removerAnexoDesligamentoAction(id: string, anexoId: string) {
+  const sessao = await exigirPermissao("rh.desligamentos", "editar");
+  return editarDesligamento(id, () => removerAnexoDesligamento(sessao, id, anexoId));
+}
+export async function revogarEntregaDesligamentoAction(id: string, entregaId: string) {
+  const sessao = await exigirPermissao("rh.desligamentos", "editar");
+  return editarDesligamento(id, () => revogarEntrega(sessao, id, entregaId));
+}
+/** O link aparece uma única vez para o RH e segue por e-mail ao colaborador. */
+export async function criarEntregaDesligamentoAction(id: string, versao: number, chaves: string[]) {
+  const sessao = await exigirPermissao("rh.desligamentos", "editar");
+  const r = await editarDesligamento(id, () => criarEntrega(sessao, id, versao, chaves));
+  if ("erro" in r) return r;
+  const origem = await origemPublicaRh();
+  let emailEnviado = false, avisoEmail = "";
+  try { await enviarLinkRescisao(r.email, r.nome.split(" ")[0], r.token); emailEnviado = true; }
+  catch { avisoEmail = "O e-mail não pôde ser enviado. Envie o link pelo WhatsApp; o código de confirmação também depende do e-mail."; }
+  return { ok: true as const, link: { url: origem ? urlDaRescisao(origem, r.token) : null, caminho: `/receber-rescisao#${r.token}`, expiraEm: r.expiraEm }, emailEnviado, avisoEmail };
 }

@@ -50,3 +50,12 @@ export async function configuracaoRh(cliente: Prisma.TransactionClient | typeof 
   return await cliente.rhConfiguracao.findUnique({ where: { id: "singleton" } })
     ?? { id: "singleton", exigirTituloEleitor: true, diasAnonimizar: 30, diasRetroativosAdmissao: 10, regraPrazoRescisao: { dias: 10, contagem: "CORRIDOS", diaSemExpediente: "MANTER" } as Prisma.JsonValue, aceitaAusenciaSelfie: true, aceitaAusenciaLocal: true, clinicaAso: null as string | null, emailContador: null as string | null, updatedAt: new Date(0) };
 }
+
+/** Limite persistente de requisições de um link público (janela de 10 minutos). */
+export async function limitarPublico(tx: Prisma.TransactionClient, prefixo: string, token: string, maximo: number) {
+  const chave = `${prefixo}:${sha256(token).slice(0, 32)}`, agora = new Date(), inicio = new Date(agora.getTime() - 600_000);
+  const atual = await tx.limiteAutenticacao.findUnique({ where: { chave } });
+  if (!atual || atual.inicioEm < inicio) { await tx.limiteAutenticacao.upsert({ where: { chave }, create: { chave, inicioEm: agora, ultimaEm: agora }, update: { tentativas: 1, inicioEm: agora, ultimaEm: agora } }); return; }
+  if (atual.tentativas >= maximo) throw new ErroRh("Muitas tentativas em pouco tempo. Aguarde alguns minutos.");
+  await tx.limiteAutenticacao.update({ where: { chave }, data: { tentativas: { increment: 1 }, ultimaEm: agora } });
+}

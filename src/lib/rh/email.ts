@@ -31,3 +31,20 @@ export async function enviarLinkAdmissao(destinatario: string, primeiroNome: str
     "O link é pessoal, vale por 7 dias e não deve ser compartilhado. Se você não esperava esta mensagem, ignore-a.",
   ], { rotulo: "Preencher minha admissão", url: urlDaAdmissao(origem, token) });
 }
+
+export const urlDaRescisao = (origem: string, token: string) => `${origem}/receber-rescisao#${token}`;
+
+export async function enviarLinkRescisao(destinatario: string, primeiroNome: string, token: string) {
+  const origem = await origemPublicaRh();
+  if (!origem) throw new Error("Envio de e-mail não configurado.");
+  await enviar(destinatario, "Documentos da sua rescisão — Grazing Table & Co", [
+    `Olá, ${primeiroNome}.`, "Os documentos da sua rescisão estão disponíveis no link abaixo. Para abrir, confirme seu CPF e o código que enviaremos para este e-mail.",
+    "O link é pessoal, vale por 14 dias e não deve ser compartilhado. Confirmar o recebimento não significa concordar com os valores.",
+  ], { rotulo: "Ver meus documentos", url: urlDaRescisao(origem, token) });
+}
+
+export async function enviarCodigoRescisao(destinatario: string, primeiroNome: string, codigo: string) {
+  await enviar(destinatario, "Seu código de confirmação — Grazing Table & Co", [
+    `Olá, ${primeiroNome}.`, `Seu código de confirmação é ${codigo}. Ele vale por 15 minutos.`, "Se você não pediu este código, ignore esta mensagem e avise o RH.",
+  ]);
+}

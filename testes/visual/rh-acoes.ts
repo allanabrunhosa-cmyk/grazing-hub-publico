@@ -11,3 +11,7 @@ export const salvarRegraEscalaAction = ok, ajustarDiaEscalaAction = ok, gerarEsc
   registrarPedidoFolgaAction = ok, decidirPedidoFolgaAction = ok, cancelarPedidoFolgaAction = ok, lancarBancoHorasAction = ok, conferirCreditoFeriadoAction = ok;
 export const previaEscalaAction = async (mes: string, cheia: string[]) => ({ ok: true as const, mes, hash: "previa-ficticia", pessoas: 3, gravar: 93, preservados: 1, bloqueados: 10, passados: 0, semRegra: ["Davi Exemplo"], creditos: cheia.length ? 3 : 2,
   avisos: [{ colaborador: "Ana Exemplo", mensagem: "7 dias seguidos de trabalho", inicio: "2026-12-08", fim: "2026-12-14" }] });
+export const abrirDesligamentoAction = async () => ({ ok: true as const, id: "desligamentoficticio1" });
+export const salvarCondicoesDesligamentoAction = ok, salvarValoresDesligamentoAction = ok, registrarPedidoContadorAction = ok, cancelarDesligamentoAction = ok, reabrirDesligamentoAction = ok, removerAnexoDesligamentoAction = ok, revogarEntregaDesligamentoAction = ok;
+export const avancarEtapaDesligamentoAction = async () => ({ ok: true as const, bloqueios: [] as { codigo: string; mensagem: string }[] });
+export const criarEntregaDesligamentoAction = async () => ({ ok: true as const, link: { url: "https://grazinghub.com.br/receber-rescisao#link-ficticio-de-demonstracao", caminho: "/receber-rescisao#link-ficticio", expiraEm: "2026-12-16T13:00:00.000Z" }, emailEnviado: true, avisoEmail: "" });

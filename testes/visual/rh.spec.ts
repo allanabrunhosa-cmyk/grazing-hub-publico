@@ -158,3 +158,77 @@ test("folgas sem dados orienta cada aba", async ({ page }, info) => {
   await expect(page.getByRole("button", { name: "Novo pedido" })).toBeDisabled();
   await conferir(page, info, "folgas-vazio");
 });
+
+test("quadro de desligamentos mostra etapas e prazo, e a abertura explica o corte de acesso", async ({ page }, info) => {
+  await abrir(page, info, "tela=desligamentos");
+  const quadro = page.getByRole("group", { name: "Desligamentos por etapa" });
+  await expect(quadro.getByRole("region")).toHaveCount(5);
+  await expect(quadro.getByRole("link", { name: /Bruno Teste/ })).toContainText("Prazo vencido em 01/12/2026");
+  await expect(quadro.getByRole("link", { name: /Carla Exemplo/ })).toContainText("faltam 2 dias");
+  await expect(page.getByText("1 processo cancelado não aparece no quadro.")).toBeVisible();
+  await conferir(page, info, "desligamentos");
+  await page.getByRole("button", { name: "Novo desligamento" }).click();
+  const dialogo = page.getByRole("dialog", { name: "Novo desligamento" });
+  await expect(dialogo.getByText(/ela é desativada ao salvar/)).toBeVisible();
+  await dialogo.getByRole("checkbox").check();
+  await expect(dialogo.getByRole("textbox", { name: "Motivo da exceção" })).toBeVisible();
+  expect(await dialogo.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath("novo-desligamento.png") });
+  await abrir(page, info, "tela=desligamentos&estado=vazio");
+  await expect(page.getByText("Nenhum desligamento registrado.")).toBeVisible();
+});
+
+test("detalhe do desligamento trava o avanço com pendências e pede motivo para cancelar", async ({ page }, info) => {
+  await abrir(page, info, "tela=desligamento");
+  await expect(page.getByRole("heading", { level: 1, name: "Carla Exemplo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Encerrar vínculo" })).toBeDisabled();
+  await expect(page.getByText("Anexe a guia do FGTS.")).toBeVisible();
+  await expect(page.getByText(/As condições travaram/)).toBeVisible();
+  await conferir(page, info, "desligamento");
+  await page.getByRole("button", { name: "Enviar documentos ao colaborador" }).click();
+  const envio = page.getByRole("dialog", { name: "Enviar documentos ao colaborador" });
+  await expect(envio.getByRole("checkbox", { name: "TRCT" })).toBeDisabled();
+  await envio.getByRole("button", { name: "Voltar" }).click();
+  await page.getByRole("button", { name: "Cancelar desligamento de Carla Exemplo" }).click();
+  const cancelar = page.getByRole("dialog", { name: "Cancelar desligamento" });
+  await expect(cancelar.getByRole("button", { name: "Cancelar desligamento" })).toBeDisabled();
+  await page.screenshot({ path: info.outputPath("cancelar-desligamento.png") });
+});
+
+test("desligamento concluído mostra o recibo assinado e só oferece reabrir", async ({ page }, info) => {
+  await abrir(page, info, "tela=desligamento&estado=concluido");
+  await expect(page.getByText("Recebimento confirmado")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Recibo em PDF" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reabrir para correção" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Cancelar desligamento/ })).toHaveCount(0);
+  await conferir(page, info, "desligamento-concluido");
+});
+
+test("recibo do colaborador confere CPF e código, exige leitura e registra a ausência da selfie", async ({ page }, info) => {
+  await abrir(page, info, "tela=recibo");
+  await expect(page.getByText("Olá, Carla.")).toBeVisible();
+  expect(new URL(page.url()).hash).toBe("");
+  await conferir(page, info, "recibo-identificar");
+  await page.getByRole("textbox", { name: "Seu CPF" }).fill("11144477735");
+  await page.getByRole("button", { name: "Enviar código por e-mail" }).click();
+  await expect(page.getByRole("alert")).toContainText("Não foi possível confirmar seus dados");
+  await page.getByRole("textbox", { name: "Seu CPF" }).fill("52998224725");
+  await page.getByRole("button", { name: "Enviar código por e-mail" }).click();
+  await page.getByRole("textbox", { name: "Código" }).fill("123456");
+  await page.getByRole("button", { name: "Confirmar código" }).click();
+  await expect(page.getByText("Guia do FGTS").first()).toBeVisible();
+  const confirmar = page.getByRole("button", { name: "Confirmar recebimento" });
+  await expect(confirmar).toBeDisabled();
+  await page.getByRole("group", { name: /Texto da declaração/ }).evaluate(e => { e.scrollTop = e.scrollHeight; e.dispatchEvent(new Event("scroll")); });
+  await page.getByRole("checkbox").check();
+  await conferir(page, info, "recibo-documentos");
+  await confirmar.click();
+  await expect(page.getByRole("alert")).toContainText("Tire a selfie ou registre por que não foi possível.");
+  await page.getByRole("combobox", { name: /Não consegue tirar a selfie/ }).click();
+  await page.getByRole("option", { name: "Meu aparelho não tem" }).click();
+  await confirmar.click();
+  await expect(page.getByText("Recebimento confirmado")).toBeVisible();
+  await conferir(page, info, "recibo-confirmado");
+  await abrir(page, info, "tela=recibo&estado=recusado");
+  await expect(page.getByText("Este link não abre mais. Peça um novo ao RH.")).toBeVisible();
+});

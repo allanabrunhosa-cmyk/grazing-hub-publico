@@ -19,9 +19,9 @@ export async function middleware(request: NextRequest) {
     resposta.headers.set("X-Robots-Tag", "noindex, nofollow");
     return resposta;
   }
-  // Admissão por link: a credencial é o link pessoal do candidato, conferido pela rota a cada
+  // Admissão e recibo de rescisão por link: a credencial é o link pessoal, conferido pela rota a cada
   // chamada. Não abre sessão de pessoas nem dá acesso a outras páginas ou arquivos.
-  if (contexto.identidade === "hub" && (pathname === "/admissao" || pathname === "/api/rh/admissao-publica")) {
+  if (contexto.identidade === "hub" && ["/admissao", "/api/rh/admissao-publica", "/receber-rescisao", "/api/rh/rescisao-publica"].includes(pathname)) {
     const resposta = NextResponse.next();
     resposta.headers.set("Cache-Control", "no-store");
     resposta.headers.set("Referrer-Policy", "no-referrer");

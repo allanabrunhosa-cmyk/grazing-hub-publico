@@ -7,22 +7,26 @@ import { BarraAcoes } from "@/components/padroes-operacionais";
 import { consultarAdmissoes } from "@/lib/rh/admissoes";
 import { resumoColaboradores } from "@/lib/rh/colaboradores";
 import { resumoEscalas } from "@/lib/rh/escalas";
+import { resumoDesligamentos } from "@/lib/rh/desligamentos";
 
 /** Visão geral: só contagens e pendências das áreas que a pessoa pode ver. Sem dados pessoais. */
 export default async function RhPage() {
   await exigirPermissao("rh");
   const [verColaboradores, verAdmissoes, verFolgas, verEscalas] = await Promise.all([podeAcessar("rh.colaboradores"), podeAcessar("rh.admissoes"), podeAcessar("rh.folgas"), podeAcessar("rh.escalas")]);
+  const desligamentos = await podeAcessar("rh.desligamentos") ? await resumoDesligamentos() : null;
   const [resumo, admissoes, folgas] = await Promise.all([verColaboradores ? resumoColaboradores() : null, verAdmissoes ? consultarAdmissoes() : null, verFolgas ? resumoEscalas() : null]);
   const emAndamento = admissoes?.filter(a => a.coluna !== "CONCLUIDA") ?? [];
   const pendencias = emAndamento.filter(a => a.pendencias > 0).slice(0, 8);
   return <div className="space-y-6">
     <BarraAcoes titulo="Visão geral do RH" descricao="O que precisa de atenção na equipe hoje." />
-    {!resumo && !admissoes && !folgas ? <Card><CardContent><p className="text-sm text-muted-foreground">{verEscalas ? <>Seu perfil tem acesso às <Link href="/rh/escalas" className="font-medium text-primary hover:underline">Escalas</Link>. As outras áreas do RH dependem de permissão do administrador.</> : "Seu perfil tem acesso ao módulo, mas ainda não a uma área do RH. Peça ao administrador as permissões de Colaboradores, Admissões, Escalas ou Folgas."}</p></CardContent></Card> : <>
+    {!resumo && !admissoes && !folgas && !desligamentos ? <Card><CardContent><p className="text-sm text-muted-foreground">{verEscalas ? <>Seu perfil tem acesso às <Link href="/rh/escalas" className="font-medium text-primary hover:underline">Escalas</Link>. As outras áreas do RH dependem de permissão do administrador.</> : "Seu perfil tem acesso ao módulo, mas ainda não a uma área do RH. Peça ao administrador as permissões de Colaboradores, Admissões, Escalas ou Folgas."}</p></CardContent></Card> : <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {resumo && <KpiCard label="Colaboradores na equipe" value={resumo.ativos} />}
         {admissoes && <KpiCard label="Admissões em andamento" value={emAndamento.length} />}
         {admissoes && <KpiCard label="Prontas para concluir" value={emAndamento.filter(a => a.coluna === "PRONTA").length} />}
-        {resumo && <KpiCard label="Em desligamento" value={resumo.emDesligamento} />}
+        {resumo && !desligamentos && <KpiCard label="Em desligamento" value={resumo.emDesligamento} />}
+        {desligamentos && <KpiCard label="Desligamentos em andamento" value={desligamentos.abertos} />}
+        {desligamentos && <KpiCard label="Rescisões com prazo crítico" value={desligamentos.prazoCritico} />}
         {folgas && <KpiCard label="Pedidos de folga pendentes" value={folgas.pedidos} />}
         {folgas && <KpiCard label="Créditos de feriado a conferir" value={folgas.creditos} />}
       </div>

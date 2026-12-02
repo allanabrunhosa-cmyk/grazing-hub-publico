@@ -829,5 +829,15 @@
   {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"decidirPedidoFolgaAction","recurso":"rh.folgas","acao":"editar","argumentos":["existente",1,"APROVAR",""]},
   {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"cancelarPedidoFolgaAction","recurso":"rh.folgas","acao":"editar","argumentos":["existente",1]},
   {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"lancarBancoHorasAction","recurso":"rh.folgas","acao":"editar","argumentos":["existente",60,"motivo"]},
-  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"conferirCreditoFeriadoAction","recurso":"rh.folgas","acao":"editar","argumentos":["existente",true]}
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"conferirCreditoFeriadoAction","recurso":"rh.folgas","acao":"editar","argumentos":["existente",true]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"abrirDesligamentoAction","recurso":"rh.desligamentos","acao":"adicionar","argumentos":[{}]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"salvarCondicoesDesligamentoAction","recurso":"rh.desligamentos","acao":"editar","argumentos":["existente",1,{}]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"salvarValoresDesligamentoAction","recurso":"rh.desligamentos","acao":"editar","argumentos":["existente",1,{}]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"registrarPedidoContadorAction","recurso":"rh.desligamentos","acao":"editar","argumentos":["existente",1,"EMAIL"]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"avancarEtapaDesligamentoAction","recurso":"rh.desligamentos","acao":"editar","argumentos":["existente",1,"AGUARDANDO_CONTABILIDADE","operacao-1"]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"cancelarDesligamentoAction","recurso":"rh.desligamentos","acao":"excluir","argumentos":["existente",1,"motivo"]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"reabrirDesligamentoAction","recurso":"rh.desligamentos.reabrir","acao":"editar","argumentos":["existente",1,"motivo"]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"removerAnexoDesligamentoAction","recurso":"rh.desligamentos","acao":"editar","argumentos":["existente","anexo"]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"revogarEntregaDesligamentoAction","recurso":"rh.desligamentos","acao":"editar","argumentos":["existente","entrega"]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"criarEntregaDesligamentoAction","recurso":"rh.desligamentos","acao":"editar","argumentos":["existente",1,["trct"]]}
 ]
