@@ -232,3 +232,18 @@ test("recibo do colaborador confere CPF e código, exige leitura e registra a au
   await abrir(page, info, "tela=recibo&estado=recusado");
   await expect(page.getByText("Este link não abre mais. Peça um novo ao RH.")).toBeVisible();
 });
+
+test("configurações do RH mostram as regras e editam em diálogo", async ({ page }, info) => {
+  await abrir(page, info, "tela=configuracoes");
+  await expect(page.getByText("10 dias corridos depois do término do contrato")).toBeVisible();
+  await conferir(page, info, "configuracoes");
+  await page.getByRole("button", { name: "Editar" }).click();
+  const dialogo = page.getByRole("dialog", { name: "Configurações do RH" });
+  await dialogo.getByRole("textbox", { name: "Dias do prazo de pagamento" }).fill("");
+  await dialogo.getByRole("button", { name: /Salvar/ }).click();
+  await expect(dialogo.getByRole("alert")).toContainText("Preencha os campos destacados");
+  expect(await dialogo.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath("configuracoes-editar.png") });
+  await abrir(page, info, "tela=configuracoes&estado=leitura");
+  await expect(page.getByRole("button", { name: "Editar" })).toHaveCount(0);
+});

@@ -15,3 +15,4 @@ export const abrirDesligamentoAction = async () => ({ ok: true as const, id: "de
 export const salvarCondicoesDesligamentoAction = ok, salvarValoresDesligamentoAction = ok, registrarPedidoContadorAction = ok, cancelarDesligamentoAction = ok, reabrirDesligamentoAction = ok, removerAnexoDesligamentoAction = ok, revogarEntregaDesligamentoAction = ok;
 export const avancarEtapaDesligamentoAction = async () => ({ ok: true as const, bloqueios: [] as { codigo: string; mensagem: string }[] });
 export const criarEntregaDesligamentoAction = async () => ({ ok: true as const, link: { url: "https://grazinghub.com.br/receber-rescisao#link-ficticio-de-demonstracao", caminho: "/receber-rescisao#link-ficticio", expiraEm: "2026-12-16T13:00:00.000Z" }, emailEnviado: true, avisoEmail: "" });
+export const salvarConfiguracaoRhAction = ok;

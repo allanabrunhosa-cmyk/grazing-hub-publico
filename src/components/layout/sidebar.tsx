@@ -25,6 +25,7 @@ import {
   UserPlus,
   CalendarClock,
   UserMinus,
+  SlidersHorizontal,
   type LucideIcon,
 } from "lucide-react";
 import { CabecalhoMenuLateral, MenuLateral, RodapeMenuLateral } from "./menu-lateral";
@@ -69,6 +70,7 @@ const NAV_ITEMS_BY_MODULE: Record<string, { href: string; destino?: string; labe
     { href: "/rh/escalas", label: "Escalas", icon: CalendarRange },
     { href: "/rh/folgas", label: "Folgas", icon: CalendarClock },
     { href: "/rh/desligamentos", label: "Desligamentos", icon: UserMinus },
+    { href: "/rh/configuracoes", label: "Configurações", icon: SlidersHorizontal },
   ],
   producao: [
     { href: CAMINHO_ETIQUETAS, destino: `https://${HOST_ETIQUETAS}${CAMINHO_ETIQUETAS}`, label: "Controle de validades", icon: Tags },

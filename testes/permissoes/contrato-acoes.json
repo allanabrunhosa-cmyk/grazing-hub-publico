@@ -839,5 +839,6 @@
   {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"reabrirDesligamentoAction","recurso":"rh.desligamentos.reabrir","acao":"editar","argumentos":["existente",1,"motivo"]},
   {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"removerAnexoDesligamentoAction","recurso":"rh.desligamentos","acao":"editar","argumentos":["existente","anexo"]},
   {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"revogarEntregaDesligamentoAction","recurso":"rh.desligamentos","acao":"editar","argumentos":["existente","entrega"]},
-  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"criarEntregaDesligamentoAction","recurso":"rh.desligamentos","acao":"editar","argumentos":["existente",1,["trct"]]}
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"criarEntregaDesligamentoAction","recurso":"rh.desligamentos","acao":"editar","argumentos":["existente",1,["trct"]]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"salvarConfiguracaoRhAction","recurso":"rh.configuracoes","acao":"editar","argumentos":[{}]}
 ]

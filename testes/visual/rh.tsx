@@ -11,6 +11,7 @@ import { DesligamentosRh } from "@/app/(protegido)/rh/desligamentos/desligamento
 import { DetalheDesligamentoRh } from "@/app/(protegido)/rh/desligamentos/[id]/detalhe-client";
 import { ReciboRescisao } from "@/app/receber-rescisao/recibo-rescisao";
 import type { DesligamentoQuadro, DetalheDesligamento } from "@/lib/rh/desligamentos";
+import { ConfiguracoesRh } from "@/app/(protegido)/rh/configuracoes/configuracoes-client";
 import { FormularioAdmissao } from "@/app/admissao/formulario-admissao";
 import type { AdmissaoQuadro, DetalheAdmissao } from "@/lib/rh/admissoes";
 import type { CargoRh, ColaboradorLista } from "@/lib/rh/colaboradores";
@@ -132,6 +133,7 @@ createRoot(document.getElementById("root")!).render(<ThemeProvider attribute="cl
     {tela === "detalhe" && <DetalheAdmissaoRh admissao={detalhe} cargos={cargos} exigirTitulo pode={pode} />}
     {tela === "desligamentos" && <DesligamentosRh desligamentos={desligamentos} colaboradores={[{ id: "colaborador01", nome: "Ana Exemplo", cargo: "Auxiliar de cozinha" }]} adicionar hoje="2026-12-02" />}
     {tela === "desligamento" && <DetalheDesligamentoRh desligamento={desligamento} pode={{ editar: true, cancelar: true, reabrir: true }} />}
+    {tela === "configuracoes" && <ConfiguracoesRh editar={parametros.get("estado") !== "leitura"} configuracao={{ exigirTituloEleitor: true, diasAnonimizar: 30, diasRetroativosAdmissao: 10, clinicaAso: "Clínica Fictícia de Medicina do Trabalho", emailContador: "contador@example.invalid", prazoDias: 10, prazoContagem: "CORRIDOS", prazoDiaSemExpediente: "MANTER", aceitaAusenciaSelfie: true, aceitaAusenciaLocal: true }} />}
     {tela === "escalas" && <EscalasRh escala={escala} editar={parametros.get("estado") !== "leitura"} />}
     {tela === "folgas" && <FolgasRh painel={folgas} adicionar editar />}
     {tela === "colaboradores" && <ColaboradoresRh colaboradores={parametros.get("estado") === "vazio" ? [] : colaboradores} cargos={cargos} adicionar editar verDados editarDados />}

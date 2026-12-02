@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { exigirPermissao } from "@/lib/permissoes/servidor";
 import { executarRh } from "@/lib/rh/comum";
+import { salvarConfiguracaoRh, type ConfiguracaoRh } from "@/lib/rh/configuracoes";
 import { salvarCargo, salvarColaborador, consultarDadosColaborador, type EntradaCargo, type EntradaColaborador } from "@/lib/rh/colaboradores";
 import { abrirAdmissao, atualizarVaga, cancelarAdmissao, concluirAdmissao, dispensarAso, enviarPeloRh, reenviarLink, removerArquivo, salvarDadosPeloRh, type EntradaAbertura, type EntradaVaga } from "@/lib/rh/admissoes";
 import { enviarLinkAdmissao, enviarLinkRescisao, origemPublicaRh, urlDaAdmissao, urlDaRescisao } from "@/lib/rh/email";
@@ -216,4 +217,13 @@ export async function criarEntregaDesligamentoAction(id: string, versao: number,
   try { await enviarLinkRescisao(r.email, r.nome.split(" ")[0], r.token); emailEnviado = true; }
   catch { avisoEmail = "O e-mail não pôde ser enviado. Envie o link pelo WhatsApp; o código de confirmação também depende do e-mail."; }
   return { ok: true as const, link: { url: origem ? urlDaRescisao(origem, r.token) : null, caminho: `/receber-rescisao#${r.token}`, expiraEm: r.expiraEm }, emailEnviado, avisoEmail };
+}
+
+// ---------- Configurações ----------
+
+export async function salvarConfiguracaoRhAction(entrada: ConfiguracaoRh) {
+  const sessao = await exigirPermissao("rh.configuracoes", "editar");
+  const r = await executarRh(() => salvarConfiguracaoRh(sessao, entrada));
+  revalidatePath("/rh/configuracoes"); revalidatePath("/rh/desligamentos");
+  return r;
 }
