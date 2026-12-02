@@ -14,7 +14,7 @@ import { MODULOS, ORIGENS, RESULTADOS, type DetalheAtividade, type FiltrosAtivid
 const nomes: Record<string, string> = {
   autenticacao: "Autenticação", acessos: "Usuários e permissões", cadastros: "Cadastros", insumos: "Insumos",
   pedidos: "Pedidos", compras: "Compras", financeiro: "Financeiro", estoque: "Estoque", etiquetas: "Etiquetas",
-  design: "Central de Design", integracoes: "Integrações", INTERFACE: "Interface", API: "API", MCP: "MCP",
+  design: "Central de Design", integracoes: "Integrações", rh: "RH", INTERFACE: "Interface", API: "API", MCP: "MCP",
   AUTOMACAO: "Automação", NAO_IDENTIFICADA: "Origem não identificada", SUCESSO: "Sucesso", FALHA: "Falha",
   NEGADO: "Acesso negado", SOLICITADO: "Solicitado", CONFIRMADO: "Confirmado", USUARIO: "Usuário",
   SISTEMA: "Sistema", INTEGRACAO: "Integração",

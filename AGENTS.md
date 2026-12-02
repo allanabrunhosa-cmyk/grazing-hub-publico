@@ -38,6 +38,7 @@ Escolha **somente** os guias relacionados. CONTEXTO.md é índice, não leitura 
 | Etiquetas, validades e impressora | [Produção](docs/modulos/producao.md) |
 | NF-e/NFS-e, custos fiscais, SEFAZ | [Fiscal](docs/modulos/fiscal.md) |
 | Fornecedores, beneficiários e Configurações | [Cadastros](docs/modulos/cadastros.md) |
+| Colaboradores, admissões, escalas e desligamentos | [RH](docs/modulos/rh.md) |
 | Sessão, host, acesso ou usuários | [Autenticação/permissões](docs/contexto/autenticacao-permissoes.md) |
 | Prisma, schema, transação ou migration | [Banco](docs/contexto/banco-de-dados.md) |
 | Interface ou Central de Design | [Índice visual](docs/design-system/README.md), seções pertinentes de padrões/inventário |

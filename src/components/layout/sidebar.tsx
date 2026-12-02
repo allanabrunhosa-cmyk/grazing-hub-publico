@@ -22,6 +22,11 @@ import {
   Palette,
   CreditCard,
   TableProperties,
+  UserPlus,
+  CalendarClock,
+  UserMinus,
+  SlidersHorizontal,
+  HandCoins,
   type LucideIcon,
 } from "lucide-react";
 import { CabecalhoMenuLateral, MenuLateral, RodapeMenuLateral } from "./menu-lateral";
@@ -58,6 +63,16 @@ const NAV_ITEMS_BY_MODULE: Record<string, { href: string; destino?: string; labe
     { href: "/financeiro/movimentacoes", label: "Movimentações", icon: NotebookPen },
     { href: "/financeiro/manifesto-nfs", label: "Manifesto de NFS", icon: FileText },
     { href: "/financeiro/plano-de-contas", label: "Plano de Contas", icon: ListTree },
+  ],
+  rh: [
+    { href: "/rh", label: "Visão geral", icon: LineChart, exact: true },
+    { href: "/rh/colaboradores", label: "Colaboradores", icon: Users },
+    { href: "/rh/admissoes", label: "Admissões", icon: UserPlus },
+    { href: "/rh/escalas", label: "Escalas", icon: CalendarRange },
+    { href: "/rh/folgas", label: "Folgas", icon: CalendarClock },
+    { href: "/rh/plantao", label: "Plantão", icon: HandCoins },
+    { href: "/rh/desligamentos", label: "Desligamentos", icon: UserMinus },
+    { href: "/rh/configuracoes", label: "Configurações", icon: SlidersHorizontal },
   ],
   producao: [
     { href: CAMINHO_ETIQUETAS, destino: `https://${HOST_ETIQUETAS}${CAMINHO_ETIQUETAS}`, label: "Controle de validades", icon: Tags },

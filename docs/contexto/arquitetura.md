@@ -20,7 +20,7 @@ Versões exatas ficam no lockfile, não devem ser duplicadas em cada mapa.
 | Caminho na raiz | Responsabilidade |
 | --- | --- |
 | `src/app/(protegido)/layout.tsx` | Sessão, navegação e contexto protegido |
-| `src/lib/modules.ts` | Módulos e disponibilidade; Vendas & CRM reúne Pedidos/Clientes/Atendimento; RH/Patrimônio ainda não operacionais |
+| `src/lib/modules.ts` | Módulos e disponibilidade; Vendas & CRM reúne Pedidos/Clientes/Atendimento; RH ativo ([mapa](../modulos/rh.md)); Patrimônio ainda não operacional |
 | `src/components/layout` | Lateral, cabeçalho, navegação móvel |
 | `src/components/ui` | Primitivos Base UI e contratos compartilhados |
 | `src/lib` | Serviços e cálculos por domínio; ver mapa específico |

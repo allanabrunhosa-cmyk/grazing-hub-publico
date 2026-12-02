@@ -16,13 +16,30 @@ vi.mock("@/lib/permissoes/servidor", () => ({ exigirPermissao: mocks.exigir, pod
 vi.mock("@/lib/session", () => ({ getSession: async () => mocks.sessao }));
 vi.mock("@/lib/contexto-interface", () => ({ identidadeDaInterface: async () => mocks.pedidos ? "pedidos" : mocks.dedicado ? "etiquetas" : "hub" }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error("REDIRECT:" + url); } }));
+vi.mock("@/lib/rh/admissoes", () => ({ consultarAdmissoes: async () => [{ id: "a1", nome: "Maria Exemplo", cargo: "Auxiliar", dataAdmissao: "2026-12-15", coluna: "DOCUMENTOS", pendencias: 2, linkExpiraEm: null, preenchidoPeloRh: false }] }));
+vi.mock("@/lib/rh/desligamentos", () => ({ resumoDesligamentos: async () => ({ abertos: 1, prazoCritico: 0 }) }));
+vi.mock("@/lib/rh/escalas", () => ({ resumoEscalas: async () => ({ pedidos: 2, creditos: 1 }) }));
+vi.mock("@/lib/rh/colaboradores", () => ({ resumoColaboradores: async () => ({ ativos: 18, emDesligamento: 1 }) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); mocks.dedicado = false; mocks.pedidos = false; });
-it.each([["rh", Rh], ["patrimonio", Patrimonio]] as const)("mantém %s como entrada protegida, sem inventar operações", async (recurso, Pagina) => {
+it.each([["patrimonio", Patrimonio]] as const)("mantém %s como entrada protegida, sem inventar operações", async (recurso, Pagina) => {
   render(await Pagina());
   expect(mocks.exigir).toHaveBeenCalledWith(recurso);
   expect(screen.getByRole("heading", { level: 1 })).toBeDefined();
   expect(screen.getByText("Módulo em construção.")).toBeDefined();
   expect(screen.queryByRole("textbox")).toBeNull();
+});
+it("RH exige a guarda do módulo e só mostra as áreas permitidas", async () => {
+  render(await Rh());
+  expect(mocks.exigir).toHaveBeenCalledWith("rh");
+  expect(screen.getByRole("heading", { level: 1, name: "Visão geral do RH" })).toBeDefined();
+  expect(screen.getByText(/ainda não a uma área do RH/)).toBeDefined();
+  expect(screen.queryByText("Maria Exemplo")).toBeNull();
+  cleanup(); mocks.pode.mockImplementation(async (recurso: string) => recurso === "rh.admissoes");
+  render(await Rh());
+  expect(screen.getByRole("link", { name: "Maria Exemplo" }).getAttribute("href")).toBe("/rh/admissoes/a1");
+  expect(screen.getByText("Faltam 2 itens")).toBeDefined();
+  expect(screen.queryByText("Colaboradores na equipe")).toBeNull();
+  expect(screen.queryByText("Módulo em construção.")).toBeNull();
 });
 it("rota antiga mantém a guarda e redireciona para Atendimento em Vendas", async () => {
   await expect(Crm()).rejects.toThrow("REDIRECT:/vendas/atendimento");

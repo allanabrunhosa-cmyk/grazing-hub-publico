@@ -21,6 +21,7 @@ não autorização para repetir operações. Código e testes confirmam a implem
 | Estoque, entrada avulsa, perdas, contagem | [Estoque](modulos/estoque.md) |
 | Insumos, preparações, conversões, custo | [Insumos](modulos/insumos.md) |
 | Pedidos e recebimentos | [Compras](modulos/compras.md) |
+| Colaboradores, admissões, escalas, desligamentos | [RH](modulos/rh.md) |
 | Catálogo, composição e formas comerciais | [Vendas](modulos/vendas.md) |
 | Etiquetas, validades e impressora | [Produção](modulos/producao.md) |
 | NF-e, NFS-e, certificados e SEFAZ | [Fiscal](modulos/fiscal.md) |
