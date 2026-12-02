@@ -43,3 +43,14 @@ Nunca restaurar bancos para reverter essa separação.
 
 O coletor histórico já estava `unhealthy` antes da tarefa. Foi preservado sem reinício.
 Essa pendência anterior não foi apresentada como corrigida.
+
+## Leitura pelo MCP do HUB — desde 02/12/2026
+
+A base ativa do Atendimento é o repositório público `allanabrunhosa-cmyk/atendimento-grazing-publico`
+(o privado citado acima está arquivado).
+
+O MCP do HUB consulta conversas, mensagens, contatos, negócios, agenda e atividades pela
+API de operação do Atendimento, em nome do responsável pela conexão e somente leitura.
+Regra, tabela, view e limites em [Operação do MCP](../features/mcp/OPERACAO.md), seção
+"Atendimento pelo MCP". Do lado do Atendimento: `src/lib/atendimento/operacao-acesso-delegado.ts`
+e `autenticarDelegado` em `operacao-autenticacao-hub.ts`.
