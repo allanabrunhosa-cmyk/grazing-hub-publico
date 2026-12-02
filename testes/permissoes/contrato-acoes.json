@@ -804,5 +804,17 @@
 ,{"arquivo":"src/app/(protegido)/producao/etiquetas/operacao-actions.ts","funcao":"restaurarPontoImpressaoAction","recurso":"producao","acao":"editar"},
   {"arquivo": "src/app/(protegido)/financeiro/fiscal/simples-actions.ts", "funcao": "salvarFiscalSimplesAction", "recurso": "vendas.fiscal", "acao": "editar"},
   {"arquivo": "src/app/(protegido)/financeiro/fiscal/simples-actions.ts", "funcao": "salvarGrupoFiscalSimplesAction", "recurso": "vendas.fiscal", "acao": "editar"},
-  {"arquivo": "src/app/(protegido)/financeiro/fiscal/simples-actions.ts", "funcao": "salvarEmpresaFiscalSimplesAction", "recurso": "vendas.fiscal", "acao": "editar"}
+  {"arquivo": "src/app/(protegido)/financeiro/fiscal/simples-actions.ts", "funcao": "salvarEmpresaFiscalSimplesAction", "recurso": "vendas.fiscal", "acao": "editar"},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"salvarCargoAction","recurso":"rh.colaboradores","acao":"adicionar","argumentos":[{"nome":"Cargo","setor":"Setor","exigeRegulamento":false,"ativo":true}]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"salvarColaboradorAction","recurso":"rh.colaboradores","acao":"adicionar","argumentos":[{"nome":"Pessoa Exemplo","cargoId":"x","dataAdmissao":"2026-01-01"}]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"dadosColaboradorAction","recurso":"rh.colaboradores","acao":"visualizar","argumentos":["existente"]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"abrirAdmissaoAction","recurso":"rh.admissoes","acao":"adicionar","argumentos":[{}]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"reenviarLinkAction","recurso":"rh.admissoes","acao":"editar","argumentos":["existente"]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"salvarDadosAdmissaoAction","recurso":"rh.admissoes","acao":"editar","argumentos":["existente",1,{}]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"removerArquivoAdmissaoAction","recurso":"rh.admissoes","acao":"editar","argumentos":["existente","arquivo"]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"enviarCadastroPeloRhAction","recurso":"rh.admissoes","acao":"editar","argumentos":["existente",1]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"dispensarAsoAction","recurso":"rh.admissoes","acao":"editar","argumentos":["existente","motivo",false]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"atualizarVagaAction","recurso":"rh.admissoes","acao":"editar","argumentos":["existente",1,{}]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"concluirAdmissaoAction","recurso":"rh.admissoes","acao":"editar","argumentos":["existente",1,"operacao-1"]},
+  {"arquivo":"src/app/(protegido)/rh/actions.ts","funcao":"cancelarAdmissaoAction","recurso":"rh.admissoes","acao":"excluir","argumentos":["existente","motivo"]}
 ]

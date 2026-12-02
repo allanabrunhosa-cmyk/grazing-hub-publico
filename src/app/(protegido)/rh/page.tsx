@@ -1,9 +1,35 @@
+import Link from "next/link";
+import { exigirPermissao, podeAcessar } from "@/lib/permissoes/servidor";
+import { KpiCard } from "@/components/kpi-card";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { BarraAcoes } from "@/components/padroes-operacionais";
+import { consultarAdmissoes } from "@/lib/rh/admissoes";
+import { resumoColaboradores } from "@/lib/rh/colaboradores";
 
-import { exigirPermissao } from "@/lib/permissoes/servidor";
-import { ModuleComingSoon } from "@/components/layout/module-coming-soon";
-import { APP_MODULES } from "@/lib/modules";
-
+/** Visão geral: só contagens e pendências das áreas que a pessoa pode ver. Sem dados pessoais. */
 export default async function RhPage() {
   await exigirPermissao("rh");
-  return <ModuleComingSoon module={APP_MODULES.find((m) => m.slug === "rh")!} />;
+  const [verColaboradores, verAdmissoes] = await Promise.all([podeAcessar("rh.colaboradores"), podeAcessar("rh.admissoes")]);
+  const [resumo, admissoes] = await Promise.all([verColaboradores ? resumoColaboradores() : null, verAdmissoes ? consultarAdmissoes() : null]);
+  const emAndamento = admissoes?.filter(a => a.coluna !== "CONCLUIDA") ?? [];
+  const pendencias = emAndamento.filter(a => a.pendencias > 0).slice(0, 8);
+  return <div className="space-y-6">
+    <BarraAcoes titulo="Visão geral do RH" descricao="O que precisa de atenção na equipe hoje." />
+    {!resumo && !admissoes ? <Card><CardContent><p className="text-sm text-muted-foreground">Seu perfil tem acesso ao módulo, mas ainda não a uma área do RH. Peça ao administrador as permissões de Colaboradores ou Admissões.</p></CardContent></Card> : <>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {resumo && <KpiCard label="Colaboradores na equipe" value={resumo.ativos} />}
+        {admissoes && <KpiCard label="Admissões em andamento" value={emAndamento.length} />}
+        {admissoes && <KpiCard label="Prontas para concluir" value={emAndamento.filter(a => a.coluna === "PRONTA").length} />}
+        {resumo && <KpiCard label="Em desligamento" value={resumo.emDesligamento} />}
+      </div>
+      {admissoes && <Card>
+        <CardHeader><CardTitle>Pendências de admissão</CardTitle></CardHeader>
+        <CardContent>{pendencias.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma admissão com pendência.</p> : <ul className="divide-y text-sm">{pendencias.map(a => <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+          <Link href={`/rh/admissoes/${a.id}`} className="min-w-0 break-words font-medium text-primary hover:underline">{a.nome}</Link>
+          <span className="flex flex-wrap items-center gap-2 text-muted-foreground">{a.cargo} · início {a.dataAdmissao.split("-").reverse().join("/")}<Badge variant="warning">{a.pendencias === 1 ? "Falta 1 item" : `Faltam ${a.pendencias} itens`}</Badge></span>
+        </li>)}</ul>}</CardContent>
+      </Card>}
+    </>}
+  </div>;
 }

@@ -33,6 +33,8 @@ registrados em [Atendimento](atendimento.md). Não duplicar cadastros ou autenti
   hosts, mas login inicial separado. Não ampliar Domain nem conceder SSO implicitamente.
   Validades usa `validades.grazinghub.com.br`; o alias anterior permanece explícito
   para compatibilidade, conforme [contrato de entrada](../etiquetas-subdominio.md).
+- Única página de dados sem sessão: `/admissao` e sua rota `/api/rh/admissao-publica`, só no host do HUB.
+  A credencial é o link pessoal do candidato, conferido a cada chamada; ver [RH](../modulos/rh.md).
 - Escritas/páginas/endpoints devem exigir permissão no servidor. Ocultar botão não basta.
   Recursos novos são negados por padrão; não usar o flag legado admin como fonte de acesso.
 - Sessão é revogada por versão, inativação/exclusão e redefinição de senha.

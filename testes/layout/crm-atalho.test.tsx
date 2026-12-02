@@ -31,7 +31,7 @@ it("remove o módulo separado e conserva o acesso ao Atendimento dentro de Venda
   expect(vendas.getAttribute("href")).toBe("/vendas");
   expect(within(vendas).queryByText("Em breve")).toBeNull();
   expect(screen.queryByRole("menuitem", { name: /^CRM/ })).toBeNull();
-  expect(within(screen.getByRole("menuitem", { name: /RH/ })).getByText("Em breve")).toBeDefined();
+  expect(within(screen.getByRole("menuitem", { name: /RH/ })).queryByText("Em breve")).toBeNull();
 });
 
 it("não oferece o atalho a quem não pode acessar Atendimento", () => {

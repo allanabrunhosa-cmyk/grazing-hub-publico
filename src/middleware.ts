@@ -19,6 +19,15 @@ export async function middleware(request: NextRequest) {
     resposta.headers.set("X-Robots-Tag", "noindex, nofollow");
     return resposta;
   }
+  // Admissão por link: a credencial é o link pessoal do candidato, conferido pela rota a cada
+  // chamada. Não abre sessão de pessoas nem dá acesso a outras páginas ou arquivos.
+  if (contexto.identidade === "hub" && (pathname === "/admissao" || pathname === "/api/rh/admissao-publica")) {
+    const resposta = NextResponse.next();
+    resposta.headers.set("Cache-Control", "no-store");
+    resposta.headers.set("Referrer-Policy", "no-referrer");
+    resposta.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return resposta;
+  }
   // Somente no HUB; não abre sessão de pessoas nem acesso aos arquivos.
   if (contexto.identidade === "hub" && pathname === "/api/fiscal-saida/retorno") {
     const resposta = NextResponse.next();
