@@ -32,7 +32,7 @@ describe("catálogo MCP de notas fiscais", () => {
   it("ações da tela são efeitos enfileirados; só a manifestação dispensa a revisão humana", () => {
     expect(efeitos.map(f => f.nome).sort()).toEqual(["notas_aceitar", "notas_conciliar_fornecedor", "notas_corrigir_aceita", "notas_importar_chave", "notas_manifestar", "notas_tratar_outra_operacao"]);
     for (const f of efeitos) { expect(f, f.nome).toMatchObject({ escrita: true, confirmacao: f.nome !== "notas_manifestar", externa: true, previaTransacional: true, destrutiva: true }); expect(Object.keys(EXECUTORES_NOTAS)).toContain(f.nome); }
-    expect(funcao("notas_manifestar").entrada.safeParse({ etapa: "PREPARAR", chave: `2026-12-03_${"a".repeat(20)}`, dados: { notaFiscalId: "n1", tipo: "CIENCIA_DA_OPERACAO" } }).success).toBe(false);
+    expect(FUNCOES_NOTAS_MCP.find(f => f.nome === "notas_manifestar")!.entrada.safeParse({ etapa: "PREPARAR", chave: `2026-12-03_${"a".repeat(20)}`, dados: { notaFiscalId: "n1", tipo: "CIENCIA_DA_OPERACAO" } }).success).toBe(false);
     expect(funcao("notas_manifestar").descricao).toContain("sem revisão no HUB");
     expect(Object.keys(EXECUTORES_NOTAS).sort()).toEqual(efeitos.map(f => f.nome).sort());
     for (const f of FUNCOES_NOTAS_MCP) expect(FUNCOES_MCP.some(x => x.nome === f.nome && x.escopo === `hub:v2:${f.nome}`), f.nome).toBe(true);
