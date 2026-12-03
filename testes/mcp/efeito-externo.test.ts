@@ -58,7 +58,7 @@ describe("efeito externo de operação MCP aprovada", () => {
     expect((await primeira).situacao.estado).toBe("CONCLUIDO");
     expect(m.executor).toHaveBeenCalledTimes(1);
   });
-  it("conexão, sessão ou consentimento alterados depois da aprovação: nada é enviado", async () => {
+  it("conexão, sessão ou consentimento alterados antes do envio: nada é enviado", async () => {
     await enfileirarEfeitoExterno("notas_manifestar", dados, ambiente);
     m.permitido = false;
     expect(await concluirEfeitoExterno("operacao-ficticia")).toMatchObject({ executou: true, situacao: { estado: "FALHOU" } });

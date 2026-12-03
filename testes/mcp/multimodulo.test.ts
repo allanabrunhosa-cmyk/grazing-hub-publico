@@ -908,35 +908,30 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
       expect(await s.banco.movimentacaoBancaria.count()).toBe(0);
     }); } finally {stub.mockRestore();if(anterior === undefined) delete process.env.IFOOD_ATIVO; else process.env.IFOOD_ATIVO=anterior;}
   },120000);
-  it("manifestação de nota: a SEFAZ só é alcançada uma vez, depois da aprovação humana", async () => {
+  it("manifestação de nota: a SEFAZ só é alcançada uma vez, sem revisão no HUB e sem repetir o envio", async () => {
     const access = await token(FUNCOES_NEGOCIO_MCP.map(f => f.escopo));
     const nota = await s.banco.notaFiscalRecebida.create({ data: { chaveAcesso: "3".repeat(44), nsu: "000000000000001", tipo: "RES_NFE", fornecedorNome: "Fornecedor fictício", valorTotal: "150.00" } });
     sefaz.manifestar.mockClear();
     const detalhe = await chamada("notas_detalhar", { id: nota.id }, access);
     expect(detalhe.dados).toMatchObject({ id: nota.id, xmlCompleto: false, ultimaManifestacao: null, itensPreparados: false, manifestacoes: [] });
-    await expect(chamada("notas_manifestar", { etapa: "PREPARAR", chave: chave(), dados: { notaFiscalId: "inexistente", tipo: "CIENCIA_DA_OPERACAO" } }, access)).rejects.toThrow();
+    await expect(chamada("notas_manifestar", { chave: chave(), dados: { notaFiscalId: "inexistente", tipo: "CIENCIA_DA_OPERACAO" } }, access)).rejects.toThrow();
+    expect(await s.banco.mcpEfeitoExterno.count()).toBe(0); expect(sefaz.manifestar).not.toHaveBeenCalled();
     const key = chave(), dados = { notaFiscalId: nota.id, tipo: "CIENCIA_DA_OPERACAO" };
-    const proposta = await chamada("notas_manifestar", { etapa: "PREPARAR", chave: key, dados }, access);
-    expect(proposta.estado).toBe("AGUARDANDO_APROVACAO");
-    const id = (proposta.dados as { propostaId: string }).propostaId;
-    expect((proposta.dados as { impactos: Record<string, string> }).impactos["Envio à SEFAZ"]).toContain("Não executado na prévia");
-    // Sem aprovação: nada enfileirado, nada enviado.
-    await expect(chamada("notas_manifestar", { etapa: "EXECUTAR", chave: key, propostaId: id }, access)).rejects.toThrow("Revisão humana");
-    expect(await s.banco.mcpEfeitoExterno.count()).toBe(0); expect(sefaz.manifestar).not.toHaveBeenCalled();
-    await sessao(); const revisao = await carregarRevisaoMcp(id); await aprovarRevisaoMcp(id, revisao!.conteudoHash);
-    expect(await s.banco.mcpEfeitoExterno.count()).toBe(0); expect(sefaz.manifestar).not.toHaveBeenCalled();
-    const executada = await chamada("notas_manifestar", { etapa: "EXECUTAR", chave: key, propostaId: id }, access);
-    expect(executada).toMatchObject({ estado: "OK", dados: { efeito: { id, estado: "CONCLUIDO", protocolo: "135000000000000", notaFiscalId: nota.id } } });
+    // Contrato sem etapas: a função não aceita mais PREPARAR/EXECUTAR.
+    await expect(chamada("notas_manifestar", { etapa: "PREPARAR", chave: key, dados }, access)).rejects.toThrow();
+    expect(sefaz.manifestar).not.toHaveBeenCalled();
+    const executada = await chamada("notas_manifestar", { chave: key, dados }, access);
+    const id = (executada.dados as { efeito: { id: string } }).efeito.id;
+    expect(executada).toMatchObject({ estado: "OK", dados: { efeito: { estado: "CONCLUIDO", protocolo: "135000000000000", notaFiscalId: nota.id } } });
     expect(sefaz.manifestar).toHaveBeenCalledExactlyOnceWith("3".repeat(44), "CIENCIA_DA_OPERACAO", undefined);
     expect(await s.banco.mcpEfeitoExterno.findUniqueOrThrow({ where: { operacaoId: id } })).toMatchObject({ estado: "CONCLUIDO", entrada: {}, ferramenta: "notas_manifestar" });
+    expect(await s.banco.mcpOperacao.findUniqueOrThrow({ where: { id } })).toMatchObject({ estado: "EXECUTADA", aprovadaEm: null });
     // Repetição da mesma chave devolve o desfecho guardado, sem novo envio.
-    const repetida = await chamada("notas_manifestar", { etapa: "EXECUTAR", chave: key, propostaId: id }, access);
+    const repetida = await chamada("notas_manifestar", { chave: key, dados }, access);
     expect(repetida.dados).toEqual(executada.dados); expect(sefaz.manifestar).toHaveBeenCalledTimes(1);
     expect(await s.banco.mcpEvento.count({ where: { acao: "EFEITO_EXTERNO", correlacao: id, resultado: "CONCLUIDO" } })).toBe(1);
-    // Proposta sem aprovação válida não libera envio.
-    const outra = chave(), p2 = await chamada("notas_manifestar", { etapa: "PREPARAR", chave: outra, dados: { notaFiscalId: nota.id, tipo: "OPERACAO_NAO_REALIZADA", justificativa: "Mercadoria não foi entregue." } }, access);
-    const id2 = (p2.dados as { propostaId: string }).propostaId;
-    await expect(aprovarRevisaoMcp(id2, "f".repeat(64))).rejects.toThrow();
+    // Mesma chave com outro conteúdo é recusada, sem envio.
+    await expect(chamada("notas_manifestar", { chave: key, dados: { notaFiscalId: nota.id, tipo: "OPERACAO_NAO_REALIZADA", justificativa: "Mercadoria não foi entregue." } }, access)).rejects.toThrow();
     expect(sefaz.manifestar).toHaveBeenCalledTimes(1);
     sucessos.add("notas_manifestar"); sucessos.add("notas_detalhar");
   }, 60000);
