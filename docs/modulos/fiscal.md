@@ -3,8 +3,8 @@
 ## Notas recebidas pelo MCP — 03/12/2026
 
 A conexão MCP executa as ações desta tela (manifestar, aceitar, corrigir, tratar, conciliar
-emitente, importar por chave) chamando as mesmas server actions, fora da prévia e depois de revisão
-humana — exceto a manifestação (`notas_manifestar`), que envia direto desde 03/12/2026. Mudança de assinatura ou de regra nessas actions precisa manter
+emitente, importar por chave) chamando as mesmas server actions, fora da prévia e, desde 03/12/2026,
+sem revisão humana no HUB (decisão do responsável). Mudança de assinatura ou de regra nessas actions precisa manter
 `src/lib/mcp/notas-efeitos.ts` e `registro-notas.ts` em dia. Detalhes em
 [MCP — operação](../features/mcp/OPERACAO.md).
 
