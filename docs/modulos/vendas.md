@@ -644,6 +644,8 @@ Informações gerais é a fonte de tipo, CPF/CNPJ e nomes da Principal. Razão s
 O e-mail identifica o cadastro comercial. `cliente-identificadores.ts` normaliza espaços externos e caixa, sem alterar pontos ou sufixos. Novos cadastros por Clientes, Pedidos e MCP exigem e-mail. Legados sem e-mail permanecem editáveis; o modo auditado `LEGADO` conserva a ausência comprovada na importação. `clientes-unicidade.ts` recusa e-mail ou CPF/CNPJ primário reservado por outra raiz, inclusive inativos e aliases. Cobranças adicionais continuam independentes.
 
 Clientes e Pedido avisam essa duplicidade junto ao campo durante o preenchimento.
+
+**E-mail ou CPF/CNPJ — 02/12/2026.** Cadastro novo (Clientes, Pedidos e MCP) exige e-mail **ou** o CPF/CNPJ completo da Principal; pedidos de marketplaces sem e-mail (ex.: Giuliana Flores) são cadastrados pelo CPF do comprador. `documentoIdentificaCliente`/`validarClienteNovoPedido` (`cliente-pedido.ts`) e `salvarClienteNaTransacao` aplicam a regra no servidor; o formulário dispensa o `required` do e-mail quando o documento está completo. Não gravar e-mail fictício. E-mail já gravado não é removido; cadastro identificado só pelo documento não pode ter o documento apagado. Sem migration: índices e triggers de `20261019180000_clientes_identidade_email` já aceitam e-mail nulo e reservam o documento. O e-mail continua somente leitura no pedido; acrescentá-lo depois é feito em Clientes.
 `use-identidade-cliente.ts` espera 350 ms, verifica no blur e descarta respostas
 antigas com AbortController. `POST /api/vendas/clientes/identidade` exige sessão,
 origem e permissão do contexto, limita o JSON a 2 KB e devolve somente flags sem

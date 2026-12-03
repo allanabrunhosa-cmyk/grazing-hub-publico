@@ -57,6 +57,20 @@ it("inicia cadastro novo pelo e-mail obrigatório antes de escolher o tipo e inf
   expect(texto("Nome Completo *").matches(":disabled")).toBe(true);
 });
 
+it("dispensa o e-mail no cadastro novo quando o CPF completo identifica o cliente", () => {
+  render(<Formulario inicial={{ ...novoClienteVenda(), tipoEscolhido: true, tipo: "PF", documento: "12345678901" }} />);
+  const email = texto("E-mail");
+  expect(email.required).toBe(false);
+  expect(email.checkValidity()).toBe(true);
+  expect(screen.queryByText(/Sem e-mail\? Informe o CPF\/CNPJ completo/)).toBeNull();
+});
+
+it("mantém o e-mail obrigatório e orienta o uso do CPF enquanto o documento está incompleto", () => {
+  render(<Formulario inicial={{ ...novoClienteVenda(), tipoEscolhido: true, tipo: "PF", documento: "1234567" }} />);
+  expect(texto("E-mail").required).toBe(true);
+  expect(screen.getByText(/Sem e-mail\? Informe o CPF\/CNPJ completo/)).toBeTruthy();
+});
+
 it("permite editar legado sem e-mail sem tornar o campo obrigatório nem inventar um endereço", () => {
   const alterar = vi.fn();
   render(<Formulario inicial={{ ...novoClienteVenda(), id: "legado-sem-email", versao: 2, tipoEscolhido: true, nome: "Pessoa Legada", email: null }} alterar={alterar} />);

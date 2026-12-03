@@ -26,6 +26,13 @@ describe("identidade canônica por e-mail", () => {
     expect(() => validarClienteCadastro({ ...entrada, email: null })).toThrow(/e-mail/);
     expect(validarClienteCadastro({ ...entrada, id: "legado", versao: 2, email: null }).email).toBeNull();
   });
+  it("aceita cadastro novo sem e-mail quando o CPF/CNPJ completo identifica o cliente", () => {
+    expect(validarClienteNovoPedido({ ...entrada, email: null, documento: "12345678901" })).toMatchObject({ email: null, documento: "12345678901" });
+    expect(validarClienteCadastro({ ...entrada, email: " ", documento: "123.456.789-01" })).toMatchObject({ email: null, documento: "12345678901" });
+    expect(() => validarClienteNovoPedido({ ...entrada, email: null, documento: "1234567890" })).toThrow(/e-mail ou o CPF\/CNPJ/);
+    expect(() => validarClienteNovoPedido({ ...entrada, email: null, documento: "" })).toThrow(/e-mail ou o CPF\/CNPJ/);
+    expect(() => validarClienteNovoPedido({ ...entrada, tipo: "PJ", email: null, documento: "12345678901" })).toThrow(/e-mail ou o CPF\/CNPJ/);
+  });
   it("não busca documentos de cobranças adicionais para identificar o cliente", async () => {
     const { tx, query } = banco();
     await conferirIdentidadeCliente(tx, { ...entrada, email: null, enderecos: [endereco, { ...endereco, tipo: "PJ", documento: "11222333000181", razaoSocial: "Terceiro" }] });

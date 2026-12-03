@@ -25,7 +25,7 @@ import { pendenciaEnderecoPedido, pendenciaItensPedido } from "@/lib/vendas/pedi
 import { SlotComplemento } from "../catalogo/linha-complemento";
 import { cobrancasDoCliente, identidadePrincipalCliente, copiarCobrancaParaEntrega, nomeAbaCobranca } from "@/lib/vendas/cliente-cobranca";
 import { adicionarEntregaCliente, atualizarEntregaCliente, entregasDoCliente, indiceEntregaCliente, indiceEntregaCorrespondente, LIMITE_ENTREGAS_CLIENTE, removerEntregaCliente, selecionarEntregaCliente } from "@/lib/vendas/cliente-entrega";
-import { indiceEnderecoCobrancaInicial, validarClienteNovoPedido, validarAtualizacaoClientePedido } from "@/lib/vendas/cliente-pedido";
+import { documentoIdentificaCliente, indiceEnderecoCobrancaInicial, validarClienteNovoPedido, validarAtualizacaoClientePedido } from "@/lib/vendas/cliente-pedido";
 import { Button } from "@/components/ui/button";
 import { GrupoAcoes } from "@/components/padroes-operacionais";
 import { BotaoRemoverItem } from "@/components/remover-item";
@@ -361,7 +361,8 @@ export function EditorPedido({ dados, pedido: bruto, capacidades, dataInicial, e
     let entrada = atual.atendimento === "RETIRADA" ? { ...atual, endereco: null } : atual;
     if (!d.clienteId && ([clienteForm.nome, clienteForm.primeiroNome, clienteForm.sobrenome, clienteForm.telefone, clienteForm.documento, clienteForm.razaoSocial, clienteForm.inscricaoEstadual, clienteForm.email, clienteForm.dataNascimento, clienteForm.nomeContato, clienteForm.sobrenomeContato].some(Boolean))) {
       const email = formularioCliente.current?.querySelector<HTMLInputElement>('[aria-label="E-mail"]');
-      if (!clienteForm.email?.trim() || email && !email.validity.valid) { apontarPendencia("Informe um e-mail válido para cadastrar o cliente.", '[data-pedido-campo="cliente"] [aria-label="E-mail"]'); return null; }
+      const semEmail = !clienteForm.email?.trim();
+      if (semEmail ? !documentoIdentificaCliente(clienteForm.tipo, clienteForm.documento) : email && !email.validity.valid) { apontarPendencia(semEmail ? "Informe o e-mail ou o CPF/CNPJ completo para cadastrar o cliente." : "Informe um e-mail válido para cadastrar o cliente.", '[data-pedido-campo="cliente"] [aria-label="E-mail"]'); return null; }
       try { entrada = { ...entrada, clienteNovo: validarClienteNovoPedido({ ...clienteForm, telefone: clienteForm.telefone?.replace(/\s/g, "") ?? null, enderecos: cobrancasExibidas.map((endereco, n) => ({ ...endereco, nome: nomeAbaCobranca(n), destinatario: "" })), entregaPadrao: clienteForm.entregaPadrao }) }; }
       catch (e) { apontarErroCadastro(e instanceof Error ? e.message : "Confira os dados cadastrais."); return null; }
     }

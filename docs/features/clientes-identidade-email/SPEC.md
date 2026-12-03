@@ -4,7 +4,7 @@
 
 Solicitação de 19/10/2026: agrupar cadastros com o mesmo e-mail, impedir repetição de e-mail/CPF/CNPJ em Clientes e Pedidos e corrigir o preenchimento pelo CNPJ.
 
-- E-mail é a busca principal e fica antes dos nomes. Novos cadastros interativos/MCP exigem e-mail. Legados sem e-mail permanecem editáveis; importação histórica auditada pode conservar ausência sem inventar um endereço.
+- E-mail é a busca principal e fica antes dos nomes. Novos cadastros interativos/MCP exigem e-mail ou, desde 02/12/2026, o CPF/CNPJ completo da Principal (compradores de marketplace sem e-mail). Legados sem e-mail permanecem editáveis; importação histórica auditada pode conservar ausência sem inventar um endereço.
 - Identidade normaliza caixa/espaços do e-mail. Não remove pontos nem sufixos de provedores. CPF/CNPJ normaliza pontuação, com o contrato numérico existente.
 - Um e-mail ou documento primário pertence a uma única raiz, incluindo cadastros inativos. Documentos de cobranças adicionais identificam terceiros e podem se repetir em pedidos/clientes diferentes.
 - Criar duplicado informa o conflito e pede a seleção do cadastro existente. Não sobrescreve nem reaproveita silenciosamente dados de outro titular.
