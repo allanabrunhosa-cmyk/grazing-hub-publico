@@ -15,7 +15,7 @@ export const bancoPrincipal = globalForPrisma.prisma ?? new PrismaClient({ adapt
 export function clienteComContexto(cliente: PrismaClient): PrismaClient { return new Proxy(cliente, {
   get(alvo, propriedade) {
     const contexto = contextoExecucao();
-    if (contexto && propriedade === "$transaction") {
+    if (contexto?.banco && propriedade === "$transaction") {
       const banco = contexto.banco;
       return async (operacao: ((tx: typeof banco) => Promise<unknown>) | Promise<unknown>[]) =>
         typeof operacao === "function" ? operacao(banco) : Promise.all(operacao);

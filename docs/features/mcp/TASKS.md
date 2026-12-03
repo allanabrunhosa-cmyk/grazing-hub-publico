@@ -578,3 +578,21 @@ testes/permissoes --maxWorkers=1` (681 aprovados, 106 ignorados por flags de ban
 `MCP_BANCO_TESTE=1` em banco local `_teste` com o catálogo completo aprovado incluindo as
 funções novas (as mesmas 16 falhas de `multimodulo.test.ts` da `main`, conferido lado a
 lado), `npx tsc --noEmit`, eslint dos caminhos alterados e `prisma validate`.
+
+### Notas fiscais recebidas pelo MCP — 03/12/2026
+
+Pedido do responsável: a conexão da Openbot deve manifestar notas e fazer tudo o que um
+administrador faz na tela de Notas fiscais. Entregue: dez funções `notas_*` (detalhe, prévia
+de emitente, preparo de itens, busca agendada, manifestação, aceite, correção de nota aceita,
+tratamento local, conciliação de emitente e importação por chave) e o mecanismo de efeito
+após aprovação, descritos em [OPERACAO](OPERACAO.md). A classe D de "fiscal externo" em
+[MULTIMODULO](MULTIMODULO.md) ficou restrita ao fiscal de saída. Migration aditiva
+`20261203120000_mcp_efeito_externo`. Função nova exige novo consentimento da conexão.
+
+Ficaram fora: importação de XML por arquivo e exportação de XML em lote.
+
+Validação local na branch `claude/mcp-manifestar-notas-20261203`: testes unitários novos
+(13), caso de ponta a ponta em banco local `_teste` com SEFAZ simulada (um envio após a
+aprovação, nenhum na proposta nem na repetição) e as mesmas 16 falhas de
+`multimodulo.test.ts` já existentes na `main` (serialização de BigInt na prévia e endereço
+de cobrança da fixture).

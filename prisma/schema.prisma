@@ -783,6 +783,22 @@ model McpOperacao {
   @@index([expiraEm])
 }
 
+// Efeito externo de operação MCP aprovada: enfileirado na transação do recibo e
+// executado uma única vez depois do commit (src/lib/mcp/efeito-externo.ts).
+model McpEfeitoExterno {
+  operacaoId String @id
+  ferramenta String
+  usuarioId String
+  autorizacaoId String
+  entrada Json
+  estado String @default("PENDENTE")
+  resultado Json?
+  iniciadoEm DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([estado, createdAt])
+}
+
 model McpLimite {
   chave String @id
   quantidade Int @default(1)

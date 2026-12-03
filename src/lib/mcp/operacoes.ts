@@ -5,6 +5,7 @@ import { bancoPrincipal, prisma } from "@/lib/prisma";
 import { definirContextoAtividade } from "@/lib/atividades/registro";
 import { comContextoExecucao, contextoExecucao } from "@/lib/contexto-execucao";
 import { transacaoDePrevia } from "./previa";
+import { concluirEfeitoExterno } from "./efeito-externo";
 import { LIMITES_MCP } from "./catalogo";
 import { getSession, type SessaoAtual } from "@/lib/session";
 import { permissaoEfetiva } from "@/lib/permissoes/catalogo";
@@ -15,7 +16,7 @@ import { auditarMcp, autenticarMcp, hashCredencial, escoposDaAutorizacao, INCLUI
 import type { Prisma } from "@/generated/prisma/client";
 
 type Funcao = typeof FUNCOES_NEGOCIO_MCP[number];
-const referenciaSchema = z.object({ modelo: z.enum(["cliente", "produto", "pedido", "lancamento", "conta", "fornecedor", "insumo", "porcao", "compra", "local", "perda", "contagem", "itemContagem", "producao", "fatura", "extrato", "regra", "categoria", "configuracao", "vinculoEntrega", "credito", "tratamento", "pagamento", "pagamentoFatura", "reserva", "etiqueta", "ponto", "categoriaComercial", "categoriaComplemento", "grupoComplemento", "grupoFiscal", "formaPagamento", "canal", "cartao", "categoriaInsumo", "embalagem", "categoriaPerda", "pedidoIfood", "acaoIfood"]), id: z.string(), hash: z.string().length(64) }).strict();
+const referenciaSchema = z.object({ modelo: z.enum(["cliente", "produto", "pedido", "lancamento", "conta", "fornecedor", "insumo", "porcao", "compra", "local", "perda", "contagem", "itemContagem", "producao", "fatura", "extrato", "regra", "categoria", "configuracao", "vinculoEntrega", "credito", "tratamento", "pagamento", "pagamentoFatura", "reserva", "etiqueta", "ponto", "categoriaComercial", "categoriaComplemento", "grupoComplemento", "grupoFiscal", "formaPagamento", "canal", "cartao", "categoriaInsumo", "embalagem", "categoriaPerda", "pedidoIfood", "acaoIfood", "nota"]), id: z.string(), hash: z.string().length(64) }).strict();
 const referenciasSchema = z.object({ versaoOAuth: z.number().int(), sessaoVersao: z.number().int(), registros: z.array(referenciaSchema).max(200), previaHash: z.string().length(64).optional() }).strict();
 export function jsonCanonicoMcp(valor: unknown): string {
   const serializado = JSON.parse(JSON.stringify(valor)) as unknown;
@@ -70,6 +71,7 @@ async function lerReferencia(modelo: z.infer<typeof referenciaSchema>["modelo"],
     case "categoriaInsumo": return prisma.categoria.findUnique({ where: { id } });
     case "embalagem": return prisma.tipoEmbalagemVenda.findUnique({ where: { id } });
     case "categoriaPerda": return prisma.categoriaPerda.findUnique({ where: { id } });
+    case "nota": return prisma.notaFiscalRecebida.findUnique({ where: { id }, select: { id: true, tipo: true, ultimaManifestacao: true, tratamentoLocal: true, tratamentoLocalVersao: true } });
     case "acaoIfood": return prisma.acaoIfood.findUnique({ where: { id } });
     case "pedidoIfood": return prisma.pedidoIfood.findUnique({ where: { pedidoId: id }, select: { id: true, pedidoId: true, estadoRemoto: true, revisaoPendente: true, disputaId: true, disputaAte: true, loja: { select: { ativa: true, autorizada: true, ambiente: true, integracao: { select: { ativo: true, contaId: true } } } } } });
   }
@@ -106,6 +108,7 @@ async function fotografar(f: Funcao, dados: Record<string, unknown>, acesso: Con
   if (f.nome.startsWith("canais_")) adicionar("canal", dados.id);
   if (f.nome.startsWith("cartoes_")) adicionar("cartao", dados.id);
   if (f.nome.startsWith("embalagens_")) adicionar("embalagem", dados.id);
+  if (f.nome.startsWith("notas_")) adicionar("nota", dados.notaFiscalId);
   adicionar("cartao", dados.cartaoId ?? dados.cartaoCreditoId); adicionar("grupoFiscal", dados.grupoFiscalId); adicionar("formaPagamento", dados.formaPagamentoId);
   adicionar("lancamento", dados.tituloId ?? dados.lancamentoId); adicionar("conta", dados.contaId ?? dados.contaBancariaId);
   adicionar(f.nome.startsWith("insumos_") ? "categoriaInsumo" : f.nome.startsWith("complementos_") ? "categoriaComplemento" : f.nome === "catalogo_ordenar_produtos" ? "categoriaComercial" : "categoria", dados.categoriaId);
@@ -177,6 +180,18 @@ async function simular(nome: NomeNegocioMcp, dados: Record<string, unknown>, amb
 // As transações de serviços existentes são incorporadas pela camada de contexto.
 // Todo efeito local e recibo de idempotência confirma ou reverte em conjunto.
 export async function executarNegocioMcp(nome: NomeNegocioMcp, entrada: unknown, bearer: string) {
+  const resultado = await executarNaTransacaoMcp(nome, entrada, bearer);
+  // Efeito externo aprovado: roda uma única vez, depois do commit, fora da transação.
+  const pendente = resultado.estado === "OK" && resultado.dados && typeof resultado.dados === "object" && !Array.isArray(resultado.dados) ? resultado.dados.efeito : null;
+  const f = FUNCOES_NEGOCIO_MCP.find(x => x.nome === nome);
+  if (!f || !("posAprovacao" in f) || !pendente || typeof pendente !== "object" || Array.isArray(pendente) || pendente.estado !== "PENDENTE" || typeof pendente.id !== "string") return resultado;
+  const { situacao, executou } = await concluirEfeitoExterno(pendente.id);
+  const final = SAIDA_NEGOCIO_MCP.parse({ ...resultado, dados: paraJson({ ...(resultado.dados as Record<string, unknown>), efeito: situacao }), geradoEm: new Date().toISOString() });
+  if (situacao.estado !== "EM_ANDAMENTO") await bancoPrincipal.mcpOperacao.updateMany({ where: { id: pendente.id, estado: "EXECUTADA" }, data: { resultado: paraJson(final) } });
+  if (executou) { const op = await bancoPrincipal.mcpOperacao.findUnique({ where: { id: pendente.id }, select: { usuarioId: true, autorizacaoId: true } }); await auditarMcp({ usuarioId: op?.usuarioId, autorizacaoId: op?.autorizacaoId, acao: "EFEITO_EXTERNO", ferramenta: nome, resultado: situacao.estado, correlacao: pendente.id }, bancoPrincipal); }
+  return final;
+}
+async function executarNaTransacaoMcp(nome: NomeNegocioMcp, entrada: unknown, bearer: string) {
   const f = FUNCOES_NEGOCIO_MCP.find(x => x.nome === nome);
   if (!f) throw new ErroMcp("invalid_request", 400, "Função não disponível.");
   const parsed = f.entrada.safeParse(entrada);
@@ -234,7 +249,8 @@ export async function executarNegocioMcp(nome: NomeNegocioMcp, entrada: unknown,
       // Funções que chamam serviços externos não podem utilizar este caminho.
       if (f.externa && !f.previaTransacional) throw new ErroMcp("temporarily_unavailable", 503, "Prévia externa requer adaptador próprio.");
       const previa = await simular(nome, dados, { sessao, acesso: atual, chave: hashCredencial(`${id}:${nome}`), operacaoId: id }, tx);
-      const { impactos } = previa;
+      // Efeito após aprovação: nada é enviado na prévia; a tela de revisão diz o que ocorrerá.
+      const impactos = "posAprovacao" in f ? { "Execução": "Somente depois desta aprovação, uma única vez, pelas mesmas regras da tela de Notas fiscais", "Envio à SEFAZ": "Não executado na prévia; ocorre na execução quando a ação exigir", "Estoque e financeiro": "Seguem as regras do aceite, da correção ou da recusa da nota" } : previa.impactos;
       const expiraEm = new Date(Date.now() + 15 * 60_000);
       await tx.mcpOperacao.create({ data: { id, autorizacaoId: atual.autorizacaoId, usuarioId: sessao.userId, ferramenta: nome, chaveHash, conteudoHash, entrada: paraJson(dados), referencias: paraJson({ ...referencias, previaHash: previa.assinatura }), proposta: paraJson({ titulo: f.titulo, alteracoes: dados, impactos, operacoes: previa.operacoes, registros: referencias.registros.map(r => ({ id: r.id, tipo: r.modelo })) }), expiraEm } });
       await auditarMcp({ ...atual, acao: "NEGOCIO_PREPARADO", ferramenta: nome, resultado: "AGUARDANDO_APROVACAO", registros: referencias.registros.map(r => r.id), correlacao: id }, tx);

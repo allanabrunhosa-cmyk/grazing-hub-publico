@@ -68,7 +68,8 @@ Os caminhos `app/.../actions.ts` referem-se a `src/app/(protegido)`.
 | Pontos de impressão: consultar estado operacional | B | etiquetas/pontos-impressao | producao visualizar | L | nenhum | não | pontos/etiquetas |
 | Importações assistidas de cadastros/faturas/extratos | B | importadores atuais de cada domínio | adicionar/editar específicos | E | lote de registros; limite de volume | sim | importação + atomicidade |
 | NF-e/NFS-e recebidas: consultas de registros já disponíveis | B | notas/nfse consultas locais | notas/financeiro.nfse visualizar | L | nenhum; omitir segredos/documentos pessoais | não | fiscal consultas |
-| Fiscal externo: emitir/transmitir/manifestar/baixar/importar SEFAZ | D | plug fiscal/nfe/nfse | não expor | — | comunicação fiscal real proibida | — | negar descoberta/chamada |
+| Fiscal externo de saída: emitir/transmitir/cancelar/inutilizar | D | plug fiscal/nfe/nfse | não expor | — | comunicação fiscal real proibida | — | negar descoberta/chamada |
+| Notas recebidas: manifestar, aceitar, corrigir, tratar, importar por chave (pedido do responsável em 03/12/2026) | A | ações da tela de Notas fiscais | `notas_*` com revisão humana | `notas`, `notas.manifestar` | efeito só após aprovação, uma vez, fora da prévia ([OPERACAO](OPERACAO.md)) | idempotência por chave + reivindicação atômica | SEFAZ simulada |
 | iFood/Takeat: reconfigurar ambiente/credenciais/ativar/autoaceitar/canal externo | D | integrações existentes | não expor | — | restrição explícita; preservar operação e flags | — | negar ferramentas/flags intactas |
 | Usuários/perfis/OAuth/segredos/infraestrutura/tema | D | administração central/MCP/design | não expor no MCP | — | segurança e administração excluídas | — | catálogo negativo |
 | CRM plataforma/WhatsApp/RH/Patrimônio/checklist autônomo | C | APP_MODULES crm/rh/patrimonio active=false; nenhum fluxo operacional localizado | — | — | não implementar plataforma nova | — | inventário de rotas |
