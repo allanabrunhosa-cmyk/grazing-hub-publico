@@ -596,6 +596,15 @@ a enviar direto (branch `claude/mcp-manifestar-sem-aprovacao-20261203`). Em segu
 o mesmo para aceite, correção, tratamento, conciliação de emitente e importação por chave
 (branch `claude/mcp-notas-sem-aprovacao-20261203`): nenhuma função `notas_*` pede revisão.
 
+### RH pelo MCP — 03/12/2026
+
+Pedido do responsável: a conexão deve fazer tudo no HUB; o RH não tinha nenhuma função.
+Entregue na branch `claude/mcp-rh-20261203`: 47 funções `rh_*` (9 consultas, 38 ações),
+descritas em [OPERACAO](OPERACAO.md). Sem migration. Ficaram fora os arquivos do RH (upload,
+leitura, PDF). Ainda sem função no MCP, por decisão anterior ou por depender de outro
+serviço: escrita no Atendimento, usuários/perfis, Configurações da empresa e integrações,
+fiscal de saída, BI de vendas e fechamento bancário.
+
 Validação local na branch `claude/mcp-manifestar-notas-20261203`: testes unitários novos
 (13), caso de ponta a ponta em banco local `_teste` com SEFAZ simulada (um envio após a
 aprovação, nenhum na proposta nem na repetição) e as mesmas 16 falhas de

@@ -5,6 +5,7 @@ import { comContextoExecucao } from "@/lib/contexto-execucao";
 import { ErroPermissao } from "@/lib/permissoes/servidor";
 import { permitirEfeitoPendenteMcp } from "./efeito-pendente";
 import { EXECUTORES_NOTAS, type DesfechoEfeito } from "./notas-efeitos";
+import { EXECUTORES_RH } from "./rh-efeitos";
 
 // Efeito externo de operação confirmada (SEFAZ e ações com transações próprias).
 // 1) O adaptador, dentro da transação da operação, só valida e enfileira: prévia e
@@ -13,9 +14,9 @@ import { EXECUTORES_NOTAS, type DesfechoEfeito } from "./notas-efeitos";
 //    efeito roda UMA vez. Nunca há reenvio automático: resultado desconhecido vira
 //    INCERTO e pede conferência da nota antes de nova proposta.
 export type SituacaoEfeito = { id: string; estado: "PENDENTE" | "EM_ANDAMENTO" | "CONCLUIDO" | "FALHOU" | "INCERTO"; mensagem: string } & Record<string, unknown>;
-const EXECUTORES: Record<string, (d: Record<string, unknown>) => Promise<DesfechoEfeito>> = EXECUTORES_NOTAS;
+const EXECUTORES: Record<string, (d: Record<string, unknown>, c: { operacaoId: string }) => Promise<DesfechoEfeito>> = { ...EXECUTORES_NOTAS, ...EXECUTORES_RH };
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
-const INCERTO = "O resultado não pôde ser confirmado. Consulte a nota (notas_detalhar) antes de preparar outra proposta; nada é reenviado automaticamente.";
+const INCERTO = "O resultado não pôde ser confirmado. Consulte o registro (por exemplo notas_detalhar ou a consulta do módulo) antes de tentar de novo; nada é reenviado automaticamente.";
 
 /** Chamado pelo adaptador, dentro da transação da operação. */
 export async function enfileirarEfeitoExterno(ferramenta: string, dados: Record<string, unknown>, a: { operacaoId: string; sessao: { userId: string }; acesso: { autorizacaoId: string } }): Promise<SituacaoEfeito> {
@@ -49,7 +50,7 @@ export async function concluirEfeitoExterno(operacaoId: string): Promise<{ situa
   if (!permitido || !usuario) return gravar("FALHOU", { mensagem: "A conexão, a sessão ou o consentimento mudou antes do envio. Nada foi enviado." });
   try {
     const r = await comContextoExecucao({ usuarioId: efeito.usuarioId, sessaoVersao: usuario.sessaoVersao, autorizacaoId: efeito.autorizacaoId },
-      () => EXECUTORES[efeito.ferramenta](efeito.entrada as Record<string, unknown>));
+      () => EXECUTORES[efeito.ferramenta](efeito.entrada as Record<string, unknown>, { operacaoId }));
     return gravar(r.sucesso ? "CONCLUIDO" : "FALHOU", { ...(r.detalhes ?? {}), mensagem: r.mensagem });
   } catch (erro) {
     if (erro instanceof ErroPermissao) return gravar("FALHOU", { mensagem: "Ação não permitida pelas permissões atuais do HUB. Nada foi enviado." });

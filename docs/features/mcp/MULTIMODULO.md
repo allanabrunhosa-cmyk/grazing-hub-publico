@@ -72,7 +72,8 @@ Os caminhos `app/.../actions.ts` referem-se a `src/app/(protegido)`.
 | Notas recebidas: manifestar, aceitar, corrigir, tratar, importar por chave (pedido do responsável em 03/12/2026) | A | ações da tela de Notas fiscais | `notas_*` sem revisão humana (decisão do responsável) | `notas`, `notas.manifestar` | efeito enfileirado, uma vez, fora da prévia ([OPERACAO](OPERACAO.md)) | idempotência por chave + reivindicação atômica | SEFAZ simulada |
 | iFood/Takeat: reconfigurar ambiente/credenciais/ativar/autoaceitar/canal externo | D | integrações existentes | não expor | — | restrição explícita; preservar operação e flags | — | negar ferramentas/flags intactas |
 | Usuários/perfis/OAuth/segredos/infraestrutura/tema | D | administração central/MCP/design | não expor no MCP | — | segurança e administração excluídas | — | catálogo negativo |
-| CRM plataforma/WhatsApp/RH/Patrimônio/checklist autônomo | C | APP_MODULES crm/rh/patrimonio active=false; nenhum fluxo operacional localizado | — | — | não implementar plataforma nova | — | inventário de rotas |
+| RH: colaboradores, admissões, escalas, folgas, desligamentos, plantão (pedido do responsável em 03/12/2026) | A | ações de `/rh` | `rh_*`; revisão humana no que não tem volta | `rh.*` | efeito enfileirado; link público nunca volta à conexão ([OPERACAO](OPERACAO.md)) | idempotência por chave + `operacaoId` do RH | `testes/mcp/rh.test.ts` |
+| CRM plataforma/WhatsApp/Patrimônio/checklist autônomo | C | APP_MODULES crm/rh/patrimonio active=false; nenhum fluxo operacional localizado | — | — | não implementar plataforma nova | — | inventário de rotas |
 | Etiquetas futuras de identificação de pedidos | C | sem contrato operacional implementado | — | — | escopo vigente é validade | — | inventário |
 
 ### Fontes e procedimentos
