@@ -296,6 +296,39 @@ fiscal de saída (emissão, cancelamento e inutilização de notas de venda).
 Testes nunca alcançam a SEFAZ: `testes/mcp/efeito-externo.test.ts`, `testes/mcp/notas.test.ts`
 e o caso de manifestação em `testes/mcp/multimodulo.test.ts` simulam o envio.
 
+### RH pelo MCP — desde 03/12/2026
+
+A conexão executa as consultas e as ações das telas de `/rh` (`registro-rh.ts`, `rh.ts`,
+`rh-efeitos.ts`), com as permissões `rh.*` do responsável:
+
+| Área | Consulta | Ações |
+| --- | --- | --- |
+| Colaboradores e cargos | `rh_colaboradores`, `rh_colaborador_dados` | `rh_cargo_salvar`, `rh_colaborador_salvar` |
+| Admissões | `rh_admissoes` (quadro ou detalhe) | abrir, reenviar link, salvar dados, remover arquivo, enviar cadastro, dispensar ASO, atualizar vaga, concluir, cancelar |
+| Escalas | `rh_escala`, `rh_escala_previa` | gerar, salvar regra, ajustar dia |
+| Folgas e banco de horas | `rh_folgas` | feriado (salvar/remover), ausência (registrar/remover), folga (pedir/decidir/cancelar), banco de horas, crédito de feriado |
+| Desligamentos | `rh_desligamentos` (quadro ou detalhe) | abrir, condições, valores, pedido ao contador, avançar etapa, cancelar, reabrir, remover anexo, criar/revogar entrega |
+| Plantão | `rh_plantao` | freelancer, salvar/confirmar quadro, reabrir, pagar |
+| Configurações | `rh_configuracao` | `rh_configuracao_salvar` |
+
+- Toda escrita é efeito enfileirado: roda a server action da tela depois do commit, uma vez,
+  como nas notas. Conclusão de admissão e avanço de etapa usam o identificador da operação do
+  MCP como `operacaoId` de idempotência do RH.
+- Pedem revisão humana as ações sem volta ou que alcançam outra pessoa: abrir, concluir e
+  cancelar admissão, reenviar link, dispensar ASO, remover arquivo/anexo/feriado/ausência,
+  gerar escala, todo passo de desligamento que muda etapa, acesso ou entrega, reabrir e pagar
+  plantão e salvar configurações. As demais executam direto (lista em `testes/mcp/rh.test.ts`).
+- Link público de admissão e de rescisão é credencial: segue por e-mail ao destinatário e
+  **nunca** volta para a conexão nem fica no resultado guardado. Sem e-mail, o RH entrega o
+  link pela tela.
+- Consultas rodam em transação somente leitura: `consultarAdmissoes` e
+  `consultarDesligamentos` são chamadas com `{ manutencao: false }` (sem anonimizar vencidas
+  nem cortar acessos vencidos, que continuam a cargo da tela).
+- Dados pessoais do candidato só aparecem com `rh.colaboradores.dados`; ASO, com
+  `rh.admissoes.saude`. Conexão com restrição financeira de registros não acessa o RH.
+- Fora do MCP: upload e leitura de arquivos (documentos, ASO, assinaturas, anexos, recibo em
+  PDF, pacote da contabilidade) e as páginas públicas do candidato e do recibo.
+
 ## Limites, auditoria e diagnóstico
 
 - Períodos de 1–366 dias; até 100 registros/página, página máxima 1000. Fontes dos

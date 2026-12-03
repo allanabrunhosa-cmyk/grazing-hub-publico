@@ -62,6 +62,14 @@ Colaboradores, admissão por link, escalas e desligamentos. Feature em andamento
   (`rh_quadro_pago_protegido`) impedem alterar quadro pago mesmo fora da aplicação.
 - Ação nova em `actions.ts` começa pela guarda e entra em `testes/permissoes/contrato-acoes.json`.
 
+## MCP
+
+A conexão MCP expõe as consultas e as ações deste módulo (`rh_*`) chamando os serviços de
+leitura e as server actions de `actions.ts`. Ação nova, mudança de assinatura ou de regra
+precisa manter `src/lib/mcp/registro-rh.ts` e `rh-efeitos.ts` em dia. Consulta usada pelo
+MCP não pode escrever: roda em transação somente leitura (`{ manutencao: false }`). Link
+público nunca é devolvido à conexão. Detalhes em [MCP — operação](../features/mcp/OPERACAO.md).
+
 ## Testes
 
 `npx vitest run testes/rh`; integração com `RH_BANCO_TESTE=1` e `DATABASE_URL` local (cria e

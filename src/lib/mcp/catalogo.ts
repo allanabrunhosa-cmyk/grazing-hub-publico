@@ -30,6 +30,8 @@ export function exigenciasDaFuncaoMcp(f: typeof FUNCOES_MCP[number]): { recurso:
   if (/^notas_(manifestar|aceitar|corrigir_aceita|tratar_outra_operacao|conciliar_fornecedor)$/.test(f.nome)) mais("notas");
   if (f.nome === "notas_conciliar_fornecedor") mais("fornecedores", "editar");
   if (f.nome === "notas_importar_chave") mais("notas", "editar");
+  if (f.nome === "rh_colaborador_dados") mais("rh.colaboradores");
+  if (f.nome === "rh_escala_previa") mais("rh.escalas", "editar");
   if (f.nome === "produtos_custos") mais("vendas.produtos");
   if (f.nome === "pedidos_avancar_etapa") mais("vendas.pedidos");
   if (f.nome === "insumos_importar") { mais("insumos", "editar"); mais("financeiro.custos"); }

@@ -52,8 +52,9 @@ function prazoDe(d: Carregado, politica: PoliticaDesligamento, hoje: string) {
 }
 
 export type DesligamentoQuadro = { id: string; nome: string; cargo: string; tipo: string; etapa: Etapa; prazo: string | null; situacao: SituacaoPrazo; diasRestantes: number | null; faltam: number; reciboAssinado: boolean };
-export async function consultarDesligamentos(): Promise<DesligamentoQuadro[]> {
-  await aplicarCortesVencidos();
+/** `manutencao: false` é para consulta em transação somente leitura (MCP): não aplica cortes de acesso vencidos. */
+export async function consultarDesligamentos({ manutencao = true } = {}): Promise<DesligamentoQuadro[]> {
+  if (manutencao) await aplicarCortesVencidos();
   const [lista, politica] = [await prisma.rhDesligamento.findMany({ orderBy: { createdAt: "desc" }, take: 300, select: SELECAO }), await politicaRh()];
   const hoje = hojeCivilRh();
   return lista.map(d => { const proxima = proximaEtapa(d.etapa);

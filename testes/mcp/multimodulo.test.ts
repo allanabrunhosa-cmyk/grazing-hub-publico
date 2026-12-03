@@ -935,6 +935,32 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
     expect(sefaz.manifestar).toHaveBeenCalledTimes(1);
     sucessos.add("notas_manifestar"); sucessos.add("notas_detalhar");
   }, 60000);
+  it("RH: escrita roda a ação da tela uma vez; consultas funcionam em transação somente leitura", async () => {
+    const access = await token(FUNCOES_NEGOCIO_MCP.map(f => f.escopo));
+    const key = chave(), dados = { nome: "Cozinheiro fictício", setor: "Cozinha", exigeRegulamento: false, ativo: true };
+    const criado = await chamada("rh_cargo_salvar", { chave: key, dados }, access);
+    expect(criado).toMatchObject({ estado: "OK", dados: { efeito: { estado: "CONCLUIDO", mensagem: "Cargo salvo." } } });
+    const cargoId = (criado.dados as { efeito: { id: string } }).efeito;
+    expect(await s.banco.rhCargo.count({ where: { nome: "Cozinheiro fictício" } })).toBe(1);
+    const repetida = await chamada("rh_cargo_salvar", { chave: key, dados }, access);
+    expect(repetida.dados).toEqual(criado.dados); expect(await s.banco.rhCargo.count()).toBe(1);
+    expect(await s.banco.mcpEfeitoExterno.findUniqueOrThrow({ where: { operacaoId: cargoId.id } })).toMatchObject({ estado: "CONCLUIDO", entrada: {}, ferramenta: "rh_cargo_salvar" });
+    // Recusa de regra da tela vira FALHOU com o motivo, sem gravar.
+    const recusada = await chamada("rh_colaborador_salvar", { chave: chave(), dados: { nome: "Semsobrenome", cargoId: "inexistente", dataAdmissao: "2026-01-05" } }, access);
+    expect(recusada.dados).toMatchObject({ efeito: { estado: "FALHOU" } }); expect(await s.banco.rhColaborador.count()).toBe(0);
+    const lista = await chamada("rh_colaboradores", {}, access);
+    expect((lista.dados as { cargos: { nome: string }[] }).cargos.map(c => c.nome)).toEqual(["Cozinheiro fictício"]);
+    expect((await chamada("rh_admissoes", {}, access)).dados).toMatchObject({ admissoes: [] });
+    expect((await chamada("rh_desligamentos", {}, access)).dados).toMatchObject({ desligamentos: [] });
+    expect((await chamada("rh_folgas", {}, access)).dados).toMatchObject({ pedidos: [], feriados: [] });
+    expect((await chamada("rh_configuracao", {}, access)).dados).toMatchObject({ prazoContagem: "CORRIDOS" });
+    expect((await chamada("rh_plantao", {}, access)).dados).toMatchObject({ quadro: { status: "RASCUNHO" }, freelancers: [] });
+    expect((await chamada("rh_escala", { mes: "2026-12" }, access)).dados).toMatchObject({ mes: "2026-12", pessoas: [] });
+    // Ação com revisão humana: nada roda antes da aprovação.
+    const proposta = await chamada("rh_configuracao_salvar", { etapa: "PREPARAR", chave: chave(), dados: { exigirTituloEleitor: false, diasAnonimizar: 30, diasRetroativosAdmissao: 5, clinicaAso: "", emailContador: "", prazoDias: 10, prazoContagem: "UTEIS", prazoDiaSemExpediente: "MANTER", aceitaAusenciaSelfie: false, aceitaAusenciaLocal: false, tetoDiariaCentavos: null } }, access);
+    expect(proposta.estado).toBe("AGUARDANDO_APROVACAO"); expect(await s.banco.rhConfiguracao.count()).toBe(0);
+    for (const nome of ["rh_cargo_salvar", "rh_colaboradores", "rh_admissoes", "rh_desligamentos", "rh_folgas", "rh_configuracao", "rh_plantao", "rh_escala"]) sucessos.add(nome);
+  }, 60000);
   it("compras e produção física usam recebimento, ficha técnica e correção existentes", async () => {
     await comClienteTeste(async executar => {
       const materia = await executar("insumos_criar", { nome: "Matéria-prima fictícia", tipo: "INSUMO", unidade: "KG", custoMedio: "3.00" }), insumoId = materia.id as string;

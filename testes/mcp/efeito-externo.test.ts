@@ -8,6 +8,7 @@ const m = vi.hoisted(() => {
 vi.mock("@/lib/permissoes/servidor", () => ({ ErroPermissao: m.ErroPermissao }));
 vi.mock("@/lib/mcp/efeito-pendente", () => ({ permitirEfeitoPendenteMcp: vi.fn(async () => m.permitido) }));
 vi.mock("@/lib/mcp/notas-efeitos", () => ({ EXECUTORES_NOTAS: { notas_manifestar: m.executor } }));
+vi.mock("@/lib/mcp/rh-efeitos", () => ({ EXECUTORES_RH: {} }));
 vi.mock("@/lib/prisma", () => {
   const efeitos = {
     create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { m.linha = { estado: "PENDENTE", resultado: null, iniciadoEm: null, ...data }; return m.linha; }),
@@ -40,7 +41,7 @@ describe("efeito externo de operação MCP aprovada", () => {
     await enfileirarEfeitoExterno("notas_manifestar", dados, ambiente);
     const primeira = await concluirEfeitoExterno("operacao-ficticia");
     expect(primeira).toMatchObject({ executou: true, situacao: { estado: "CONCLUIDO", mensagem: "Evento registrado (fictício).", protocolo: "135000000000000" } });
-    expect(m.executor).toHaveBeenCalledExactlyOnceWith(dados);
+    expect(m.executor).toHaveBeenCalledExactlyOnceWith(dados, { operacaoId: "operacao-ficticia" });
     expect(m.contexto[0]).toEqual({ usuarioId: "usuario-ficticio", sessaoVersao: 4, autorizacaoId: "conexao-ficticia" });
     expect(m.linha).toMatchObject({ estado: "CONCLUIDO", entrada: {} });
     const repetida = await concluirEfeitoExterno("operacao-ficticia");

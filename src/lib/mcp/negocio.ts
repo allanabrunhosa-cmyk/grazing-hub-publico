@@ -23,6 +23,7 @@ import { ADAPTADORES_CANAIS_FISCAL } from "./canais-fiscal";
 import { ADAPTADORES_COMPLEMENTARES } from "./complementar";
 import { ADAPTADORES_ATENDIMENTO } from "./atendimento";
 import { ADAPTADORES_NOTAS } from "./notas";
+import { ADAPTADORES_RH } from "./rh";
 import { FUNCOES_FINANCEIRAS_MCP } from "./catalogo";
 import { classificacaoComercial } from "@/lib/vendas/classificacao";
 
@@ -60,6 +61,7 @@ export const ADAPTADORES_MCP: Record<NomeNegocioMcp, AdaptadorMcp> = {
   ...ADAPTADORES_COMPLEMENTARES,
   ...ADAPTADORES_ATENDIMENTO,
   ...ADAPTADORES_NOTAS,
+  ...ADAPTADORES_RH,
   conexao_contexto: async (_, { sessao, acesso }) => ({ usuario: { id: sessao.userId, nome: sessao.nome, perfil: sessao.perfilNome }, empresaId: acesso.lojaId, conexaoId: acesso.autorizacaoId,
     capacidades: [...FUNCOES_FINANCEIRAS_MCP.map(f=>({ ...f, modulo: "Financeiro", escrita: false, confirmacao: false })), ...FUNCOES_NEGOCIO_MCP].filter(f => acesso.escopos.includes(f.escopo)).map(f => ({ nome: f.nome, modulo: f.modulo, escrita: f.escrita, confirmacao: f.confirmacao })), escopos: acesso.escopos }),
   clientes_consultar: async dados => {

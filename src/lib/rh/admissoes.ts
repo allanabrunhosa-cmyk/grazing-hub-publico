@@ -61,8 +61,9 @@ function colunaDe(status: string, pendencias: Pendencia[]): ColunaAdmissao {
   return pendencias.every(p => ["contrato", "regulamento"].includes(p.chave)) ? "ASSINATURA" : "DOCUMENTOS";
 }
 
-export async function consultarAdmissoes(): Promise<AdmissaoQuadro[]> {
-  await anonimizarVencidas();
+/** `manutencao: false` é para consulta em transação somente leitura (MCP): não anonimiza as vencidas. */
+export async function consultarAdmissoes({ manutencao = true } = {}): Promise<AdmissaoQuadro[]> {
+  if (manutencao) await anonimizarVencidas();
   const { exigirTituloEleitor } = await configuracaoRh();
   const limite = new Date(Date.now() - 60 * 86_400_000);
   const lista = await prisma.rhAdmissao.findMany({
