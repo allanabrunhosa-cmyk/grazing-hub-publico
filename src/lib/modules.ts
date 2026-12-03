@@ -61,11 +61,11 @@ export const APP_MODULES: AppModule[] = [
   {
     slug: "rh",
     name: "RH",
-    subtitle: "Colaboradores & Folha",
+    subtitle: "Colaboradores & Equipe",
     icon: IdCard,
     color: "#7C3AED",
     href: "/rh",
-    active: false,
+    active: true,
   },
   {
     slug: "patrimonio",

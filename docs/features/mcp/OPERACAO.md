@@ -209,6 +209,92 @@ strings com duas casas, com agregação em centavos e recusa fora de precisão s
 Erro não vira zero. Pagamentos de fatura sem classificação são sinalizados no fluxo;
 DRE informa a exclusão sem inventar indicador de completude.
 
+### Atendimento pelo MCP — desde 02/12/2026
+
+O Atendimento é outro serviço, com banco próprio ([contexto](../../contexto/atendimento.md)).
+As funções `atendimento_*` (`registro-atendimento.ts`, `mcp/atendimento.ts`) são **somente
+leitura** e repassam a consulta a ele em nome do responsável pela conexão:
+
+| Função | Rota do Atendimento | Permissão HUB de visualizar |
+| --- | --- | --- |
+| `atendimento_conversas` | `/conversas` | `crm` |
+| `atendimento_mensagens` | `/historico` | `crm.atendimento.mensagens` |
+| `atendimento_contatos` | `/contatos`, `/contato` | `crm.atendimento.contatos` |
+| `atendimento_negocios` | `/pipeline` | `crm.atendimento.pipeline` |
+| `atendimento_agenda` | `/agenda` | `crm.atendimento.agenda` |
+| `atendimento_atividades` | `/atividades` | `crm.atendimento.atividades` |
+| `atendimento_situacao` | `/status`, `/equipe` | `crm` |
+
+- `src/lib/atendimento/leitura-delegada.ts` grava em `AtendimentoAcessoDelegado` o hash de
+  um token aleatório válido por 60 s, chama `https://atendimento.grazinghub.com.br` com
+  `Authorization: Bearer` e apaga a linha ao terminar. A gravação usa `bancoPrincipal`, fora
+  da transação somente leitura da chamada, para o outro serviço enxergar a linha.
+- O Atendimento confere o hash na view `atendimento_integracao.acesso_delegado` (migration
+  `20261202120000_atendimento_acesso_delegado`, que só cria view e grant onde o esquema e o
+  papel da integração existem), relê a identidade do usuário no HUB e aplica as permissões
+  dele. Aceita apenas `GET` numa lista fechada de rotas; qualquer outra chamada responde
+  `403 ACESSO_DELEGADO_SOMENTE_LEITURA`. A lista existe nos dois repositórios e muda junto.
+- O HUB confere a permissão central com o acesso da conexão (interseção de sempre); o
+  Atendimento confere com as permissões do responsável. O responsável precisa já ter
+  entrado no Atendimento (vínculo local); sem isso a função responde 403 com essa orientação.
+- Conversas trazem dados pessoais de clientes (nome, telefone, mensagens). Não há função
+  de escrita: enviar mensagem, assumir, encerrar ou alterar contato continuam só na tela.
+- A consulta dura até 8 s e ocorre dentro da transação da chamada MCP, que segura a trava
+  `gestao-acessos`; resposta acima de 480 KB é recusada como volume excedido.
+- Testes nunca chamam o serviço publicado: `multimodulo.test.ts` substitui `lerAtendimento`
+  e `testes/mcp/atendimento.test.ts` substitui `fetch`.
+- Conexão já autorizada não ganha as funções novas sozinha: é preciso autorizar de novo.
+
+### Notas fiscais recebidas pelo MCP — desde 03/12/2026
+
+A conexão executa as mesmas ações da tela de Notas fiscais, com as permissões do responsável
+(`notas`, `notas.manifestar` e, na conciliação de emitente, `fornecedores`):
+
+| Função | O que faz | Aprovação humana |
+| --- | --- | --- |
+| `notas_recebidas_consultar`, `notas_detalhar`, `notas_fornecedor_previa` | lista, detalhe (manifestações, itens, parcelas, revisões) e conferência do emitente | não (consulta) |
+| `notas_preparar_itens` | lê itens e parcelas do XML já armazenado, como abrir a nota na tela | não (só banco local) |
+| `notas_buscar_sefaz` | agenda a busca na fila do servidor; não consulta a SEFAZ na chamada | não |
+| `notas_manifestar` | ciência, desconhecimento ou operação não realizada na SEFAZ; recusa de nota já aceita exige `reversao.motivo` | **não** (envio direto) |
+| `notas_aceitar` | confirmação da operação na SEFAZ + conciliação de estoque e financeiro | sim |
+| `notas_corrigir_aceita`, `notas_tratar_outra_operacao`, `notas_conciliar_fornecedor` | correção local, devolução/ignorar/reabrir, vínculo do emitente | sim |
+| `notas_importar_chave` | importa pela chave de 44 dígitos consultando a SEFAZ | sim |
+
+**Manifestação sem revisão humana.** Por decisão do responsável em 03/12/2026,
+`notas_manifestar` não passa pela página de revisão: a chamada `{ chave, dados }` valida,
+enfileira e envia logo após o commit. Continuam valendo permissões, travas da tela, envio único
+por chave e auditoria; a recusa de nota já aceita (`reversao.motivo`) também reverte estoque e
+financeiro sem revisão. As demais funções da tabela seguem `PREPARAR`/aprovação/`EXECUTAR`.
+Voltar a exigir revisão é remover o último argumento `false` em `registro-notas.ts`.
+
+**Efeito após aprovação** (`src/lib/mcp/efeito-externo.ts`, tabela `McpEfeitoExterno`). A prévia
+do MCP roda o adaptador em savepoint revertido na proposta, na aprovação e de novo na execução;
+uma ação que fala com a SEFAZ não pode rodar ali. Por isso o adaptador dessas funções
+(`posAprovacao` em `registro-notas.ts`) apenas valida o que já é conhecido e **enfileira** uma
+linha na mesma transação do recibo de idempotência. Depois do commit do `EXECUTAR`
+(ou da chamada única, em `notas_manifestar`):
+
+1. a linha é reivindicada de forma atômica (`PENDENTE` → `EXECUTANDO`): chamadas simultâneas
+   ou repetidas nunca enviam duas vezes;
+2. conexão, sessão e consentimento são relidos por `permitirEfeitoPendenteMcp`; se mudaram,
+   nada é enviado;
+3. roda a própria server action da tela (`notas-efeitos.ts`) com a identidade da conexão e
+   **sem** transação do MCP (`comContextoExecucao` sem `banco`), preservando travas,
+   transações independentes e histórico fiscal da tela;
+4. o desfecho real (`CONCLUIDO`, `FALHOU` ou `INCERTO`, com mensagem e protocolo) substitui o
+   resultado guardado da operação; repetir a mesma chave devolve esse desfecho. A entrada é
+   apagada ao concluir e há evento de auditoria `EFEITO_EXTERNO`.
+
+Não há reenvio automático. `INCERTO` (erro inesperado ou execução presa há mais de cinco
+minutos) pede conferência com `notas_detalhar` antes de nova proposta; `FALHOU` consome a
+chave e exige proposta nova. Rejeição da SEFAZ aparece como `FALHOU` com o motivo devolvido.
+
+Fora do MCP: importação de XML por arquivo e exportação de XML em lote (arquivos), e todo o
+fiscal de saída (emissão, cancelamento e inutilização de notas de venda).
+
+Testes nunca alcançam a SEFAZ: `testes/mcp/efeito-externo.test.ts`, `testes/mcp/notas.test.ts`
+e o caso de manifestação em `testes/mcp/multimodulo.test.ts` simulam o envio.
+
 ## Limites, auditoria e diagnóstico
 
 - Períodos de 1–366 dias; até 100 registros/página, página máxima 1000. Fontes dos

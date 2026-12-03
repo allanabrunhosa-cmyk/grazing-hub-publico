@@ -131,7 +131,29 @@ export const ORGANIZACAO_PERMISSOES: readonly Modulo[] = [
   ] },
   { id: "atendimento", nome: "Atendimento", secoes: SECOES_ATENDIMENTO.map(secao => ({ id: secao.id, nome: secao.nome, temas: secao.recursos.map(id => ({ id })) })) },
   { id: "rh", nome: "RH", secoes: [
-    { id: "rh", nome: "Acesso ao RH", temas: [{ id: "rh" }] },
+    { id: "rh", nome: "Acesso ao RH", temas: [{ id: "rh", descricao: "Entrada do módulo e painel de pendências. Cada área abaixo tem permissão própria." }] },
+    { id: "pessoas", nome: "Colaboradores e cargos", temas: [
+      { id: "rh.colaboradores", nome: "Lista de colaboradores e cargos", descricao: "Lista de colaboradores e cadastro de cargos. Não mostra CPF, salário nem dados bancários.", termos: "funcionario cargo setor" },
+      { id: "rh.colaboradores.dados", nome: "Ver e editar dados pessoais e salário", descricao: "Visualizar mostra CPF, salário, endereço, banco e contato de emergência. Editar permite alterá-los. Exige Colaboradores e cargos.", termos: "cpf salario pix lgpd" },
+    ] },
+    { id: "admissoes", nome: "Admissões", temas: [
+      { id: "rh.admissoes", descricao: "Adicionar abre a admissão e envia o link. Editar confere documentos, registra assinaturas e conclui. Excluir cancela a admissão e apaga os arquivos.", termos: "contratacao link candidato documentos" },
+      { id: "rh.admissoes.saude", nome: "ASO e saúde ocupacional", descricao: "Visualizar abre o arquivo do ASO. Editar confere o exame. A dispensa do ASO é exclusiva do administrador. Exige Admissões.", termos: "exame medico aso" },
+    ] },
+    { id: "jornada", nome: "Escalas e folgas", temas: [
+      { id: "rh.escalas", descricao: "Editar define a regra de cada pessoa, gera o mês e ajusta dias.", termos: "6x1 5x2 12x36 turno" },
+      { id: "rh.folgas", descricao: "Adicionar registra pedidos de folga, férias e afastamentos. Editar decide pedidos, lança banco de horas, confere créditos e mantém feriados.", termos: "ferias feriado banco de horas afastamento" },
+    ] },
+    { id: "plantao", nome: "Plantão", temas: [
+      { id: "rh.plantao", nome: "Quadro do dia dos freelancers", descricao: "Adicionar cadastra freelancers. Editar lança e confirma o quadro do dia e registra o pagamento. Reabrir quadro confirmado é exclusivo do administrador.", termos: "freelancer diaria extra evento" },
+    ] },
+    { id: "desligamentos", nome: "Desligamentos", temas: [
+      { id: "rh.desligamentos", descricao: "Adicionar abre o processo e corta o acesso. Editar anexa documentos, envia o link de recibo e avança etapas. Excluir cancela antes de encerrar o vínculo.", termos: "rescisao demissao trct" },
+      { id: "rh.desligamentos.reabrir", nome: "Reabrir após encerrar o vínculo", descricao: so },
+    ] },
+    { id: "ajustes", nome: "Configurações do RH", temas: [
+      { id: "rh.configuracoes", nome: "Documentos, prazos e regras", descricao: "Documentos exigidos, prazos orientados pelo contador e regras do recibo." },
+    ] },
   ] },
   { id: "patrimonio", nome: "Patrimônio", secoes: [
     { id: "patrimonio", nome: "Acesso ao Patrimônio", temas: [{ id: "patrimonio" }] },

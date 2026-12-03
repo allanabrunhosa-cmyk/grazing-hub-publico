@@ -1,4 +1,4 @@
-export const MODULOS = ["autenticacao", "acessos", "cadastros", "insumos", "pedidos", "compras", "financeiro", "estoque", "etiquetas", "design", "integracoes"] as const;
+export const MODULOS = ["autenticacao", "acessos", "cadastros", "insumos", "pedidos", "compras", "financeiro", "estoque", "etiquetas", "design", "integracoes", "rh"] as const;
 export const ORIGENS = ["INTERFACE", "API", "MCP", "AUTOMACAO", "NAO_IDENTIFICADA"] as const;
 export const RESULTADOS = ["SUCESSO", "FALHA", "NEGADO", "SOLICITADO", "CONFIRMADO"] as const;
 export type FiltrosAtividades = { usuarioId: string; de: string; ate: string; modulo?: string; acao?: string; resultado?: string; origem?: string; perspectiva?: "autor" | "cadastro"; cursor?: string };

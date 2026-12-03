@@ -716,6 +716,17 @@ model McpToken {
 }
 
 // Renovação do acesso sem novo consentimento. Uso único com rotação; só o hash é guardado.
+// Token de vida curta para o Atendimento conferir uma leitura pedida pelo MCP.
+// Só o hash é gravado; a linha é apagada ao fim da consulta. FKs definidas no SQL.
+model AtendimentoAcessoDelegado {
+  tokenHash String @id
+  usuarioId String
+  autorizacaoId String
+  expiraEm DateTime
+  createdAt DateTime @default(now())
+  @@index([expiraEm])
+}
+
 model McpRefreshToken {
   hash String @id
   familia String
@@ -770,6 +781,22 @@ model McpOperacao {
   @@unique([autorizacaoId, ferramenta, chaveHash])
   @@index([usuarioId, estado, expiraEm])
   @@index([expiraEm])
+}
+
+// Efeito externo de operação MCP aprovada: enfileirado na transação do recibo e
+// executado uma única vez depois do commit (src/lib/mcp/efeito-externo.ts).
+model McpEfeitoExterno {
+  operacaoId String @id
+  ferramenta String
+  usuarioId String
+  autorizacaoId String
+  entrada Json
+  estado String @default("PENDENTE")
+  resultado Json?
+  iniciadoEm DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([estado, createdAt])
 }
 
 model McpLimite {
@@ -3509,4 +3536,463 @@ model FechamentoCaixa {
   reabertoPorNome String?
   motivoReabertura String?
   @@index([mes])
+}
+
+// ───────────────────────────── RH ─────────────────────────────
+// Empresa única: sem escopo por loja. Datas de negócio são dia civil (@db.Date).
+// Estados ficam em texto validado pelo domínio em src/lib/rh. Dinheiro em centavos.
+
+model RhConfiguracao {
+  id String @id @default("singleton")
+  exigirTituloEleitor Boolean @default(true)
+  diasAnonimizar Int @default(30)
+  diasRetroativosAdmissao Int @default(10)
+  regraPrazoRescisao Json @default("{\"dias\":10,\"contagem\":\"CORRIDOS\",\"diaSemExpediente\":\"MANTER\"}")
+  aceitaAusenciaSelfie Boolean @default(true)
+  aceitaAusenciaLocal Boolean @default(true)
+  clinicaAso String? @db.VarChar(160)
+  emailContador String? @db.VarChar(160)
+  // Teto da diária de freelancer no plantão; nulo = sem teto.
+  tetoDiariaCentavos Int?
+  updatedAt DateTime @updatedAt
+}
+
+model RhCargo {
+  id String @id @default(cuid())
+  nome String @unique @db.VarChar(80)
+  setor String @db.VarChar(60)
+  exigeRegulamento Boolean @default(false)
+  ativo Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  colaboradores RhColaborador[]
+  admissoes RhAdmissao[]
+}
+
+model RhColaborador {
+  id String @id @default(cuid())
+  nome String @db.VarChar(120)
+  cpf String? @db.VarChar(11)
+  email String? @db.VarChar(160)
+  celular String? @db.VarChar(11)
+  cargoId String?
+  cargo RhCargo? @relation(fields: [cargoId], references: [id], onDelete: Restrict)
+  salarioCentavos Int?
+  tipoContrato String? @db.VarChar(30)
+  dataAdmissao DateTime? @db.Date
+  dataDesligamento DateTime? @db.Date
+  // ATIVO, FERIAS, AFASTADO, EM_DESLIGAMENTO, DESLIGADO
+  status String @default("ATIVO") @db.VarChar(20)
+  // Endereço, banco/PIX, emergência e demais dados pessoais; nunca vai para listagens.
+  dados Json @default("{}")
+  // Conta de acesso do HUB vinculada, quando existir. Sem relação: o RH não altera Usuario.
+  usuarioId String? @unique
+  observacao String? @db.VarChar(500)
+  versao Int @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  regrasEscala RhRegraEscala[]
+  diasEscala RhDiaEscala[]
+  pedidosFolga RhPedidoFolga[]
+  bancoHoras RhBancoHorasLancamento[]
+  creditosFeriado RhCreditoFeriado[]
+  ausencias RhAusencia[]
+  desligamentos RhDesligamento[]
+  @@index([status])
+  @@index([cpf])
+}
+
+model RhAdmissao {
+  id String @id @default(cuid())
+  // PENDENTE, DOCS_RECEBIDOS, CONCLUIDO, CANCELADO
+  status String @default("PENDENTE") @db.VarChar(20)
+  versao Int @default(1)
+  nome String @db.VarChar(120)
+  celular String @db.VarChar(11)
+  email String? @db.VarChar(160)
+  cpf String? @db.VarChar(11)
+  cargoId String
+  cargo RhCargo @relation(fields: [cargoId], references: [id], onDelete: Restrict)
+  salarioCentavos Int
+  tipoContrato String @db.VarChar(30)
+  dataAdmissao DateTime @db.Date
+  jornada Json
+  dados Json @default("{}")
+  preenchidoEm DateTime?
+  preenchidoPor String? @db.VarChar(12)
+  concluidoEm DateTime?
+  canceladoEm DateTime?
+  motivoCancelamento String? @db.VarChar(500)
+  anonimizarEm DateTime?
+  anonimizadoEm DateTime?
+  colaboradorId String? @unique
+  criadoPorId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  links RhLinkAdmissao[]
+  arquivos RhArquivoAdmissao[]
+  asos RhAsoAdmissao[]
+  dispensasAso RhDispensaAso[]
+  assinaturas RhAssinaturaAdmissao[]
+  eventos RhEventoAdmissao[]
+  @@index([status])
+}
+
+model RhLinkAdmissao {
+  id String @id @default(cuid())
+  admissaoId String
+  admissao RhAdmissao @relation(fields: [admissaoId], references: [id], onDelete: Cascade)
+  finalidade String @db.VarChar(30)
+  tokenHash String @unique @db.VarChar(64)
+  expiraEm DateTime
+  usadoEm DateTime?
+  revogadoEm DateTime?
+  createdAt DateTime @default(now())
+  @@index([admissaoId])
+}
+
+model RhArquivoAdmissao {
+  id String @id @default(cuid())
+  admissaoId String
+  admissao RhAdmissao @relation(fields: [admissaoId], references: [id], onDelete: Cascade)
+  tipo String @db.VarChar(20)
+  nome String @db.VarChar(160)
+  mime String @db.VarChar(40)
+  tamanho Int
+  sha256 String @db.VarChar(64)
+  // Nulo depois de apagado: remover documento apaga o arquivo, não só a referência.
+  dados Bytes?
+  origem String @db.VarChar(10)
+  enviadoPorId String?
+  apagadoEm DateTime?
+  createdAt DateTime @default(now())
+  @@index([admissaoId, tipo])
+}
+
+// Cada conferência do ASO é uma versão nova; vale a mais recente.
+model RhAsoAdmissao {
+  id String @id @default(cuid())
+  admissaoId String
+  admissao RhAdmissao @relation(fields: [admissaoId], references: [id], onDelete: Cascade)
+  arquivoId String
+  sha256 String @db.VarChar(64)
+  dataExame DateTime @db.Date
+  dataValidade DateTime? @db.Date
+  apto Boolean
+  conferidoPorId String
+  createdAt DateTime @default(now())
+  @@index([admissaoId, createdAt])
+}
+
+model RhDispensaAso {
+  id String @id @default(cuid())
+  admissaoId String
+  admissao RhAdmissao @relation(fields: [admissaoId], references: [id], onDelete: Cascade)
+  autorizadoPorId String
+  motivo String @db.VarChar(500)
+  revogadaEm DateTime?
+  revogadaPorId String?
+  createdAt DateTime @default(now())
+  @@index([admissaoId])
+}
+
+model RhAssinaturaAdmissao {
+  id String @id @default(cuid())
+  admissaoId String
+  admissao RhAdmissao @relation(fields: [admissaoId], references: [id], onDelete: Cascade)
+  // CONTRATO ou REGULAMENTO
+  documento String @db.VarChar(12)
+  revisaoAtual Int @default(1)
+  revisaoAssinada Int?
+  arquivoId String?
+  assinadoEm DateTime? @db.Date
+  hashAssinatura String? @db.VarChar(64)
+  registradoPorId String?
+  updatedAt DateTime @updatedAt
+  @@unique([admissaoId, documento])
+}
+
+// Append-only, sem CPF nem imagem.
+model RhEventoAdmissao {
+  id String @id @default(cuid())
+  admissaoId String
+  admissao RhAdmissao @relation(fields: [admissaoId], references: [id], onDelete: Cascade)
+  operacaoId String? @unique @db.VarChar(80)
+  tipo String @db.VarChar(40)
+  atorId String?
+  atorNome String? @db.VarChar(120)
+  resumo String @db.VarChar(240)
+  createdAt DateTime @default(now())
+  @@index([admissaoId, createdAt])
+}
+
+model RhRegraEscala {
+  id String @id @default(cuid())
+  colaboradorId String
+  colaborador RhColaborador @relation(fields: [colaboradorId], references: [id], onDelete: Cascade)
+  // 6X1, 5X2, 12X36
+  tipo String @db.VarChar(8)
+  horaEntrada String? @db.VarChar(5)
+  horaSaida String? @db.VarChar(5)
+  intervaloMin Int?
+  folgaFixa Int?
+  folgaFixa2 Int?
+  domingoACada Int?
+  ancoraDomingo DateTime? @db.Date
+  semanasDomingo Int[]
+  inicio12x36 String? @db.VarChar(10)
+  acordo12x36 String? @db.VarChar(160)
+  vigenteDesde DateTime @db.Date
+  criadoPorId String
+  createdAt DateTime @default(now())
+  @@unique([colaboradorId, vigenteDesde])
+}
+
+model RhDiaEscala {
+  id String @id @default(cuid())
+  colaboradorId String
+  colaborador RhColaborador @relation(fields: [colaboradorId], references: [id], onDelete: Cascade)
+  data DateTime @db.Date
+  // TRABALHO, FOLGA, DSR, FERIADO
+  tipo String @db.VarChar(10)
+  horaEntrada String? @db.VarChar(5)
+  horaSaida String? @db.VarChar(5)
+  // AUTO ou MANUAL: ajuste manual vence qualquer geração futura.
+  origem String @db.VarChar(6)
+  feriado String? @db.VarChar(80)
+  nota String? @db.VarChar(240)
+  conferir String? @db.VarChar(240)
+  versao Int @default(1)
+  atualizadoPorId String?
+  updatedAt DateTime @updatedAt
+  @@unique([colaboradorId, data])
+  @@index([data])
+}
+
+model RhFeriado {
+  id String @id @default(cuid())
+  data DateTime @unique @db.Date
+  nome String @db.VarChar(80)
+  // NACIONAL, ESTADUAL, MUNICIPAL, EMPRESA
+  tipo String @db.VarChar(10)
+  empresaFecha Boolean @default(false)
+  criadoPorId String
+  createdAt DateTime @default(now())
+}
+
+model RhAusencia {
+  id String @id @default(cuid())
+  colaboradorId String
+  colaborador RhColaborador @relation(fields: [colaboradorId], references: [id], onDelete: Cascade)
+  // FERIAS ou AFASTAMENTO
+  tipo String @db.VarChar(12)
+  inicio DateTime @db.Date
+  fim DateTime @db.Date
+  observacao String? @db.VarChar(240)
+  criadoPorId String
+  createdAt DateTime @default(now())
+  @@index([colaboradorId, inicio])
+}
+
+model RhPedidoFolga {
+  id String @id @default(cuid())
+  colaboradorId String
+  colaborador RhColaborador @relation(fields: [colaboradorId], references: [id], onDelete: Cascade)
+  // BANCO_HORAS ou FOLGA_FERIADO
+  tipo String @db.VarChar(14)
+  inicio DateTime @db.Date
+  fim DateTime @db.Date
+  minutos Int?
+  // PENDENTE, APROVADA, RECUSADA, CANCELADA
+  status String @default("PENDENTE") @db.VarChar(10)
+  observacao String? @db.VarChar(240)
+  creditoFeriadoId String? @unique
+  motivoRecusa String? @db.VarChar(240)
+  decididoPorId String?
+  decididoEm DateTime?
+  criadoPorId String
+  versao Int @default(1)
+  createdAt DateTime @default(now())
+  @@index([colaboradorId, inicio])
+  @@index([status])
+}
+
+// Append-only: o saldo é a soma.
+model RhBancoHorasLancamento {
+  id String @id @default(cuid())
+  colaboradorId String
+  colaborador RhColaborador @relation(fields: [colaboradorId], references: [id], onDelete: Cascade)
+  minutos Int
+  motivo String @db.VarChar(240)
+  pedidoFolgaId String? @unique
+  criadoPorId String
+  createdAt DateTime @default(now())
+  @@index([colaboradorId])
+}
+
+model RhCreditoFeriado {
+  id String @id @default(cuid())
+  colaboradorId String
+  colaborador RhColaborador @relation(fields: [colaboradorId], references: [id], onDelete: Cascade)
+  feriadoData DateTime @db.Date
+  feriadoNome String @db.VarChar(80)
+  // PENDENTE_CONFERENCIA, DISPONIVEL, RESERVADO, COMPENSADO, CANCELADO
+  status String @default("PENDENTE_CONFERENCIA") @db.VarChar(22)
+  conferidoPorId String?
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+  @@unique([colaboradorId, feriadoData])
+}
+
+model RhDesligamento {
+  id String @id @default(cuid())
+  colaboradorId String
+  colaborador RhColaborador @relation(fields: [colaboradorId], references: [id], onDelete: Restrict)
+  // Cópia do momento da abertura.
+  nome String @db.VarChar(120)
+  cpf String? @db.VarChar(11)
+  cargo String? @db.VarChar(80)
+  statusAnterior String @db.VarChar(20)
+  tipo String @db.VarChar(30)
+  tipoAviso String? @db.VarChar(12)
+  diasAviso Int?
+  inicioAviso DateTime? @db.Date
+  dataDesligamento DateTime? @db.Date
+  motivo String? @db.VarChar(500)
+  justaCausa Json?
+  valorLiquidoCentavos Int?
+  multaFgtsCentavos Int?
+  prazoInformado DateTime? @db.Date
+  chavePix String? @db.VarChar(160)
+  // DADOS_INICIAIS, AGUARDANDO_CONTABILIDADE, RETORNO_CONTABILIDADE, AGUARDANDO_PAGAMENTO, CONCLUIDO, CANCELADO
+  etapa String @default("DADOS_INICIAIS") @db.VarChar(26)
+  versao Int @default(1)
+  pedidoContadorEm DateTime?
+  pedidoContadorCanal String? @db.VarChar(20)
+  pedidoContadorPorId String?
+  acessoRevogarApos DateTime? @db.Date
+  acessoExcecaoMotivo String? @db.VarChar(240)
+  acessoRevogadoEm DateTime?
+  vinculoEncerradoEm DateTime?
+  pagoEm DateTime?
+  canceladoEm DateTime?
+  motivoCancelamento String? @db.VarChar(500)
+  criadoPorId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  anexos RhAnexoDesligamento[]
+  entregas RhEntregaDesligamento[]
+  eventos RhEventoDesligamento[]
+  @@index([etapa])
+  @@index([colaboradorId])
+}
+
+// Nunca apagado de verdade: remoção marca removidoEm.
+model RhAnexoDesligamento {
+  id String @id @default(cuid())
+  desligamentoId String
+  desligamento RhDesligamento @relation(fields: [desligamentoId], references: [id], onDelete: Restrict)
+  chave String @db.VarChar(30)
+  nome String @db.VarChar(160)
+  mime String @db.VarChar(40)
+  tamanho Int
+  sha256 String @db.VarChar(64)
+  dados Bytes
+  enviadoPorId String
+  removidoEm DateTime?
+  createdAt DateTime @default(now())
+  @@index([desligamentoId, chave])
+}
+
+model RhEntregaDesligamento {
+  id String @id @default(cuid())
+  desligamentoId String
+  desligamento RhDesligamento @relation(fields: [desligamentoId], references: [id], onDelete: Restrict)
+  documentos Json
+  tokenHash String @unique @db.VarChar(64)
+  expiraEm DateTime
+  enviadoEm DateTime?
+  revogadoEm DateTime?
+  codigoHash String? @db.VarChar(64)
+  codigoExpiraEm DateTime?
+  tentativas Int @default(0)
+  codigosEnviados Int @default(0)
+  verificadoEm DateTime?
+  sessaoHash String? @db.VarChar(64)
+  sessaoExpiraEm DateTime?
+  assinadoEm DateTime?
+  evidencia Json?
+  reciboHash String? @db.VarChar(64)
+  versaoRecibo Int?
+  // Selfie é dado pessoal sensível: fora das listagens, lida só no detalhe autorizado.
+  selfie Bytes?
+  selfieMime String? @db.VarChar(40)
+  criadoPorId String
+  createdAt DateTime @default(now())
+  @@index([desligamentoId])
+}
+
+// Append-only.
+model RhEventoDesligamento {
+  id String @id @default(cuid())
+  desligamentoId String
+  desligamento RhDesligamento @relation(fields: [desligamentoId], references: [id], onDelete: Restrict)
+  operacaoId String? @unique @db.VarChar(80)
+  tipo String @db.VarChar(40)
+  atorId String?
+  atorNome String? @db.VarChar(120)
+  resumo String @db.VarChar(240)
+  createdAt DateTime @default(now())
+  @@index([desligamentoId, createdAt])
+}
+
+// Plantão: quadro do dia dos freelancers. Um quadro por dia civil; itens copiam nome e Pix do momento.
+model RhFreelancer {
+  id String @id @default(cuid())
+  nome String @db.VarChar(120)
+  funcao String? @db.VarChar(60)
+  celular String? @db.VarChar(11)
+  chavePix String? @db.VarChar(160)
+  observacao String? @db.VarChar(240)
+  ativo Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  itens RhQuadroItem[]
+  @@index([ativo, nome])
+}
+model RhQuadroDia {
+  id String @id @default(cuid())
+  data DateTime @unique @db.Date
+  // RASCUNHO, CONFIRMADO, PAGO_PARCIAL, PAGO
+  status String @default("RASCUNHO") @db.VarChar(12)
+  totalCentavos Int @default(0)
+  pagoCentavos Int @default(0)
+  versao Int @default(1)
+  confirmadoPorId String?
+  confirmadoEm DateTime?
+  reabertoPorId String?
+  reabertoEm DateTime?
+  motivoReabertura String? @db.VarChar(240)
+  janelaExtraAte DateTime?
+  pagoEm DateTime?
+  criadoPorId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  itens RhQuadroItem[]
+  @@index([status])
+}
+model RhQuadroItem {
+  id String @id @default(cuid())
+  quadroId String
+  quadro RhQuadroDia @relation(fields: [quadroId], references: [id], onDelete: Restrict)
+  freelancerId String
+  freelancer RhFreelancer @relation(fields: [freelancerId], references: [id], onDelete: Restrict)
+  nome String @db.VarChar(120)
+  chavePix String? @db.VarChar(160)
+  funcao String? @db.VarChar(60)
+  entrada String? @db.VarChar(5)
+  saida String? @db.VarChar(5)
+  diariaCentavos Int @default(0)
+  incluido Boolean @default(true)
+  @@unique([quadroId, freelancerId])
 }

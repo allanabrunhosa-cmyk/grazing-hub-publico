@@ -10,6 +10,11 @@ import type { SessaoAtual } from "@/lib/session";
 const s = vi.hoisted(() => ({ banco: null as unknown as PrismaClient, navegador: null as SessaoAtual | null }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// O Atendimento é outro serviço: nenhum teste consulta o ambiente publicado.
+vi.mock("@/lib/atendimento/leitura-delegada", async original => ({ ...await original<typeof import("@/lib/atendimento/leitura-delegada")>(), lerAtendimento: vi.fn(async () => ({ registros: [], pagina: 0, mais: false })) }));
+// A SEFAZ nunca é alcançada: o envio é simulado e contado.
+const sefaz = vi.hoisted(() => ({ manifestar: vi.fn(async () => ({ sucesso: true, mensagem: "Evento registrado (fictício).", protocolo: "135000000000000" })) }));
+vi.mock("@/lib/sefaz/manifestar", () => ({ manifestarNotaFiscal: sefaz.manifestar }));
 vi.mock("@/lib/prisma", async original => {
   const real = await original<typeof import("@/lib/prisma")>();
   return { ...real, get bancoPrincipal() { return s.banco; }, get prisma() { return real.clienteComContexto(s.banco); } };
@@ -903,6 +908,33 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
       expect(await s.banco.movimentacaoBancaria.count()).toBe(0);
     }); } finally {stub.mockRestore();if(anterior === undefined) delete process.env.IFOOD_ATIVO; else process.env.IFOOD_ATIVO=anterior;}
   },120000);
+  it("manifestação de nota: a SEFAZ só é alcançada uma vez, sem revisão no HUB e sem repetir o envio", async () => {
+    const access = await token(FUNCOES_NEGOCIO_MCP.map(f => f.escopo));
+    const nota = await s.banco.notaFiscalRecebida.create({ data: { chaveAcesso: "3".repeat(44), nsu: "000000000000001", tipo: "RES_NFE", fornecedorNome: "Fornecedor fictício", valorTotal: "150.00" } });
+    sefaz.manifestar.mockClear();
+    const detalhe = await chamada("notas_detalhar", { id: nota.id }, access);
+    expect(detalhe.dados).toMatchObject({ id: nota.id, xmlCompleto: false, ultimaManifestacao: null, itensPreparados: false, manifestacoes: [] });
+    await expect(chamada("notas_manifestar", { chave: chave(), dados: { notaFiscalId: "inexistente", tipo: "CIENCIA_DA_OPERACAO" } }, access)).rejects.toThrow();
+    expect(await s.banco.mcpEfeitoExterno.count()).toBe(0); expect(sefaz.manifestar).not.toHaveBeenCalled();
+    const key = chave(), dados = { notaFiscalId: nota.id, tipo: "CIENCIA_DA_OPERACAO" };
+    // Contrato sem etapas: a função não aceita mais PREPARAR/EXECUTAR.
+    await expect(chamada("notas_manifestar", { etapa: "PREPARAR", chave: key, dados }, access)).rejects.toThrow();
+    expect(sefaz.manifestar).not.toHaveBeenCalled();
+    const executada = await chamada("notas_manifestar", { chave: key, dados }, access);
+    const id = (executada.dados as { efeito: { id: string } }).efeito.id;
+    expect(executada).toMatchObject({ estado: "OK", dados: { efeito: { estado: "CONCLUIDO", protocolo: "135000000000000", notaFiscalId: nota.id } } });
+    expect(sefaz.manifestar).toHaveBeenCalledExactlyOnceWith("3".repeat(44), "CIENCIA_DA_OPERACAO", undefined);
+    expect(await s.banco.mcpEfeitoExterno.findUniqueOrThrow({ where: { operacaoId: id } })).toMatchObject({ estado: "CONCLUIDO", entrada: {}, ferramenta: "notas_manifestar" });
+    expect(await s.banco.mcpOperacao.findUniqueOrThrow({ where: { id } })).toMatchObject({ estado: "EXECUTADA", aprovadaEm: null });
+    // Repetição da mesma chave devolve o desfecho guardado, sem novo envio.
+    const repetida = await chamada("notas_manifestar", { chave: key, dados }, access);
+    expect(repetida.dados).toEqual(executada.dados); expect(sefaz.manifestar).toHaveBeenCalledTimes(1);
+    expect(await s.banco.mcpEvento.count({ where: { acao: "EFEITO_EXTERNO", correlacao: id, resultado: "CONCLUIDO" } })).toBe(1);
+    // Mesma chave com outro conteúdo é recusada, sem envio.
+    await expect(chamada("notas_manifestar", { chave: key, dados: { notaFiscalId: nota.id, tipo: "OPERACAO_NAO_REALIZADA", justificativa: "Mercadoria não foi entregue." } }, access)).rejects.toThrow();
+    expect(sefaz.manifestar).toHaveBeenCalledTimes(1);
+    sucessos.add("notas_manifestar"); sucessos.add("notas_detalhar");
+  }, 60000);
   it("compras e produção física usam recebimento, ficha técnica e correção existentes", async () => {
     await comClienteTeste(async executar => {
       const materia = await executar("insumos_criar", { nome: "Matéria-prima fictícia", tipo: "INSUMO", unidade: "KG", custoMedio: "3.00" }), insumoId = materia.id as string;

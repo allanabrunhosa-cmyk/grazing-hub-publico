@@ -32,12 +32,12 @@ Fornecedor diferencia FORNECEDOR/BENEFICIARIO; Usuario/PerfilAcesso/HistoricoAce
 - Inativar um insumo oculta seu vínculo e reativar o torna visível novamente; a exclusão física remove `InsumoFornecedor` por cascata. Salvar, alterar status, excluir ou importar insumos revalida `/fornecedores`; a conciliação de NF-e também revalida a tela ao homologar vínculos.
 - Cadastro rápido operacional exige permissão específica e não pode enviar o formulário pai. Filtros de consulta não criam cadastros.
 - Fornecedores e beneficiários têm uma única edição na coluna Ações da linha principal, à esquerda do X de excluir. Os detalhes expandidos não repetem o botão; formulário, confirmação de exclusão e permissões permanecem nos componentes existentes.
-- Usuario é a fonte de responsáveis; RH ainda não é cadastro operacional.
+- Usuario é a fonte de responsáveis. Colaboradores ficam no [RH](rh.md) (`RhColaborador`), sem alterar Usuario.
 - Não expor segredos em DTO/docs/logs nem executar seed-admin/configurar-email em deploy normal.
 
 ## Integrações e cuidados
 
-Não alterar conta/perfil/certificado real para teste. CRM/RH/Patrimônio continuam indisponíveis, sem inventar mapas de serviços inexistentes.
+Não alterar conta/perfil/certificado real para teste. CRM/Patrimônio continuam indisponíveis, sem inventar mapas de serviços inexistentes.
 
 ## Testes relevantes
 

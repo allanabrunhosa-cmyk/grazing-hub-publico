@@ -559,3 +559,44 @@ run testes/mcp --maxWorkers=1` em banco local `_teste` (339 aprovados; as mesmas
 `npx tsc --noEmit`, eslint dos caminhos alterados, `npm run lint:design` (0 novos) e
 `npm run build`. Não executado: renovação real pelo OpenBot em produção, captura visual do
 consentimento e `smoke-http.mts`.
+
+### Atendimento pelo MCP, somente leitura — 02/12/2026
+
+Pedido do responsável: a conexão da Openbot precisa enxergar o Atendimento, além de pedidos e
+validades. Conferido em produção (leitura): a conexão já estava com perfil Administrador e os
+237 escopos, então pedidos e validades já eram alcançados; faltava o Atendimento, que é outro
+serviço. Entrega: sete funções `atendimento_*` de consulta e a leitura delegada descrita em
+[OPERACAO](OPERACAO.md). Depende da versão do Atendimento que aceita o token delegado
+(repositório `atendimento-grazing-publico`, branch `claude/acesso-delegado-hub-20261202`).
+Escrita no Atendimento pelo MCP não faz parte desta entrega.
+
+Continuam fora do MCP: BI de vendas, painel/emissão fiscal de saída, fechamento de caixa,
+pontos e responsáveis de impressão, usuários/perfis e demais Configurações.
+
+Validação local na branch `claude/mcp-acesso-total-20261202`: `npx vitest run testes/mcp
+testes/permissoes --maxWorkers=1` (681 aprovados, 106 ignorados por flags de banco),
+`MCP_BANCO_TESTE=1` em banco local `_teste` com o catálogo completo aprovado incluindo as
+funções novas (as mesmas 16 falhas de `multimodulo.test.ts` da `main`, conferido lado a
+lado), `npx tsc --noEmit`, eslint dos caminhos alterados e `prisma validate`.
+
+### Notas fiscais recebidas pelo MCP — 03/12/2026
+
+Pedido do responsável: a conexão da Openbot deve manifestar notas e fazer tudo o que um
+administrador faz na tela de Notas fiscais. Entregue: dez funções `notas_*` (detalhe, prévia
+de emitente, preparo de itens, busca agendada, manifestação, aceite, correção de nota aceita,
+tratamento local, conciliação de emitente e importação por chave) e o mecanismo de efeito
+após aprovação, descritos em [OPERACAO](OPERACAO.md). A classe D de "fiscal externo" em
+[MULTIMODULO](MULTIMODULO.md) ficou restrita ao fiscal de saída. Migration aditiva
+`20261203120000_mcp_efeito_externo`. Função nova exige novo consentimento da conexão.
+
+Ficaram fora: importação de XML por arquivo e exportação de XML em lote.
+
+No mesmo dia o responsável pediu tirar a aprovação da manifestação: `notas_manifestar` passou
+a enviar direto (branch `claude/mcp-manifestar-sem-aprovacao-20261203`); aceite, correção,
+tratamento, conciliação de emitente e importação por chave seguem com revisão humana.
+
+Validação local na branch `claude/mcp-manifestar-notas-20261203`: testes unitários novos
+(13), caso de ponta a ponta em banco local `_teste` com SEFAZ simulada (um envio após a
+aprovação, nenhum na proposta nem na repetição) e as mesmas 16 falhas de
+`multimodulo.test.ts` já existentes na `main` (serialização de BigInt na prévia e endereço
+de cobrança da fixture).
