@@ -124,6 +124,18 @@ describe.skipIf(process.env.VENDAS_BANCO_TESTE !== "1")("Vendas no PostgreSQL is
     await expect(salvarCliente({ ...entrada, email: `outro-${randomUUID()}@example.invalid` }, autor)).rejects.toThrow(/CPF\/CNPJ/);
     expect(await sim.prisma.clienteVenda.findUniqueOrThrow({ where: { id: existente.id } })).toEqual(existente);
   });
+  it("cadastra cliente sem e-mail identificado pelo CPF e protege essa identificação", async () => {
+    const entrada = { id: "", versao: 0, nome: "Comprador Marketplace Sintético", tipo: "PF", documento: "35795146820", email: null, telefone: null, contato: null, observacoes: null, ativo: true, enderecos: [enderecoCliente] };
+    await expect(salvarCliente({ ...entrada, documento: null }, autor)).rejects.toThrow(/e-mail ou o CPF\/CNPJ/);
+    const id = await salvarCliente(entrada, autor);
+    expect(await sim.prisma.clienteVenda.findUniqueOrThrow({ where: { id } })).toMatchObject({ email: null, documento: "35795146820", versao: 1 });
+    await expect(salvarCliente({ ...entrada, nome: "Outro Comprador Sintético" }, autor)).rejects.toThrow(/CPF\/CNPJ/);
+    await expect(salvarCliente({ ...entrada, id, versao: 1, documento: null }, autor)).rejects.toThrow(/e-mail ou o CPF\/CNPJ/);
+    const email = `marketplace-${randomUUID()}@example.invalid`;
+    await salvarCliente({ ...entrada, id, versao: 1, email }, autor);
+    expect(await sim.prisma.clienteVenda.findUniqueOrThrow({ where: { id } })).toMatchObject({ email, documento: "35795146820", versao: 2 });
+    expect(await sim.prisma.clienteVenda.count({ where: { documento: "35795146820" } })).toBe(1);
+  });
   it("antecipa duplicidade por identificador com inativos, aliases e legado sem gravar dados", async () => {
     const raiz = await sim.prisma.clienteVenda.create({ data: { nome: "Titular inativo sintético", tipo: "PF", email: `consulta-${randomUUID()}@example.invalid`, documento: "15935725806", ativo: false, enderecos: [enderecoCliente] } });
     const empresa = await sim.prisma.clienteVenda.create({ data: { nome: "Empresa sintética", tipo: "PJ", email: `empresa-${randomUUID()}@example.invalid`, documento: "55000000000100", enderecos: [enderecoCliente] } });

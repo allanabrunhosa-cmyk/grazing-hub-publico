@@ -1,14 +1,18 @@
 import { cobrancasDoCliente, LIMITE_COBRANCAS_CLIENTE } from "./cliente-cobranca";
 import { ErroCadastroVenda, objeto, validarCliente, validarEntregasClienteCompletas, validarLivroEnderecosClienteCompleto, type ClienteEntrada } from "./dominio";
 
-function informacoesClientePedido(entrada: ClienteEntrada, exigirEmail = false) {
+export const MENSAGEM_IDENTIFICACAO_CLIENTE = "Informe o e-mail ou o CPF/CNPJ para identificar o cliente. Busque antes um cadastro existente.";
+/** Cadastro novo é identificado por e-mail ou pelo CPF/CNPJ completo da Principal. */
+export function documentoIdentificaCliente(tipo: string, documento: string | null | undefined) {
+  return new RegExp(`^\\d{${tipo === "PJ" ? 14 : 11}}$`).test((documento ?? "").replace(/[.\-/\s]/g, ""));
+}
+function informacoesClientePedido(entrada: ClienteEntrada) {
   if (entrada.tipoEscolhido === false || !["PF", "PJ"].includes(entrada.tipo)) throw new ErroCadastroVenda("Escolha o tipo de cliente.");
   const nome = entrada.nome?.trim() || [entrada.primeiroNome, entrada.sobrenome].filter(Boolean).join(" ").trim();
   if (entrada.tipo === "PF" && !nome) throw new ErroCadastroVenda("Informe o Nome Completo.");
   if (entrada.tipo === "PJ" && !entrada.nome?.trim()) throw new ErroCadastroVenda("Informe o nome fantasia.");
   const telefone = (entrada.telefone ?? "").replace(/\D/g, "");
   if (!/^55\d{10,11}$/.test(telefone)) throw new ErroCadastroVenda("Informe DDI do Brasil, DDD e telefone com oito ou nove dígitos.");
-  if (exigirEmail && !entrada.email?.trim()) throw new ErroCadastroVenda("Informe o e-mail para identificar o cliente. Busque antes um cadastro existente.");
   return { ...entrada, nome: entrada.tipo === "PF" ? nome : entrada.nome, telefone: `+${telefone}` };
 }
 function conferirCobrancaCliente(enderecos: ClienteEntrada["enderecos"]) {
@@ -19,11 +23,15 @@ function conferirCobrancaCliente(enderecos: ClienteEntrada["enderecos"]) {
   }
 }
 /** Cadastro novo solicitado ao salvar um pedido. */
-export function validarClienteNovoPedido(entrada: ClienteEntrada, permitirLegadoSemEmail = false) {
+export function validarClienteNovoPedido(entrada: ClienteEntrada, permitirLegadoSemIdentificacao = false) {
   if (entrada.id || entrada.versao !== 0) throw new ErroCadastroVenda("Cadastro novo inválido.");
-  const informado = informacoesClientePedido(entrada, !permitirLegadoSemEmail);
+  const informado = informacoesClientePedido(entrada);
+  // O e-mail vazio só é aceito quando o documento da Principal identifica o cadastro.
+  const semEmail = !entrada.email?.trim();
+  if (!permitirLegadoSemIdentificacao && semEmail && !documentoIdentificaCliente(informado.tipo, informado.documento ?? informado.enderecos?.[0]?.documento)) throw new ErroCadastroVenda(MENSAGEM_IDENTIFICACAO_CLIENTE);
   conferirCobrancaCliente(entrada.enderecos);
   const cliente = validarCliente({ ...informado, enderecos: cobrancasDoCliente(informado).map((endereco, indice) => ({ ...endereco, nome: endereco.nome || `Endereço ${indice + 1}` })) });
+  if (!permitirLegadoSemIdentificacao && !cliente.email && !cliente.documento) throw new ErroCadastroVenda(MENSAGEM_IDENTIFICACAO_CLIENTE);
   validarLivroEnderecosClienteCompleto(cliente);
   return cliente;
 }
