@@ -245,6 +245,48 @@ leitura** e repassam a consulta a ele em nome do responsável pela conexão:
   e `testes/mcp/atendimento.test.ts` substitui `fetch`.
 - Conexão já autorizada não ganha as funções novas sozinha: é preciso autorizar de novo.
 
+### Notas fiscais recebidas pelo MCP — desde 03/12/2026
+
+A conexão executa as mesmas ações da tela de Notas fiscais, com as permissões do responsável
+(`notas`, `notas.manifestar` e, na conciliação de emitente, `fornecedores`):
+
+| Função | O que faz | Aprovação humana |
+| --- | --- | --- |
+| `notas_recebidas_consultar`, `notas_detalhar`, `notas_fornecedor_previa` | lista, detalhe (manifestações, itens, parcelas, revisões) e conferência do emitente | não (consulta) |
+| `notas_preparar_itens` | lê itens e parcelas do XML já armazenado, como abrir a nota na tela | não (só banco local) |
+| `notas_buscar_sefaz` | agenda a busca na fila do servidor; não consulta a SEFAZ na chamada | não |
+| `notas_manifestar` | ciência, desconhecimento ou operação não realizada na SEFAZ; recusa de nota já aceita exige `reversao.motivo` | sim |
+| `notas_aceitar` | confirmação da operação na SEFAZ + conciliação de estoque e financeiro | sim |
+| `notas_corrigir_aceita`, `notas_tratar_outra_operacao`, `notas_conciliar_fornecedor` | correção local, devolução/ignorar/reabrir, vínculo do emitente | sim |
+| `notas_importar_chave` | importa pela chave de 44 dígitos consultando a SEFAZ | sim |
+
+**Efeito após aprovação** (`src/lib/mcp/efeito-externo.ts`, tabela `McpEfeitoExterno`). A prévia
+do MCP roda o adaptador em savepoint revertido na proposta, na aprovação e de novo na execução;
+uma ação que fala com a SEFAZ não pode rodar ali. Por isso o adaptador dessas funções
+(`posAprovacao` em `registro-notas.ts`) apenas valida o que já é conhecido e **enfileira** uma
+linha na mesma transação do recibo de idempotência. Depois do commit do `EXECUTAR`:
+
+1. a linha é reivindicada de forma atômica (`PENDENTE` → `EXECUTANDO`): chamadas simultâneas
+   ou repetidas nunca enviam duas vezes;
+2. conexão, sessão e consentimento são relidos por `permitirEfeitoPendenteMcp`; se mudaram,
+   nada é enviado;
+3. roda a própria server action da tela (`notas-efeitos.ts`) com a identidade da conexão e
+   **sem** transação do MCP (`comContextoExecucao` sem `banco`), preservando travas,
+   transações independentes e histórico fiscal da tela;
+4. o desfecho real (`CONCLUIDO`, `FALHOU` ou `INCERTO`, com mensagem e protocolo) substitui o
+   resultado guardado da operação; repetir a mesma chave devolve esse desfecho. A entrada é
+   apagada ao concluir e há evento de auditoria `EFEITO_EXTERNO`.
+
+Não há reenvio automático. `INCERTO` (erro inesperado ou execução presa há mais de cinco
+minutos) pede conferência com `notas_detalhar` antes de nova proposta; `FALHOU` consome a
+chave e exige proposta nova. Rejeição da SEFAZ aparece como `FALHOU` com o motivo devolvido.
+
+Fora do MCP: importação de XML por arquivo e exportação de XML em lote (arquivos), e todo o
+fiscal de saída (emissão, cancelamento e inutilização de notas de venda).
+
+Testes nunca alcançam a SEFAZ: `testes/mcp/efeito-externo.test.ts`, `testes/mcp/notas.test.ts`
+e o caso de manifestação em `testes/mcp/multimodulo.test.ts` simulam o envio.
+
 ## Limites, auditoria e diagnóstico
 
 - Períodos de 1–366 dias; até 100 registros/página, página máxima 1000. Fontes dos
