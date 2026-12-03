@@ -255,16 +255,24 @@ A conexão executa as mesmas ações da tela de Notas fiscais, com as permissõe
 | `notas_recebidas_consultar`, `notas_detalhar`, `notas_fornecedor_previa` | lista, detalhe (manifestações, itens, parcelas, revisões) e conferência do emitente | não (consulta) |
 | `notas_preparar_itens` | lê itens e parcelas do XML já armazenado, como abrir a nota na tela | não (só banco local) |
 | `notas_buscar_sefaz` | agenda a busca na fila do servidor; não consulta a SEFAZ na chamada | não |
-| `notas_manifestar` | ciência, desconhecimento ou operação não realizada na SEFAZ; recusa de nota já aceita exige `reversao.motivo` | sim |
+| `notas_manifestar` | ciência, desconhecimento ou operação não realizada na SEFAZ; recusa de nota já aceita exige `reversao.motivo` | **não** (envio direto) |
 | `notas_aceitar` | confirmação da operação na SEFAZ + conciliação de estoque e financeiro | sim |
 | `notas_corrigir_aceita`, `notas_tratar_outra_operacao`, `notas_conciliar_fornecedor` | correção local, devolução/ignorar/reabrir, vínculo do emitente | sim |
 | `notas_importar_chave` | importa pela chave de 44 dígitos consultando a SEFAZ | sim |
+
+**Manifestação sem revisão humana.** Por decisão do responsável em 03/12/2026,
+`notas_manifestar` não passa pela página de revisão: a chamada `{ chave, dados }` valida,
+enfileira e envia logo após o commit. Continuam valendo permissões, travas da tela, envio único
+por chave e auditoria; a recusa de nota já aceita (`reversao.motivo`) também reverte estoque e
+financeiro sem revisão. As demais funções da tabela seguem `PREPARAR`/aprovação/`EXECUTAR`.
+Voltar a exigir revisão é remover o último argumento `false` em `registro-notas.ts`.
 
 **Efeito após aprovação** (`src/lib/mcp/efeito-externo.ts`, tabela `McpEfeitoExterno`). A prévia
 do MCP roda o adaptador em savepoint revertido na proposta, na aprovação e de novo na execução;
 uma ação que fala com a SEFAZ não pode rodar ali. Por isso o adaptador dessas funções
 (`posAprovacao` em `registro-notas.ts`) apenas valida o que já é conhecido e **enfileira** uma
-linha na mesma transação do recibo de idempotência. Depois do commit do `EXECUTAR`:
+linha na mesma transação do recibo de idempotência. Depois do commit do `EXECUTAR`
+(ou da chamada única, em `notas_manifestar`):
 
 1. a linha é reivindicada de forma atômica (`PENDENTE` → `EXECUTANDO`): chamadas simultâneas
    ou repetidas nunca enviam duas vezes;

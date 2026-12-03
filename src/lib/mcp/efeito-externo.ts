@@ -6,7 +6,7 @@ import { ErroPermissao } from "@/lib/permissoes/servidor";
 import { permitirEfeitoPendenteMcp } from "./efeito-pendente";
 import { EXECUTORES_NOTAS, type DesfechoEfeito } from "./notas-efeitos";
 
-// Efeito externo de operação aprovada (SEFAZ e ações com transações próprias).
+// Efeito externo de operação confirmada (SEFAZ e ações com transações próprias).
 // 1) O adaptador, dentro da transação da operação, só valida e enfileira: prévia e
 //    reconferência rodam em savepoint revertido e nunca enviam nada.
 // 2) Depois do commit do EXECUTAR, a linha é reivindicada de forma atômica e o
@@ -21,7 +21,7 @@ const INCERTO = "O resultado não pôde ser confirmado. Consulte a nota (notas_d
 export async function enfileirarEfeitoExterno(ferramenta: string, dados: Record<string, unknown>, a: { operacaoId: string; sessao: { userId: string }; acesso: { autorizacaoId: string } }): Promise<SituacaoEfeito> {
   if (!a.operacaoId || !EXECUTORES[ferramenta]) throw new Error("Efeito externo sem operação ou executor.");
   await prisma.mcpEfeitoExterno.create({ data: { operacaoId: a.operacaoId, ferramenta, usuarioId: a.sessao.userId, autorizacaoId: a.acesso.autorizacaoId, entrada: json(dados) } });
-  return { id: a.operacaoId, estado: "PENDENTE", mensagem: "Aprovado e enfileirado. O envio ocorre logo após a confirmação desta operação." };
+  return { id: a.operacaoId, estado: "PENDENTE", mensagem: "Enfileirado. O envio ocorre logo após a confirmação desta operação." };
 }
 
 function situacao(e: { operacaoId: string; estado: string; resultado: unknown; iniciadoEm: Date | null } | null, id: string): SituacaoEfeito {
@@ -46,7 +46,7 @@ export async function concluirEfeitoExterno(operacaoId: string): Promise<{ situa
     bancoPrincipal.$transaction(tx => permitirEfeitoPendenteMcp(tx, operacaoId, efeito.usuarioId)),
     bancoPrincipal.usuario.findUnique({ where: { id: efeito.usuarioId }, select: { sessaoVersao: true } }),
   ]);
-  if (!permitido || !usuario) return gravar("FALHOU", { mensagem: "A conexão, a sessão ou o consentimento mudou depois da aprovação. Nada foi enviado." });
+  if (!permitido || !usuario) return gravar("FALHOU", { mensagem: "A conexão, a sessão ou o consentimento mudou antes do envio. Nada foi enviado." });
   try {
     const r = await comContextoExecucao({ usuarioId: efeito.usuarioId, sessaoVersao: usuario.sessaoVersao, autorizacaoId: efeito.autorizacaoId },
       () => EXECUTORES[efeito.ferramenta](efeito.entrada as Record<string, unknown>));

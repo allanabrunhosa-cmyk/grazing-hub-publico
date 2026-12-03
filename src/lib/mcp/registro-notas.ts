@@ -4,8 +4,10 @@ import { DataMcp, DinheiroMcp, IdMcp, QuantidadeMcp } from "./contratos-negocio"
 
 // Notas fiscais recebidas: as mesmas ações da tela de Notas fiscais.
 // Tudo o que fala com a SEFAZ ou usa as transações próprias da tela é um
-// "efeito após aprovação": a proposta só enfileira; o envio acontece uma única
-// vez, depois da aprovação humana e do commit (src/lib/mcp/efeito-externo.ts).
+// efeito enfileirado: a operação só enfileira; o envio acontece uma única vez,
+// depois do commit (src/lib/mcp/efeito-externo.ts). Exigem aprovação humana no HUB,
+// exceto notas_manifestar, liberada pelo responsável em 03/12/2026: ela envia
+// direto, pela chave de idempotência, com as mesmas permissões e travas da tela.
 const texto = (min: number, max: number) => z.string().trim().min(min).max(max).regex(/^[^\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]*$/);
 const pagamento = { formaPagamento: z.enum(["BOLETO", "PIX", "CARTAO"]).optional(), cartaoCreditoId: IdMcp.nullable().optional(), dataCompra: DataMcp.nullable().optional(), parcelaCartao: z.number().int().min(1).max(99).optional() };
 const item = z.union([
@@ -28,15 +30,15 @@ const manifestacao = z.object({
 }).strict().refine(d => d.tipo !== "OPERACAO_NAO_REALIZADA" || !!d.justificativa, "Operação não realizada exige justificativa de 15 a 255 caracteres.")
   .refine(d => d.tipo !== "CIENCIA_DA_OPERACAO" || !d.reversao, "Ciência da operação não reverte efeitos.");
 
-const posAprovacao = <N extends string>(nome: N, titulo: string, recurso: string, acao: "adicionar" | "editar", dados: z.ZodType) =>
-  ({ ...funcao(nome, "Notas fiscais", titulo, recurso, acao, dados, true), externa: true, previaTransacional: true, posAprovacao: true as const });
+const posAprovacao = <N extends string>(nome: N, titulo: string, recurso: string, acao: "adicionar" | "editar", dados: z.ZodType, aprovacao = true) =>
+  ({ ...funcao(nome, "Notas fiscais", titulo, recurso, acao, dados, aprovacao), externa: true, previaTransacional: true, posAprovacao: true as const });
 
 export const FUNCOES_NOTAS_MCP = [
   funcao("notas_detalhar", "Notas fiscais", "Detalhar nota recebida: manifestações, itens, parcelas, tratamento local e revisões necessárias às ações", "notas", "visualizar", z.object({ id: IdMcp }).strict()),
   funcao("notas_fornecedor_previa", "Notas fiscais", "Conferir os dados do emitente da nota contra o cadastro de fornecedores antes de conciliar", "notas", "visualizar", z.object({ notaFiscalId: IdMcp, fornecedorId: IdMcp.nullable().optional() }).strict()),
   funcao("notas_preparar_itens", "Notas fiscais", "Abrir a nota para conciliação: lê itens e parcelas do XML completo já armazenado, sem consultar a SEFAZ", "notas", "editar", z.object({ notaFiscalId: IdMcp }).strict()),
   funcao("notas_buscar_sefaz", "Notas fiscais", "Agendar a busca de novas notas na SEFAZ pela fila do servidor, respeitando a espera exigida pela SEFAZ", "notas", "adicionar", z.object({}).strict()),
-  posAprovacao("notas_manifestar", "Manifestar nota na SEFAZ: ciência, desconhecimento ou operação não realizada", "notas.manifestar", "editar", manifestacao),
+  posAprovacao("notas_manifestar", "Manifestar nota na SEFAZ: ciência, desconhecimento ou operação não realizada. Envia direto, sem revisão no HUB, e não pode ser desfeita: confirme a nota e o tipo com o usuário antes de chamar", "notas.manifestar", "editar", manifestacao, false),
   posAprovacao("notas_aceitar", "Aceitar nota: confirmação da operação na SEFAZ e conciliação de estoque e financeiro", "notas.manifestar", "editar", conciliacao),
   posAprovacao("notas_corrigir_aceita", "Corrigir a conciliação local de nota já aceita, sem novo envio à SEFAZ", "notas.manifestar", "editar", conciliacao.extend({ versao: z.string().regex(/^[a-f0-9]{64}$/), motivo: texto(15, 255) })),
   posAprovacao("notas_tratar_outra_operacao", "Registrar devolução, ignorar ou reabrir o tratamento local da nota", "notas.manifestar", "editar", z.object({ notaFiscalId: IdMcp, versao: z.number().int().min(0).max(2147483646), acao: z.enum(["DEVOLUCAO", "IGNORAR", "REABRIR"]), dataDevolucao: DataMcp.optional(), motivo: texto(15, 500) }).strict().refine(d => d.acao !== "DEVOLUCAO" || !!d.dataDevolucao, "Devolução exige a data em que ocorreu.")),

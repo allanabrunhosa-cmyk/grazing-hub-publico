@@ -591,6 +591,10 @@ após aprovação, descritos em [OPERACAO](OPERACAO.md). A classe D de "fiscal e
 
 Ficaram fora: importação de XML por arquivo e exportação de XML em lote.
 
+No mesmo dia o responsável pediu tirar a aprovação da manifestação: `notas_manifestar` passou
+a enviar direto (branch `claude/mcp-manifestar-sem-aprovacao-20261203`); aceite, correção,
+tratamento, conciliação de emitente e importação por chave seguem com revisão humana.
+
 Validação local na branch `claude/mcp-manifestar-notas-20261203`: testes unitários novos
 (13), caso de ponta a ponta em banco local `_teste` com SEFAZ simulada (um envio após a
 aprovação, nenhum na proposta nem na repetição) e as mesmas 16 falhas de
