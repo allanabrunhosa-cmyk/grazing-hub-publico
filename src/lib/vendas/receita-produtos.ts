@@ -5,7 +5,7 @@ import type { ProdutoEntrada } from "./dominio";
  * acompanha a Grazing para 10). A receita guarda só a referência e a quantidade;
  * os ingredientes vêm sempre do cadastro do produto referenciado.
  */
-export type ProdutoReceita = { produtoId: string; quantidade: string };
+export type ProdutoReceita = { produtoId: string; quantidade: string; /** Índice na lista unificada de ingredientes; ausente = ao final. */ posicao?: number | null; exibirFicha?: boolean };
 type Componente = ProdutoEntrada["componentes"][number];
 export type ComponenteDerivado = Componente & { origemProdutoId: string };
 export type FonteReceita = { id: string; componentes: Componente[]; produtosReceita?: ProdutoReceita[] };

@@ -64,16 +64,24 @@ describe("produto pronto dentro da receita de outro produto", () => {
     expect(ficha).not.toContain("Pão italiano");
     expect(gerarFichaProduto({ ...grazing, produtosReceita: [{ produtoId: "<x>", quantidade: "1" }] }, dados)).toContain("Produto indisponível");
   });
+  it("respeita na ficha a posição do produto na lista e a opção de ocultar", () => {
+    const fim = gerarFichaProduto(grazing, dados), inicio = gerarFichaProduto({ ...grazing, produtosReceita: [{ produtoId: "cesta", quantidade: "1", posicao: 0 }] }, dados);
+    expect(fim.indexOf("Cesta de pães")).toBeGreaterThan(fim.indexOf("16 fatias"));
+    expect(inicio.indexOf("Cesta de pães")).toBeLessThan(inicio.indexOf("16 fatias"));
+    expect(gerarFichaProduto({ ...grazing, produtosReceita: [{ produtoId: "cesta", quantidade: "1", exibirFicha: false }] }, dados)).not.toContain("Produto pronto");
+  });
   it("valida quantidade, limite e repetição no servidor", () => {
-    expect(validarProdutosReceita([{ produtoId: "cesta", quantidade: "1,5" }])).toEqual([{ produtoId: "cesta", quantidade: "1.5" }]);
-    expect(validarProdutosReceita([{ produtoId: "cesta", quantidade: 2 }])).toEqual([{ produtoId: "cesta", quantidade: "2" }]);
+    expect(validarProdutosReceita([{ produtoId: "cesta", quantidade: "1,5" }])).toEqual([{ produtoId: "cesta", quantidade: "1.5", posicao: null, exibirFicha: true }]);
+    expect(validarProdutosReceita([{ produtoId: "cesta", quantidade: "1", posicao: 2, exibirFicha: false }])).toEqual([{ produtoId: "cesta", quantidade: "1", posicao: 2, exibirFicha: false }]);
+    expect(() => validarProdutosReceita([{ produtoId: "cesta", quantidade: "1", posicao: -1 }])).toThrow(/Posição/);
+    expect(validarProdutosReceita([{ produtoId: "cesta", quantidade: 2 }])).toEqual([{ produtoId: "cesta", quantidade: "2", posicao: null, exibirFicha: true }]);
     for (const quantidade of ["0", "-1", "1.2345", "abc", "", "1e3", "1234567"]) expect(() => validarProdutosReceita([{ produtoId: "cesta", quantidade }])).toThrow();
     expect(() => validarProdutosReceita([{ produtoId: "cesta", quantidade: "1" }, { produtoId: "cesta", quantidade: "2" }])).toThrow("repetidos");
     expect(() => validarProdutosReceita(Array.from({ length: 21 }, (_, i) => ({ produtoId: `p${i}`, quantidade: "1" })))).toThrow("lista inválida");
     expect(() => validarProdutosReceita([{ produtoId: "", quantidade: "1" }])).toThrow();
     const entrada = { id: "", versao: 0, nome: "Grazing", especificacao: null, descricao: null, tipo: "PADRAO", codigo: null, unidade: "UN", fotoUrl: null, observacoes: null, modoPreparo: null, ativo: true, categorias: [], grupos: [], preco: "909", componentes: [] };
     expect(validarProduto(entrada).produtosReceita).toEqual([]);
-    expect(validarProduto({ ...entrada, produtosReceita: [{ produtoId: "cesta", quantidade: "1" }] }).produtosReceita).toEqual([{ produtoId: "cesta", quantidade: "1" }]);
+    expect(validarProduto({ ...entrada, produtosReceita: [{ produtoId: "cesta", quantidade: "1" }] }).produtosReceita).toMatchObject([{ produtoId: "cesta", quantidade: "1" }]);
   });
   it("percorre o grafo de receitas para ciclo e profundidade", () => {
     const arestas = [{ produtoId: "festa", componenteId: "grazing" }, { produtoId: "grazing", componenteId: "cesta" }];

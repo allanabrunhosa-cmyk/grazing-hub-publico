@@ -50,7 +50,7 @@ export type ProdutoEntrada = {
   preco: string;
   componentes: { insumoId: string; quantidade: string; unidade: string; observacaoPorcao?: string | null; porcao?: PorcaoComposicao | null; exibirFicha?: boolean }[];
   /** Produtos prontos dentro da receita. Os ingredientes continuam no cadastro de cada um. */
-  produtosReceita?: { produtoId: string; quantidade: string }[];
+  produtosReceita?: { produtoId: string; quantidade: string; posicao?: number | null; exibirFicha?: boolean }[];
 };
 export const CAMPOS_FISCAIS = ["ncm", "cest", "origem", "cfop", "csosn", "cstIcms", "pis", "cofins", "ipi", "fcp", "ean", "unidadeTributavel", "observacoes"] as const;
 export const CAMPOS_FISCAIS_ADICIONAIS = ["cEnq", "cBenef", "cstIbsCbs", "cClassTrib"] as const;
@@ -270,7 +270,10 @@ export function validarProdutosReceita(entrada: unknown): NonNullable<ProdutoEnt
   const itens = lista(entrada, "Produtos da receita", LIMITE_PRODUTOS_RECEITA).map(valor => {
     const r = objeto(valor), quantidade = typeof r.quantidade === "number" ? String(r.quantidade) : texto(r.quantidade, "Quantidade do produto na receita", 12, true).replace(",", ".");
     if (!QUANTIDADE_PRODUTO_RECEITA.test(quantidade) || Number(quantidade) <= 0) throw new ErroCadastroVenda("Quantidade do produto na receita: informe um número positivo com até três casas decimais.");
-    return { produtoId: texto(r.produtoId, "Produto da receita", 100, true), quantidade };
+    const posicao = r.posicao == null ? null : Number(r.posicao);
+    if (posicao != null && (!Number.isInteger(posicao) || posicao < 0 || posicao > 200)) throw new ErroCadastroVenda("Posição do produto na receita inválida.");
+    if (r.exibirFicha != null && typeof r.exibirFicha !== "boolean") throw new ErroCadastroVenda("Exibição do produto na ficha inválida.");
+    return { produtoId: texto(r.produtoId, "Produto da receita", 100, true), quantidade, posicao, exibirFicha: r.exibirFicha !== false };
   });
   semDuplicados(itens.map(i => i.produtoId), "Produtos da receita");
   return itens;

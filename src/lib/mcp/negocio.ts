@@ -87,7 +87,7 @@ export const ADAPTADORES_MCP: Record<NomeNegocioMcp, AdaptadorMcp> = {
     const entrada = { ...Object.fromEntries(Object.entries(atual).filter(([k])=>k in ProdutoMcp.shape)), classificacoes: [classificacaoComercial(atual)], preco: atual.preco.toString(), categorias: atual.categorias.map(c=>c.categoriaId),
       grupos: atual.grupos.map(g=>({ grupoId:g.grupoId, usarPadrao:g.usarPadrao, minimo:g.minimo, maximo:g.maximo, opcoesExcluidas:g.opcoesExcluidas, ajustesOpcoes:g.ajustesOpcoes ?? [] })),
       componentes: atual.componentes.map(c=>({ insumoId:c.insumoId, quantidade:c.quantidade.toString(), unidade:c.unidade, observacaoPorcao:c.observacaoPorcao, porcao:c.porcao, exibirFicha:c.exibirFicha })),
-      produtosReceita: atual.produtosReceita.map(r=>({ produtoId:r.componenteId, quantidade:r.quantidade.toFixed() })), ...d };
+      produtosReceita: atual.produtosReceita.map(r=>({ produtoId:r.componenteId, quantidade:r.quantidade.toFixed(), posicao:r.posicao, exibirFicha:r.exibirFicha })), ...d };
     return { id: await cadastros.salvarProduto(entrada, sessao) };
   },
   produtos_disponibilidade: async (d, { sessao }) => cadastros.alterarSituacaoProduto(string(d, "id"), numero(d, "versao"), d.ativo as boolean, sessao),

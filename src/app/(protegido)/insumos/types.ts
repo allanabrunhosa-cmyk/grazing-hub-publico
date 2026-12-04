@@ -4,7 +4,7 @@ import type { PorcaoComposicao } from "@/lib/insumos/porcoes";
 
 export type SimpleOption = { id: string; nome: string };
 
-export type InsumoOption = { id: string; nome: string; especificacao?: string | null; tipo: TipoProdutoGlobal; unidade: UnidadeMedida; custoMedio?: number; custoUnitario?: number | null };
+export type InsumoOption = { id: string; nome: string; especificacao?: string | null; tipo: TipoProdutoGlobal; unidade: UnidadeMedida; custoMedio?: number; custoUnitario?: number | null; /** Subtítulo na busca; com algum grupo informado a lista é agrupada. */ grupo?: string; /** Produto pronto usado como ingrediente (receita de produto comercial). */ produto?: boolean; descricao?: string | null };
 
 export type InsumoCriado = {
   id: string;
@@ -20,6 +20,8 @@ export type InsumoCriado = {
 export type ComponenteRow = {
   componenteId: string;
   nome: string;
+  /** Produto pronto na receita: sem porção, sempre em unidades. */
+  produto?: boolean;
   especificacao?: string | null;
   categoriaNome?: string | null;
   tipo: TipoProdutoGlobal;
