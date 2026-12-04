@@ -62,7 +62,7 @@ export function FeedChatgpt({ situacao, editar, endereco, wooConfigurado, proteg
     </div>}
 
     <Card size="sm"><CardHeader><CardTitle>Última geração</CardTitle></CardHeader><CardContent>
-      {!geracao ? <p className="text-sm text-muted-foreground">Ainda não gerado neste servidor. A agenda gera cerca de 1 minuto depois de o HUB iniciar, e a primeira leitura do ChatGPT também gera na hora.</p>
+      {!geracao ? <p className="text-sm text-muted-foreground">Ainda não gerado neste servidor. Depois de uma publicação, a agenda gera cerca de 1 minuto após a primeira visita ao HUB, e a primeira leitura do ChatGPT também gera na hora.</p>
         : <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
           <Dado rotulo="Gerado em" valor={dataHora(geracao.geradoEm)} apoio={geracao.origem === "manual" && geracao.autor ? `Por ${geracao.autor}` : ORIGENS[geracao.origem]} />
           <Dado rotulo="Itens no feed" valor={String(geracao.incluidos)} apoio={`${geracao.produtosSimples} produtos simples e ${geracao.variacoes} variações de ${geracao.grupos} produtos`} />

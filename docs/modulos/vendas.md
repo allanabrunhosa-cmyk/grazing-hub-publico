@@ -290,7 +290,8 @@ Feed do ChatGPT (`/vendas/canais/chatgpt`): ver exige `vendas.produtos`; Gerar a
   configurada, responde 404.
 - O arquivo fica no disco do servidor (`FEED_CHATGPT_DIR`, padrão: pasta temporária), sem
   banco nem migration. Uma publicação nova começa sem arquivo: a agenda gera cerca de 1 min
-  após a partida e a primeira leitura do ChatGPT também gera antes de responder.
+  após a primeira requisição atendida (o `next start` chama o `register` nesse momento,
+  conferido em 04/12) e a primeira leitura do ChatGPT também gera antes de responder.
   Falha mantém o arquivo anterior e aparece na tela.
 - Agenda dentro do próprio servidor (`src/instrumentation.ts`): confere a cada 15 min e
   gera uma vez por dia depois das 5h de São Paulo; após falha espera 1 h.

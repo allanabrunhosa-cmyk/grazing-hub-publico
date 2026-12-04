@@ -8,7 +8,7 @@ type Ambiente = Record<string, string | undefined>;
 
 /**
  * O feed é um arquivo derivado do site: fica no disco do servidor, sem banco nem migration.
- * Uma publicação nova começa sem arquivo e a geração refaz tudo em segundos (agenda e primeira leitura).
+ * Uma publicação nova começa sem arquivo e a geração refaz tudo em segundos (agenda e primeira leitura do feed).
  */
 
 export const NOME_ARQUIVO_FEED = "products.jsonl.gz";

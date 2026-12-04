@@ -1,5 +1,6 @@
 /**
- * Chamado uma vez quando o servidor do Next inicia. Só agenda; não pode atrasar a partida.
+ * Chamado uma vez por servidor do Next (no `next start`, na primeira requisição atendida).
+ * Só agenda; não pode atrasar a resposta.
  * O import fica dentro do `if` (padrão do guia de instrumentation do Next 16) para o pacote
  * edge descartar o código que usa módulos do Node.
  */
