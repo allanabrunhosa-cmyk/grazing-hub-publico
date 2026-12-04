@@ -16,6 +16,13 @@ import type { AdaptadorMcp } from "./negocio";
 import { consultarProdutos } from "@/lib/vendas/consultas";
 import { custoComposicaoProduto, percentualCmv } from "@/lib/vendas/cmv";
 const id = (d: Record<string, unknown>) => d.id as string;
+/** O cadastro fiscal comercial não é a fonte da emissão. Sem classificação ativa na estrutura
+ * fiscal, a nota acusa "classificação individual ausente"; o conector avisa em vez de calar. */
+const AVISO_EMISSAO_FISCAL = "Este cadastro fiscal é somente comercial e não é usado na emissão. O produto ainda não tem classificação fiscal ativa: a nota fiscal ficará bloqueada até um responsável salvar a aba Fiscal do produto (Produtos → Fiscal) no sistema.";
+async function situacaoEmissaoFiscal(produtoId: string) {
+  const classificado = await prisma.versaoEstruturaFiscal.count({ where: { tipo: "CLASSIFICACAO", chave: produtoId, status: "ATIVO" } }) > 0;
+  return classificado ? { emissaoFiscal: "CLASSIFICADO" as const } : { emissaoFiscal: "SEM_CLASSIFICACAO" as const, aviso: AVISO_EMISSAO_FISCAL };
+}
 const versao = (d: Record<string, unknown>) => d.versao as number;
 const ativos = (d: Record<string, unknown>) => d.ativo as boolean;
 const semReferencia = (d: Record<string, unknown>) => Object.fromEntries(Object.entries(d).filter(([k]) => !["id", "versao", "revisao"].includes(k)));
@@ -48,9 +55,10 @@ export const ADAPTADORES_CADASTROS: Record<NomeCadastrosMcp, AdaptadorMcp> = {
   },
   complementos_disponibilidade: (d, a) => servicos.alterarStatusCadastroVenda("GRUPO", id(d), versao(d), ativos(d), a.sessao),
   complementos_excluir: (d, a) => servicos.excluirCadastroVenda("GRUPO", id(d), versao(d), a.sessao),
-  fiscal_produto_consultar: async d => { const p = await prisma.produtoVenda.findUnique({ where: { id: id(d) }, select: { id: true, nome: true, versao: true, fiscal: true, fiscalRevisado: true, grupoFiscalId: true } }); if (!p) throw new ErroMcp("invalid_request", 404, "Produto não encontrado."); return p; },
+  fiscal_produto_consultar: async d => { const p = await prisma.produtoVenda.findUnique({ where: { id: id(d) }, select: { id: true, nome: true, versao: true, fiscal: true, fiscalRevisado: true, grupoFiscalId: true } }); if (!p) throw new ErroMcp("invalid_request", 404, "Produto não encontrado."); return { ...p, ...await situacaoEmissaoFiscal(p.id) }; },
   fiscal_produto_atualizar: async (d, a) => { const atual=await prisma.produtoVenda.findUniqueOrThrow({where:{id:id(d)}});
-    return servicos.salvarFiscalProduto(id(d),versao(d),{...(atual.fiscal as object),...(d.fiscal as object)},d.revisado as boolean,a.sessao,Object.hasOwn(d,"grupoFiscalId") ? d.grupoFiscalId as string|null : atual.grupoFiscalId);
+    const salvo = await servicos.salvarFiscalProduto(id(d),versao(d),{...(atual.fiscal as object),...(d.fiscal as object)},d.revisado as boolean,a.sessao,Object.hasOwn(d,"grupoFiscalId") ? d.grupoFiscalId as string|null : atual.grupoFiscalId);
+    return { ...salvo, ...await situacaoEmissaoFiscal(salvo.id) };
   },
   fiscal_grupos_consultar: async d => { const { c, where, take, skip } = consulta(d); const [r, n] = await Promise.all([prisma.grupoFiscalVenda.findMany({ where, take, skip, orderBy: [{ nome: "asc" }, { id: "asc" }] }), prisma.grupoFiscalVenda.count({ where })]); return pagina(c, r, n); },
   fiscal_grupo_criar: (d, a) => servicos.salvarGrupoFiscal({ id: "", versao: 0, nome: d.nome as string, ativo: ativos(d), fiscal: d.fiscal }, a.sessao).then(id => ({ id })),
