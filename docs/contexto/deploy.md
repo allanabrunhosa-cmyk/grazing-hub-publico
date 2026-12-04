@@ -11,7 +11,7 @@ documental não exige deploy; push em main também publica, portanto não o faze
 
 ## Fontes e limites
 
-- `Dockerfile`: Node 22, npm ci, prisma generate, build webpack. Na reconciliação
+- `Dockerfile`: Node 22, npm ci, prisma generate, build Turbopack. Na reconciliação
   fiscal de 14/10, a partida verifica o plano de migrations antes de prisma migrate
   deploy e npm start. O código ainda está na branch de trabalho; não foi publicado.
   `next.config.ts` recebe deploymentId gerado no build.

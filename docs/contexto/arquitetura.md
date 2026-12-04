@@ -3,9 +3,14 @@
 Fonte conferida em 23/09/2026: package.json, Dockerfile e caminhos abaixo.
 Versões exatas ficam no lockfile, não devem ser duplicadas em cada mapa.
 
-- Aplicação única Next.js App Router / React / TypeScript. Desenvolvimento com Turbopack;
-  build de produção webpack. Node 22 no Docker. Não aplicar convenções de outra versão
+- Aplicação única Next.js App Router / React / TypeScript. Desenvolvimento e build de
+  produção com Turbopack. Node 22 no Docker. Não aplicar convenções de outra versão
   do Next sem consultar o guia local relevante.
+- Compilador: TypeScript 7 (`typescript`), usado por `tsc` e pelo `next build`. Ele ainda
+  não expõe a API JavaScript; quem precisa dela importa o alias `typescript-6`
+  (`eslint.config.mjs`, `scripts/regras-design.mjs`, `scripts/aplicar-guardas-acesso.mjs`,
+  `testes/permissoes/fronteiras.test.ts`). Rota não pode reexportar `dynamic` e demais
+  configurações de segmento: o Turbopack exige declaração literal no próprio arquivo.
 - PostgreSQL via Prisma e adapter-pg; [contratos de banco](banco-de-dados.md).
 - Páginas servidoras consultam/serializam dados; componentes clientes recebem DTOs.
   Mutações usam Server Actions, normalmente retorno `{ erro }` ou resultado.

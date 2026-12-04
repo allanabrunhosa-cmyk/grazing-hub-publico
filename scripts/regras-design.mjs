@@ -1,4 +1,4 @@
-import ts from "typescript";
+import ts from "typescript-6";
 import { posix } from "node:path";
 
 /** Regras de apresentação; não inspeciona valores de domínio, XML, ZPL ou cálculos. */

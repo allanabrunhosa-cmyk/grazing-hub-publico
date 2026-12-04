@@ -1,6 +1,22 @@
+import Module from "node:module";
 import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
+
+// O projeto compila com TypeScript 7, que ainda não expõe a API JavaScript do
+// compilador. O typescript-eslint (via eslint-config-next) depende dessa API e
+// recusa a versão 7, então o lint a recebe do alias `typescript-6`.
+// Remover quando o typescript-eslint aceitar a versão instalada em `typescript`.
+const resolverOriginal = Module._resolveFilename;
+Module._resolveFilename = function (pedido, ...resto) {
+  const redirecionado =
+    pedido === "typescript" || pedido.startsWith("typescript/")
+      ? pedido.replace(/^typescript/, "typescript-6")
+      : pedido;
+  return resolverOriginal.call(this, redirecionado, ...resto);
+};
+
+// Importação dinâmica: precisa ocorrer depois do redirecionamento acima.
+const { default: nextVitals } = await import("eslint-config-next/core-web-vitals");
+const { default: nextTs } = await import("eslint-config-next/typescript");
 
 const eslintConfig = defineConfig([
   ...nextVitals,
