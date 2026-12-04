@@ -1,5 +1,19 @@
 # Fiscal
 
+## Produto criado pelo conector sem classificação fiscal — 04/12/2026
+
+`fiscal_produto_atualizar` (MCP) grava só o cadastro fiscal comercial (`ProdutoVenda.fiscal`), que
+**não** é a fonte da emissão: o motor usa a classificação e as regras da estrutura fiscal
+(`VersaoEstruturaFiscal`), criadas pela aba Fiscal do produto (`salvarFiscalSimples`). Produto
+criado só pelo conector fica com aparência de configurado e a nota acusa "classificação
+individual ausente". O conector agora devolve `emissaoFiscal` e um `aviso` em
+`fiscal_produto_consultar`/`fiscal_produto_atualizar` (`mcp/cadastros.ts`). Pendente: ferramenta
+do conector que aplique a configuração na estrutura fiscal (exige definir natureza e kit).
+
+Caso real: pedido 142 (canal Giuliana Flores). Cinco produtos simples receberam a classificação
+com os valores do próprio cadastro por `scripts/fiscal-classificacao-produtos-giuliana.ts`.
+Kits e produtos sem origem ou sem dados fiscais ficaram para o responsável.
+
 ## Notas recebidas pelo MCP — 03/12/2026
 
 A conexão MCP executa as ações desta tela (manifestar, aceitar, corrigir, tratar, conciliar

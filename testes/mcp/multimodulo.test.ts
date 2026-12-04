@@ -415,8 +415,8 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
       await executar("produtos_disponibilidade",{id:produtoId,versao:3,ativo:false});
       await executar("catalogo_ordenar_produtos",{categoriaId,itens:[{id:produtoId,versao:4}]});
       const atual=await s.banco.produtoVenda.findUniqueOrThrow({where:{id:produtoId}});
-      await executar("fiscal_produto_consultar",{id:produtoId});
-      await executar("fiscal_produto_atualizar",{id:produtoId,versao:atual.versao,fiscal:{},revisado:false,grupoFiscalId:null});
+      expect(await executar("fiscal_produto_consultar",{id:produtoId})).toMatchObject({emissaoFiscal:"SEM_CLASSIFICACAO",aviso:expect.stringContaining("não é usado na emissão")});
+      expect(await executar("fiscal_produto_atualizar",{id:produtoId,versao:atual.versao,fiscal:{},revisado:false,grupoFiscalId:null})).toMatchObject({emissaoFiscal:"SEM_CLASSIFICACAO"});
       const gcat=await executar("complementos_categoria_criar",{nome:"Grupo fictício",ativo:true}), grupoCatId=gcat.id as string;
       await executar("complementos_categoria_atualizar",{id:grupoCatId,versao:1,nome:"Grupo revisado",ativo:true});
       await executar("complementos_categoria_disponibilidade",{id:grupoCatId,versao:2,ativo:false});
