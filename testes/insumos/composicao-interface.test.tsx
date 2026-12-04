@@ -189,8 +189,8 @@ it("exibe custo da porção multiplicando custo unitário pela quantidade", () =
   expect(within(lista).queryByRole("textbox", { name: /Custo médio/ })).toBeNull();
 });
 
-it("limita a receita a 15 ingredientes", () => {
-  const itens: ComponenteRow[] = Array.from({ length: 15 }, (_, indice) => ({
+it("limita a receita a 20 ingredientes", () => {
+  const itens: ComponenteRow[] = Array.from({ length: 20 }, (_, indice) => ({
     componenteId: `ingrediente-${indice + 1}`,
     nome: `Ingrediente ${indice + 1}`,
     tipo: "INSUMO",
@@ -199,7 +199,7 @@ it("limita a receita a 15 ingredientes", () => {
     observacaoPorcao: null,
   }));
   render(<ComposicaoPicker candidatos={candidatos} itens={itens} onChange={() => {}} />);
-  expect(screen.getByText("Ingredientes: 15/15")).toBeTruthy();
+  expect(screen.getByText("Ingredientes: 20/20")).toBeTruthy();
   expect((screen.getByRole("combobox", { name: "Ingrediente" }) as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByRole("button", { name: "Adicionar ingrediente" }) as HTMLButtonElement).disabled).toBe(true);
 });

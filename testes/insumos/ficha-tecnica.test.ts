@@ -10,7 +10,7 @@ it("gera ficha técnica A4 com ingredientes, porções, passos e validades", () 
     tipo: "PRODUTO_INTERMEDIARIO",
     rendimentoQuantidade: 2,
     rendimentoUnidade: "KG",
-    componentes: Array.from({ length: 16 }, (_, indice) => ({ componenteId: `ingrediente-${indice + 1}`, nome: indice === 0 ? "Açúcar" : `Ingrediente ${indice + 1}`, especificacao: indice === 0 ? "Cristal fino" : null, tipo: "INSUMO" as const, unidade: "KG" as const, quantidade: 0.2, observacaoPorcao: indice === 0 ? "2 colheres" : null })),
+    componentes: Array.from({ length: 21 }, (_, indice) => ({ componenteId: `ingrediente-${indice + 1}`, nome: indice === 0 ? "Açúcar" : `Ingrediente ${indice + 1}`, especificacao: indice === 0 ? "Cristal fino" : null, tipo: "INSUMO" as const, unidade: "KG" as const, quantidade: 0.2, observacaoPorcao: indice === 0 ? "2 colheres" : null })),
     modoPreparo: Array.from({ length: 11 }, (_, indice) => indice === 0 ? "Misture bem" : indice === 1 ? "Leve para gelar" : `Passo ${indice + 1}`),
     etiquetaHabilitada: true,
     validadeRefrigeradoDias: 3,
@@ -27,8 +27,8 @@ it("gera ficha técnica A4 com ingredientes, porções, passos e validades", () 
   expect(html).toContain("0,2 kg");
   expect(html).toContain("2 colheres");
   expect(html).toContain("Misture bem");
-  expect(html).toContain("Ingrediente 15");
-  expect(html).not.toContain("Ingrediente 16");
+  expect(html).toContain("Ingrediente 20");
+  expect(html).not.toContain("Ingrediente 21");
   expect(html).toContain("Passo 10");
   expect(html).not.toContain("Passo 11");
   expect(html).toContain('class="conteudo"');
