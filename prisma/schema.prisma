@@ -723,6 +723,8 @@ model AtendimentoAcessoDelegado {
   usuarioId String
   autorizacaoId String
   expiraEm DateTime
+  /// Hash do único pedido de escrita autorizado; nulo em tokens de leitura.
+  pedidoHash String?
   createdAt DateTime @default(now())
   @@index([expiraEm])
 }

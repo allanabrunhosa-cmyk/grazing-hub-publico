@@ -6,6 +6,7 @@ import { ErroPermissao } from "@/lib/permissoes/servidor";
 import { permitirEfeitoPendenteMcp } from "./efeito-pendente";
 import { EXECUTORES_NOTAS, type DesfechoEfeito } from "./notas-efeitos";
 import { EXECUTORES_RH } from "./rh-efeitos";
+import { EXECUTORES_ATENDIMENTO } from "./atendimento-efeitos";
 
 // Efeito externo de operação confirmada (SEFAZ e ações com transações próprias).
 // 1) O adaptador, dentro da transação da operação, só valida e enfileira: prévia e
@@ -14,7 +15,7 @@ import { EXECUTORES_RH } from "./rh-efeitos";
 //    efeito roda UMA vez. Nunca há reenvio automático: resultado desconhecido vira
 //    INCERTO e pede conferência da nota antes de nova proposta.
 export type SituacaoEfeito = { id: string; estado: "PENDENTE" | "EM_ANDAMENTO" | "CONCLUIDO" | "FALHOU" | "INCERTO"; mensagem: string } & Record<string, unknown>;
-const EXECUTORES: Record<string, (d: Record<string, unknown>, c: { operacaoId: string }) => Promise<DesfechoEfeito>> = { ...EXECUTORES_NOTAS, ...EXECUTORES_RH };
+const EXECUTORES: Record<string, (d: Record<string, unknown>, c: { operacaoId: string }) => Promise<DesfechoEfeito>> = { ...EXECUTORES_NOTAS, ...EXECUTORES_RH, ...EXECUTORES_ATENDIMENTO };
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
 const INCERTO = "O resultado não pôde ser confirmado. Consulte o registro (por exemplo notas_detalhar ou a consulta do módulo) antes de tentar de novo; nada é reenviado automaticamente.";
 

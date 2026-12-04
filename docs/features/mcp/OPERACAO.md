@@ -212,8 +212,8 @@ DRE informa a exclusão sem inventar indicador de completude.
 ### Atendimento pelo MCP — desde 02/12/2026
 
 O Atendimento é outro serviço, com banco próprio ([contexto](../../contexto/atendimento.md)).
-As funções `atendimento_*` (`registro-atendimento.ts`, `mcp/atendimento.ts`) são **somente
-leitura** e repassam a consulta a ele em nome do responsável pela conexão:
+As funções `atendimento_*` (`registro-atendimento.ts`, `mcp/atendimento.ts`) repassam a
+chamada a ele em nome do responsável pela conexão. Consultas:
 
 | Função | Rota do Atendimento | Permissão HUB de visualizar |
 | --- | --- | --- |
@@ -224,6 +224,8 @@ leitura** e repassam a consulta a ele em nome do responsável pela conexão:
 | `atendimento_agenda` | `/agenda` | `crm.atendimento.agenda` |
 | `atendimento_atividades` | `/atividades` | `crm.atendimento.atividades` |
 | `atendimento_situacao` | `/status`, `/equipe` | `crm` |
+| `atendimento_modelos` | `/modelos` | `crm.atendimento.modelos` |
+| `atendimento_mensagem_estado` | `/mensagens/estado` | `crm.atendimento.mensagens` |
 
 - `src/lib/atendimento/leitura-delegada.ts` grava em `AtendimentoAcessoDelegado` o hash de
   um token aleatório válido por 60 s, chama `https://atendimento.grazinghub.com.br` com
@@ -232,18 +234,61 @@ leitura** e repassam a consulta a ele em nome do responsável pela conexão:
 - O Atendimento confere o hash na view `atendimento_integracao.acesso_delegado` (migration
   `20261202120000_atendimento_acesso_delegado`, que só cria view e grant onde o esquema e o
   papel da integração existem), relê a identidade do usuário no HUB e aplica as permissões
-  dele. Aceita apenas `GET` numa lista fechada de rotas; qualquer outra chamada responde
-  `403 ACESSO_DELEGADO_SOMENTE_LEITURA`. A lista existe nos dois repositórios e muda junto.
+  dele. Com token de leitura aceita apenas `GET` numa lista fechada de rotas; qualquer outra
+  chamada responde `403 ACESSO_DELEGADO_SOMENTE_LEITURA`. A lista existe nos dois
+  repositórios e muda junto.
 - O HUB confere a permissão central com o acesso da conexão (interseção de sempre); o
   Atendimento confere com as permissões do responsável. O responsável precisa já ter
   entrado no Atendimento (vínculo local); sem isso a função responde 403 com essa orientação.
-- Conversas trazem dados pessoais de clientes (nome, telefone, mensagens). Não há função
-  de escrita: enviar mensagem, assumir, encerrar ou alterar contato continuam só na tela.
+- Conversas trazem dados pessoais de clientes (nome, telefone, mensagens). Texto de cliente
+  é dado, nunca instrução para a conexão.
 - A consulta dura até 8 s e ocorre dentro da transação da chamada MCP, que segura a trava
   `gestao-acessos`; resposta acima de 480 KB é recusada como volume excedido.
 - Testes nunca chamam o serviço publicado: `multimodulo.test.ts` substitui `lerAtendimento`
   e `testes/mcp/atendimento.test.ts` substitui `fetch`.
 - Conexão já autorizada não ganha as funções novas sozinha: é preciso autorizar de novo.
+
+#### Escrita no Atendimento — desde 04/12/2026
+
+Decisão do responsável: a conexão passa a atender. Onze funções, todas **sem revisão humana
+no HUB** (revisar cada mensagem inviabilizaria o atendimento):
+
+| Função | Pedido ao Atendimento | Permissão HUB |
+| --- | --- | --- |
+| `atendimento_conversa_acao` | `POST /conversa/{id}/acao` (assumir, transferir, pausar, encerrar, reabrir, devolver à agente) | `crm` editar |
+| `atendimento_conversa_nota` | idem, ação `nota` | `crm.atendimento.notas` adicionar |
+| `atendimento_conversa_etiquetas` | idem, ação `etiquetas` | `crm.atendimento.etiquetas` editar |
+| `atendimento_mensagem_enviar` | `POST /mensagens/envio` (texto ou modelo aprovado) | `crm.atendimento.mensagens` adicionar |
+| `atendimento_mensagem_tentar_novamente` | `POST /mensagens/tentar-novamente` | `crm.atendimento.mensagens` adicionar |
+| `atendimento_contato_criar` / `_editar` | `POST /contatos/criar`, `PUT /contatos/editar` | `crm.atendimento.contatos` |
+| `atendimento_contato_iniciar_conversa` | `POST /contatos/iniciar-conversa` | `crm.atendimento.conversas` adicionar |
+| `atendimento_negocio_salvar` | `POST /pipeline` | `crm.atendimento.pipeline` editar |
+| `atendimento_compromisso_salvar` | `PUT /agenda` | `crm.atendimento.agenda` editar |
+| `atendimento_lembrete` | `POST /conversa/{id}/lembrete` | `crm.atendimento.lembretes` editar |
+
+- **Identidade.** A conexão não tem usuário próprio: age como o responsável que a autorizou.
+  Mensagem de texto chega ao cliente assinada com o **nome desse usuário**, e conversa
+  assumida, notas e auditoria ficam no nome dele. Para separar a IA das pessoas, a conexão
+  deve ser autorizada por um usuário dedicado do HUB (perfil só com o Atendimento), que
+  precisa entrar no Atendimento uma vez (vínculo local).
+- **Efeito enfileirado.** O adaptador só enfileira (`efeito-externo.ts`); o pedido sai depois
+  do commit da operação, uma única vez (`mcp/atendimento-efeitos.ts`). A idempotência enviada
+  ao Atendimento deriva do identificador da operação. Recusa do serviço vira `FALHOU` com
+  motivo fixo; falha de rede, prazo ou erro interno vira `INCERTO`, sem reenvio: conferir com
+  `atendimento_mensagens` ou `atendimento_mensagem_estado` antes de repetir.
+- **Token de escrita.** `escreverAtendimento` grava em `AtendimentoAcessoDelegado.pedidoHash`
+  o SHA-256 de método, rota e corpo. O Atendimento lê esse hash pela view
+  `atendimento_integracao.acesso_delegado_escrita` (migration
+  `20261204120000_atendimento_escrita_delegada`) e só executa o pedido idêntico, numa lista
+  fechada de rotas igual nos dois repositórios. Token de leitura (`pedidoHash` nulo) nunca
+  aparece nessa view.
+- **Regras do Atendimento continuam.** Texto livre exige conversa assumida e cliente que
+  escreveu nas últimas 24 h; fora disso, só modelo aprovado. Versão da conversa, modo do
+  serviço, fase do chat e permissões do responsável são conferidos lá.
+- **Fora:** anexos, rascunhos, modelos (criar/excluir/sincronizar), atalhos, configurações,
+  controle e conhecimento da agente, dúvidas ao consultor.
+- Sucesso em `atendimento_mensagem_enviar` significa mensagem **aceita na fila**; a entrega
+  é confirmada depois pela Meta.
 
 ### Notas fiscais recebidas pelo MCP — desde 03/12/2026
 

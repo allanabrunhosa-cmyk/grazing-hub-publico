@@ -961,6 +961,43 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
     expect(proposta.estado).toBe("AGUARDANDO_APROVACAO"); expect(await s.banco.rhConfiguracao.count()).toBe(0);
     for (const nome of ["rh_cargo_salvar", "rh_colaboradores", "rh_admissoes", "rh_desligamentos", "rh_folgas", "rh_configuracao", "rh_plantao", "rh_escala"]) sucessos.add(nome);
   }, 60000);
+  it("Atendimento: a escrita sai uma vez, depois do commit, com token amarrado ao pedido", async () => {
+    const access = await token(FUNCOES_NEGOCIO_MCP.map(f => f.escopo)), conversaId = randomUUID();
+    const pedidos: { rota: string; metodo: string; corpo: Record<string, unknown>; hashGravado: string | null; operacoesNoMomento: number }[] = [];
+    let resposta: () => Response = () => Response.json({ id: "x", mensagemId: "mensagem-ficticia", estado: "pendente" }, { status: 202 });
+    const buscar = vi.fn(async (url: URL | string, o: RequestInit = {}) => {
+      const u = new URL(String(url)), texto = String(o.body ?? ""), bearer = String((o.headers as Record<string, string>).authorization).replace("Bearer ", "");
+      const linha = await s.banco.atendimentoAcessoDelegado.findUnique({ where: { tokenHash: createHash("sha256").update(bearer).digest("hex") } });
+      expect(linha?.pedidoHash).toBe(createHash("sha256").update(`${o.method}
+${u.pathname.replace("/api/atendimento/operacao", "")}
+`).update(texto).digest("hex"));
+      pedidos.push({ rota: u.pathname.replace("/api/atendimento/operacao", ""), metodo: String(o.method), corpo: JSON.parse(texto), hashGravado: linha?.pedidoHash ?? null, operacoesNoMomento: await s.banco.mcpOperacao.count({ where: { ferramenta: "atendimento_mensagem_enviar", estado: "EXECUTADA" } }) });
+      return resposta();
+    });
+    vi.stubGlobal("fetch", buscar);
+    try {
+      const key = chave(), dados = { conversaId, versao: 4, texto: "Mensagem fictícia" };
+      const enviado = await chamada("atendimento_mensagem_enviar", { chave: key, dados }, access);
+      expect(enviado).toMatchObject({ estado: "OK", dados: { efeito: { estado: "CONCLUIDO", mensagemId: "mensagem-ficticia" } } });
+      // O pedido só saiu com a operação já confirmada no banco, e o token foi apagado.
+      expect(pedidos).toHaveLength(1); expect(pedidos[0]).toMatchObject({ rota: "/mensagens/envio", metodo: "POST", operacoesNoMomento: 1, corpo: { conversaId, versao: 4, tipo: "text", texto: "Mensagem fictícia" } });
+      expect(await s.banco.atendimentoAcessoDelegado.count()).toBe(0);
+      const repetida = await chamada("atendimento_mensagem_enviar", { chave: key, dados }, access);
+      expect(repetida.dados).toEqual(enviado.dados); expect(pedidos).toHaveLength(1);
+      const efeitoId = (enviado.dados as { efeito: { id: string } }).efeito.id;
+      expect(await s.banco.mcpEfeitoExterno.findUniqueOrThrow({ where: { operacaoId: efeitoId } })).toMatchObject({ estado: "CONCLUIDO", entrada: {}, ferramenta: "atendimento_mensagem_enviar" });
+      // Recusa de regra do Atendimento vira FALHOU com motivo fixo.
+      resposta = () => Response.json({ erro: "OPERACAO_ASSUMIR_OBRIGATORIO" }, { status: 409 });
+      const recusada = await chamada("atendimento_mensagem_enviar", { chave: chave(), dados }, access);
+      expect(recusada.dados).toMatchObject({ efeito: { estado: "FALHOU", mensagem: expect.stringContaining("Assuma a conversa") } });
+      // Sem resposta confiável o resultado fica INCERTO e nada é reenviado.
+      resposta = () => { throw new Error("prazo"); };
+      const incerta = await chamada("atendimento_conversa_acao", { chave: chave(), dados: { conversaId, versao: 4, acao: "assumir" } }, access);
+      expect(incerta.dados).toMatchObject({ efeito: { estado: "INCERTO" } }); expect(pedidos).toHaveLength(3);
+      expect(pedidos[2]).toMatchObject({ rota: `/conversa/${conversaId}/acao`, corpo: { acao: "assumir", versao: 4 } });
+      sucessos.add("atendimento_mensagem_enviar"); sucessos.add("atendimento_conversa_acao");
+    } finally { vi.unstubAllGlobals(); }
+  }, 60000);
   it("compras e produção física usam recebimento, ficha técnica e correção existentes", async () => {
     await comClienteTeste(async executar => {
       const materia = await executar("insumos_criar", { nome: "Matéria-prima fictícia", tipo: "INSUMO", unidade: "KG", custoMedio: "3.00" }), insumoId = materia.id as string;
