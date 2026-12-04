@@ -610,3 +610,16 @@ Validação local na branch `claude/mcp-manifestar-notas-20261203`: testes unit�
 aprovação, nenhum na proposta nem na repetição) e as mesmas 16 falhas de
 `multimodulo.test.ts` já existentes na `main` (serialização de BigInt na prévia e endereço
 de cobrança da fixture).
+
+### Escrita no Atendimento pelo MCP — 04/12/2026
+
+Decisão do responsável: autorizar a conexão a escrever e atender, por um usuário dedicado do
+HUB (o nome dele é a assinatura que o cliente lê). Branch `claude/mcp-atendimento-escrita-20261204`:
+onze funções de escrita e duas consultas novas, descritas em [OPERACAO](OPERACAO.md), mais a
+migration aditiva `20261204120000_atendimento_escrita_delegada`. Depende da versão do
+Atendimento que aceita o token de escrita (repositório `atendimento-grazing-publico`, branch
+`claude/escrita-delegada-20261204`); com a versão anterior as escritas respondem `FALHOU`
+sem efeito. Sem revisão humana no HUB. Validação: `testes/mcp/atendimento.test.ts` e caso de
+ponta a ponta em banco local `_teste` com o Atendimento simulado. Nenhuma mensagem real foi
+enviada para testar. Criar o usuário dedicado e autorizar a conexão por ele é passo do
+responsável (cadastro de usuários e senha não passam pelo MCP).
