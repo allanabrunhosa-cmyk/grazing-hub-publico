@@ -34,7 +34,7 @@ export const ProdutoMcp = z.object({ id: IdMcp.optional(), versao: VersaoMcp.opt
   novoVinculoComplemento: z.object({ grupoId: IdMcp, preco: DinheiroMcp }).strict().nullable().optional(),
   pausasComplementos: z.array(z.object({ opcaoId: IdMcp, ativo: z.boolean(), grupos: z.array(z.object({ id: IdMcp, versao: VersaoMcp }).strict()).max(100) }).strict()).max(100).optional(),
   // Produtos prontos dentro da receita (ex.: Cesta de pães na Grazing para 10). Os ingredientes vêm do cadastro de cada um.
-  produtosReceita: z.array(z.object({ produtoId: IdMcp, quantidade: z.string().regex(/^\d{1,6}(\.\d{1,3})?$/) }).strict()).max(20).default([]),
+  produtosReceita: z.array(z.object({ produtoId: IdMcp, quantidade: z.string().regex(/^\d{1,6}(\.\d{1,3})?$/), posicao: z.number().int().min(0).max(200).nullable().optional(), exibirFicha: z.boolean().optional() }).strict()).max(20).default([]),
   preco: DinheiroMcp, componentes: z.array(ComponenteMcp).max(100).default([]), tempoPreparoMinutos: z.number().int().min(0).max(10080).nullable().optional(), tipoEmbalagemId: IdMcp.nullable().optional(), slotsEntrega: z.number().int().min(0).max(1000).nullable().optional(),
   classificacoes: z.array(z.enum(["PRINCIPAL", "COMPLEMENTO"])).length(1).optional(),
 }).strict();

@@ -589,6 +589,8 @@ model ProdutoReceitaVenda {
   componente ProdutoVenda @relation("ProdutoUsadoEmReceita", fields: [componenteId], references: [id], onDelete: Restrict)
   quantidade Decimal @db.Decimal
   ordem Int @default(0)
+  posicao Int?
+  exibirFicha Boolean @default(true)
   @@unique([produtoId, componenteId])
   @@index([componenteId])
 }

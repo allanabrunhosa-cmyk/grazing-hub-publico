@@ -49,7 +49,7 @@ describe.skipIf(process.env.VENDAS_BANCO_TESTE !== "1")("Produto dentro da recei
     expect(await linhas(grazing)).toEqual([[queijo, "0.2", "KG", null], [pao, "3", "UN", cesta], [queijo, "0.07", "KG", cesta]]);
     const salvo = await consultado(grazing);
     expect(salvo.componentes.map(c => [c.insumoId, c.quantidade])).toEqual([[queijo, "0.2"]]);
-    expect(salvo.produtosReceita).toEqual([{ produtoId: cesta, quantidade: "1" }]);
+    expect(salvo.produtosReceita).toEqual([{ produtoId: cesta, quantidade: "1", posicao: null, exibirFicha: true }]);
     const base = await consultarProdutos();
     expect(custoComposicaoProduto(salvo, base.insumos, base.produtos)).toBeCloseTo(0.2 * 50 + 3 * 4 + 0.07 * 50);
     expect(await sim.prisma.movimentacaoEstoque.count()).toBe(0);

@@ -32,7 +32,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { LinhaComplemento } from "../catalogo/linha-complemento";
 import { composicaoDaOpcao, precosOpcoes, ehComplemento } from "@/lib/vendas/complementos";
 import { ComposicaoProduto } from "./composicao-produto";
-import { ProdutosReceita } from "./produtos-receita";
 
 import { ListaOrdenavel } from "../lista-ordenavel";
 import { Campo, Texto, Check, Vazio, CabecalhoVendas, EditorVenda, classeSelecao } from "../componentes";
@@ -204,9 +203,9 @@ function EditorProduto({ inicial, dados: dadosOriginais, fechar, adicionarCatalo
       <p className="text-xs text-muted-foreground">{Number(d.preco) > 0 ? "Preço cadastrado" : configuracaoObrigatoriaPaga ? "Preço formado pelas escolhas obrigatórias" : "Preço zero sem escolha obrigatória paga: produto indisponível para venda"}</p>
     </div>
     <div hidden={aba !== "composicao"} data-secao="composicao" className="space-y-4">
-      <p className="text-sm text-muted-foreground">Todos os ingredientes entram no custo e no consumo de estoque. Arraste para ordenar e desmarque os itens que não devem aparecer na ficha de montagem.</p>
-      <ComposicaoProduto componentes={d.componentes} insumos={dados.insumos} mudar={componentes => campo("componentes",componentes)} podeCadastrarInsumo={podeCadastrarInsumo} />
-      <ProdutosReceita produtoId={d.id} receita={d.produtosReceita ?? []} componentes={d.componentes} produtos={dados.produtos} insumos={dados.insumos} mudar={produtosReceita => campo("produtosReceita", produtosReceita)} />
+      <p className="text-sm text-muted-foreground">Todos os ingredientes entram no custo e no consumo de estoque. Um produto pronto, como a cesta de pães de uma Grazing, entra na mesma lista e acompanha a receita do cadastro dele. Arraste para ordenar e desmarque os itens que não devem aparecer na ficha de montagem.</p>
+      <ComposicaoProduto componentes={d.componentes} insumos={dados.insumos} mudar={componentes => campo("componentes",componentes)} podeCadastrarInsumo={podeCadastrarInsumo}
+        receita={{ produtoId: d.id ?? "", itens: d.produtosReceita ?? [], produtos: dados.produtos, mudar: (componentes, produtosReceita) => setD(a => ({ ...a, componentes, produtosReceita })) }} />
       {classificacaoComercial(d) === "PRINCIPAL" && <><h3 className="text-sm font-semibold">Complementos</h3>
       <p className="text-xs text-muted-foreground">Defina os limites na própria linha. Abra o complemento para escolher os itens e arraste para ordenar.</p>
       <MultiselecaoCombobox opcoes={dados.grupos.filter(g => g.ativo || d.grupos.some(v => v.grupoId === g.id)).map((g, ordem) => ({ g, ordem })).sort((a, b) => ORDEM_TIPO_COMPLEMENTO.indexOf(tipoComplemento(a.g.tipo)) - ORDEM_TIPO_COMPLEMENTO.indexOf(tipoComplemento(b.g.tipo)) || a.ordem - b.ordem).map(({ g }) => { const quantidade = g.opcoes.filter(o => o.ativo).length; return { id:g.id, nome:g.nome, grupo:`${ROTULO_TIPO_COMPLEMENTO[tipoComplemento(g.tipo)]} · ${dados.categoriasGrupos.find(c => c.id === g.categoriaId)?.nome ?? "Sem categoria"}`, descricao:`${quantidade} ${quantidade === 1 ? "item" : "itens"}${g.ativo ? "" : " · inativo"}` }; })} selecionadosIds={d.grupos.map(v => v.grupoId)} aoMudar={ids => campo("grupos",[...d.grupos.filter(v => ids.includes(v.grupoId)),...ids.filter(id => !d.grupos.some(v => v.grupoId === id)).flatMap(id => { const g = dados.grupos.find(g => g.id === id); return g ? [vincularGrupo(g)] : []; })])} placeholder="Buscar complementos..." ariaLabel="Complementos" mostrarChips={false} />

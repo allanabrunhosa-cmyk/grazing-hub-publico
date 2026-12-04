@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InputComSufixo } from "@/components/ui/input-com-sufixo";
-import { Combobox, ComboboxContent, ComboboxItem } from "@/components/ui/combobox";
+import { Combobox, ComboboxCollection, ComboboxContent, ComboboxGroup, ComboboxGroupLabel, ComboboxItem } from "@/components/ui/combobox";
 import { CadastroRapidoInsumoDialog } from "@/components/cadastro-rapido-insumo-dialog";
 import { unidadeMedidaAbreviada } from "@/lib/labels";
 import type { ComponenteRow, InsumoCriado, InsumoOption } from "./types";
@@ -37,11 +37,14 @@ export function ComposicaoPicker({ candidatos, itens, onChange, disabled, podeCa
   const atingiuLimite = itens.length >= MAXIMO_INGREDIENTES_PREPARACAO;
   const candidatosDisponiveis: InsumoOption[] = useMemo(() => [...candidatos, ...criados.filter(c => !candidatos.some(i => i.id === c.id)).map(c => ({ ...c, tipo: "INSUMO" as const, custoMedio: c.custoMedio, custoUnitario: c.custoMedio }))], [candidatos, criados]);
   const opcoes = useMemo(() => candidatosDisponiveis.filter(c => !itens.some(i => i.componenteId === c.id)).map(criarOpcao), [candidatosDisponiveis, itens]);
+  const agrupado = candidatos.some(c => c.grupo);
+  const grupos = useMemo(() => [...new Set(opcoes.map(o => o.grupo ?? "Insumos"))].map(nome => ({ nome, items: opcoes.filter(o => (o.grupo ?? "Insumos") === nome) })), [opcoes]);
+  const itemOpcao = (i: OpcaoIngrediente) => <ComboboxItem key={i.value} value={i} className="py-2"><IdentificacaoInsumo nome={i.nome} className="min-w-0 flex-1" nomeClassName="truncate font-medium" /><span className="shrink-0 text-xs text-muted-foreground">{i.produto ? i.descricao ?? "Produto" : unidadeMedidaAbreviada[i.unidade]}</span></ComboboxItem>;
   const calculada = porcao ? calcularPorcao(porcao) : validarQuantidadePorcao(quantidade);
   const quantidadeEfetiva = "erro" in calculada ? null : calculada.quantidade;
   const descricao = "observacaoPorcao" in calculada && typeof calculada.observacaoPorcao === "string" ? calculada.observacaoPorcao : undefined;
   const candidato = candidatosDisponiveis.find(c => c.id === selecionado?.value);
-  const draft: ComponenteRow | null = candidato && quantidadeEfetiva ? { componenteId: candidato.id, nome: candidato.nome, tipo: candidato.tipo, unidade: candidato.unidade, quantidade: Number(quantidadeEfetiva), observacaoPorcao: null } : null;
+  const draft: ComponenteRow | null = candidato && quantidadeEfetiva ? { componenteId: candidato.id, nome: candidato.nome, tipo: candidato.tipo, unidade: candidato.unidade, quantidade: Number(quantidadeEfetiva), observacaoPorcao: null, produto: candidato.produto } : null;
 
   function limpar() { setSelecionado(null); setQuantidade(""); setPorcao(null); }
   function mudarPorcaoRascunho(referencia: PorcaoComposicao) {
@@ -51,7 +54,7 @@ export function ComposicaoPicker({ candidatos, itens, onChange, disabled, podeCa
   }
   function adicionar() {
     if (disabled || atingiuLimite || !candidato || !quantidadeEfetiva) return;
-    const item: ComponenteRow = { componenteId: candidato.id, nome: candidato.nome, especificacao: candidato.especificacao, tipo: candidato.tipo, unidade: candidato.unidade, quantidade: Number(quantidadeEfetiva), quantidadePorcao: quantidadeEfetiva, custoUnitario: candidato.custoUnitario ?? candidato.custoMedio ?? null, observacaoPorcao: null };
+    const item: ComponenteRow = { componenteId: candidato.id, nome: candidato.nome, especificacao: candidato.especificacao, tipo: candidato.tipo, unidade: candidato.unidade, quantidade: Number(quantidadeEfetiva), quantidadePorcao: quantidadeEfetiva, custoUnitario: candidato.custoUnitario ?? candidato.custoMedio ?? null, observacaoPorcao: null, produto: candidato.produto };
     onChange([...itens, porcao ? aplicarPorcao(item, porcao) : item]);
     limpar();
   }
@@ -73,16 +76,16 @@ export function ComposicaoPicker({ candidatos, itens, onChange, disabled, podeCa
     <div className="grid items-start gap-2 @xl:grid-cols-[minmax(8rem,1fr)_3.5rem_6.5rem_6rem_3.5rem_var(--ds-controle-altura)]">
       <div className="min-w-0 space-y-1.5">
         <span className="block text-xs font-medium">Ingrediente</span>
-        <Combobox items={opcoes} itemToStringLabel={i => i.nome} itemToStringValue={i => i.id} value={selecionado} onValueChange={v => { setSelecionado(v as OpcaoIngrediente | null); setQuantidade(""); setPorcao(null); }} disabled={disabled || atingiuLimite}>
-          <CampoBuscaInsumo selecionado={selecionado} placeholder="Buscar ingrediente..." ariaLabel="Ingrediente" />
+        <Combobox items={agrupado ? grupos : opcoes} itemToStringLabel={i => i.nome} itemToStringValue={i => i.id} value={selecionado} onValueChange={v => { setSelecionado(v as OpcaoIngrediente | null); setQuantidade(""); setPorcao(null); }} disabled={disabled || atingiuLimite}>
+          <CampoBuscaInsumo selecionado={selecionado} placeholder={agrupado ? "Buscar ingrediente ou produto..." : "Buscar ingrediente..."} ariaLabel="Ingrediente" />
           <ComboboxContent className="w-[min(32rem,var(--available-width))] min-w-[min(var(--anchor-width),var(--available-width))]">
-            {(i: OpcaoIngrediente) => <ComboboxItem key={i.value} value={i} className="py-2"><IdentificacaoInsumo nome={i.nome} className="min-w-0 flex-1" nomeClassName="truncate font-medium" /><span className="shrink-0 text-xs text-muted-foreground">{unidadeMedidaAbreviada[i.unidade]}</span></ComboboxItem>}
+            {agrupado ? (g: { nome: string; items: OpcaoIngrediente[] }) => <ComboboxGroup key={g.nome} items={g.items}><ComboboxGroupLabel className="pt-2 font-semibold">{g.nome}</ComboboxGroupLabel><ComboboxCollection>{itemOpcao}</ComboboxCollection></ComboboxGroup> : itemOpcao}
           </ComboboxContent>
         </Combobox>
       </div>
       <div className="min-w-0 space-y-1.5">
         <span className="block text-xs font-medium">Porção</span>
-        <CampoNumeroPorcoes insumoId={selecionado?.value ?? ""} unidade={selecionado?.unidade ?? "UN"} referencia={porcao} onChange={p => p ? mudarPorcaoRascunho(p) : setPorcao(null)} ariaLabel="Quantidade de porções" disabled={disabled || atingiuLimite} />
+        <CampoNumeroPorcoes insumoId={selecionado?.produto ? "" : selecionado?.value ?? ""} unidade={selecionado?.unidade ?? "UN"} referencia={porcao} onChange={p => p ? mudarPorcaoRascunho(p) : setPorcao(null)} ariaLabel="Quantidade de porções" disabled={disabled || atingiuLimite || !!selecionado?.produto} />
       </div>
       <div className="min-w-0 space-y-1.5"><span className="block text-xs font-medium">Descrição</span><Input value={descricao ?? ""} readOnly disabled={disabled} placeholder="—" aria-label="Descrição da porção do ingrediente" title={descricao} /></div>
       <div className="min-w-0 space-y-1.5">
@@ -102,15 +105,15 @@ export function ComposicaoPicker({ candidatos, itens, onChange, disabled, podeCa
         const resultado = item.porcao && calcularPorcao(item.porcao);
         const descricaoPorcao = resultado ? "erro" in resultado ? "" : resultado.observacaoPorcao : item.observacaoPorcao ?? "";
         const quantidadeExibida = resultado && "erro" in resultado ? "" : item.quantidadePorcao !== undefined ? item.quantidadePorcao.replace(".", ",") : item.quantidade ? textoQuantidade(item.quantidade).replace(".", ",") : "";
-        return <div role="listitem" key={item.componenteId} className="grid items-start gap-2 rounded-md border bg-background px-2 py-2 text-sm @xl:grid-cols-[minmax(8rem,1fr)_3.5rem_6.5rem_6rem_3.5rem_var(--ds-controle-altura)]">
+        return <div role="listitem" key={item.componenteId} data-produto-pronto={item.produto ? "" : undefined} className={`grid items-start gap-2 rounded-md border px-2 py-2 text-sm @xl:grid-cols-[minmax(8rem,1fr)_3.5rem_6.5rem_6rem_3.5rem_var(--ds-controle-altura)] ${item.produto ? "border-primary/20 bg-primary/5" : "bg-background"}`}>
           <div className="flex min-h-[var(--ds-controle-altura)] min-w-0 items-center gap-1" title={item.nome}>
-            {alca}<div className="flex min-w-0 flex-1 items-center gap-3"><IdentificacaoInsumo nome={item.nome} especificacao={exibirEspecificacao ? item.especificacao : undefined} className="min-w-0 flex-1" nomeClassName="line-clamp-2 font-medium" especificacaoClassName="truncate" />
+            {alca}<div className="flex min-w-0 flex-1 items-center gap-3"><IdentificacaoInsumo nome={item.nome} especificacao={exibirEspecificacao ? item.especificacao : undefined} className="min-w-0 flex-1" nomeClassName="line-clamp-2 font-medium" especificacaoClassName="truncate" />{item.produto && <span className="shrink-0 rounded-[var(--ds-botao-raio)] border border-primary/20 bg-primary/10 px-2 py-0.5 text-[11px] text-primary">Produto</span>}
               {configurarFicha && <Button type="button" data-dialogo-altera variant="ghost" size="icon-sm" aria-label={`Exibir ${item.nome} na ficha técnica`} aria-pressed={item.exibirFicha !== false} title={`FM — Ficha de montagem ${item.exibirFicha !== false ? "ativada" : "desativada"}. Inclui o ingrediente na ficha técnica; não altera estoque ou custo.`} className={`text-[11px] ${item.exibirFicha !== false ? "bg-success-bg text-success" : "text-muted-foreground"}`} disabled={disabled} onClick={() => onChange(itens.map(i => i.componenteId === item.componenteId ? { ...i, exibirFicha: i.exibirFicha === false } : i))}>FM</Button>}
             </div>
           </div>
           <div className="min-w-0 space-y-1">
             <span className="block text-[10px] uppercase text-muted-foreground @xl:hidden">Porção</span>
-            <CampoNumeroPorcoes insumoId={item.componenteId} unidade={atual?.unidade ?? item.unidade} referencia={item.porcao} onChange={p => onChange(itens.map(i => i.componenteId === item.componenteId ? p ? aplicarPorcao(i, p) : { ...i, porcao: null, observacaoPorcao: null } : i))} ariaLabel={`Quantidade de porções de ${item.nome}`} disabled={disabled} />
+            {item.produto ? <Input value="" readOnly disabled placeholder="—" aria-label={`Porção de ${item.nome}: não se aplica a produto`} /> : <CampoNumeroPorcoes insumoId={item.componenteId} unidade={atual?.unidade ?? item.unidade} referencia={item.porcao} onChange={p => onChange(itens.map(i => i.componenteId === item.componenteId ? p ? aplicarPorcao(i, p) : { ...i, porcao: null, observacaoPorcao: null } : i))} ariaLabel={`Quantidade de porções de ${item.nome}`} disabled={disabled} />}
           </div>
           <div className="min-w-0 space-y-1">
             <span className="block text-[10px] uppercase text-muted-foreground @xl:hidden">Descrição</span>

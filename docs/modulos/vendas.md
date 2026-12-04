@@ -282,9 +282,12 @@ independente e continua visível. A especificação própria do produto comercia
 
 ### Produto dentro da receita de outro produto
 
-Desde 04/12/2026 a aba Receita tem a seção **Produtos na receita** (`produtos/produtos-receita.tsx`):
-um produto pronto, como a Cesta de pães, entra com quantidade na receita de outro, como a
-Grazing para 10. `ProdutoReceitaVenda` guarda só a referência e a quantidade; os ingredientes
+Desde 04/12/2026 um produto pronto, como a Cesta de pães, entra com quantidade na receita de
+outro, como a Grazing para 10. Ele é uma linha da própria lista de ingredientes
+(`produtos/composicao-produto.tsx` sobre `ComposicaoPicker`): a busca separa Insumos,
+Preparações e Produtos por subtítulo e a linha do produto usa o tom `primary` com a etiqueta
+Produto, sem porção. `ProdutoReceitaVenda.posicao` guarda o índice na lista unificada (nulo =
+ao final) e `exibirFicha` controla a ficha de montagem; a ficha segue a mesma ordem. `ProdutoReceitaVenda` guarda só a referência e a quantidade; os ingredientes
 vêm sempre do cadastro do produto referenciado.
 
 - Pedidos, estoque, BI e fiscal leem `ComponenteProdutoVenda`. Por isso os ingredientes
@@ -306,7 +309,8 @@ vêm sempre do cadastro do produto referenciado.
 - Pedidos já confirmados mantêm o snapshot; a mudança vale para os próximos. A fotografia
   técnica fiscal passa a incluir os insumos herdados, então mudar a receita do produto
   incluído altera o hash dos produtos que o usam.
-- Migration aditiva `20261204150000_produto_na_receita`: a unicidade `produtoId+insumoId`
+- Migrations aditivas `20261204150000_produto_na_receita` e
+  `20261204190000_produto_receita_posicao_ficha` (posição e ficha): a unicidade `produtoId+insumoId`
   virou índice único parcial apenas para linhas diretas. Testes:
   `testes/vendas/produto-na-receita.test.ts` e `produto-na-receita-integracao.test.ts`;
   prévia `testes/visual/vendas.html?receita`, referência visual Em revisão.

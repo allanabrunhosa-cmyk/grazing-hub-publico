@@ -58,7 +58,7 @@ export async function gravarProdutosReceita(tx: Banco, produtoId: string, receit
   if ([...new Set(arestas.map(a => a.produtoId))].some(id => alturaReceita(id, arestas, memo) > PROFUNDIDADE_RECEITA)) throw new ErroCadastroVenda(`A receita encadeia mais de ${PROFUNDIDADE_RECEITA} níveis de produto dentro de produto.`);
 
   await tx.produtoReceitaVenda.deleteMany({ where: { produtoId } });
-  if (receita.length) await tx.produtoReceitaVenda.createMany({ data: receita.map((r, ordem) => ({ produtoId, componenteId: r.produtoId, quantidade: r.quantidade, ordem })) });
+  if (receita.length) await tx.produtoReceitaVenda.createMany({ data: receita.map((r, ordem) => ({ produtoId, componenteId: r.produtoId, quantidade: r.quantidade, ordem, posicao: r.posicao ?? null, exibirFicha: r.exibirFicha !== false })) });
   await derivar(tx, produtoId);
 
   // Quem usa este produto recebe a receita nova. Altura crescente garante que um
