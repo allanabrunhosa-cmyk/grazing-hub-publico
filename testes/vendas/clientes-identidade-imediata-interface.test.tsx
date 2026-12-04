@@ -92,7 +92,7 @@ describe("aviso de identidade no preenchimento", () => {
     expect(email().validity.customError).toBe(false);
     await esperarConsulta();
     expect(gerais().getByRole("textbox", { name: "Nome Completo *" })).toHaveProperty("value", "Pessoa Fictícia");
-    expect(gerais().getByRole("textbox", { name: "Telefone *" })).toHaveProperty("value", "+55 (11) 99999-1234");
+    expect(gerais().getByRole("textbox", { name: "Telefone" })).toHaveProperty("value", "+55 (11) 99999-1234");
   });
   it("informa falha sem apresentar cadastro livre ou remover o preenchimento", async () => {
     sim.pedido.mockRejectedValue(new Error("Falha sintética"));

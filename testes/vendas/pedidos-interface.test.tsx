@@ -457,7 +457,7 @@ describe("Novo Pedido sem janelas sobrepostas", () => {
     render(<ModalNovoPedido><EditorPedido dados={dadosFormulario} capacidades={capacidades} emDialogo /></ModalNovoPedido>);
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
     for (const nome of ["Informações gerais", "Cobrança", "Entrega", "Pedido"]) expect(screen.getByRole("heading", { name: nome })).toBeTruthy();
-    for (const nome of ["Nome Completo *", "CPF", "E-mail", "Data de nasc.", "Telefone *"]) expect(screen.getAllByLabelText(nome)[0]).toBeTruthy();
+    for (const nome of ["Nome Completo *", "CPF", "E-mail", "Data de nasc.", "Telefone"]) expect(screen.getAllByLabelText(nome)[0]).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Novo cliente" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Salvar novo cliente" })).toBeNull();
     for (const titulo of ["Informações gerais", "Cobrança", "Entrega", "Pedido"]) expect(screen.getByRole("heading", { name: titulo }).closest(".rounded-2xl")).toBeNull();
@@ -487,7 +487,7 @@ describe("Novo Pedido sem janelas sobrepostas", () => {
     expect(valor("Nome Fantasia *")).toBe("Cliente Fictício"); expect(screen.queryByLabelText("Nome *")).toBeNull();
     expect(valor("CNPJ")).toBe("12.345.678/0001-90"); expect(valor("Razão social")).toBe("Empresa Fictícia");
     expect(valor("E-mail")).toBe("cliente@example.invalid"); expect(valor("Data de nasc.")).toBe("2000-01-01");
-    expect(screen.queryByLabelText("DDD *")).toBeNull(); expect(valor("Telefone *")).toBe("+55 (11) 99999-0000");
+    expect(screen.queryByLabelText("DDD *")).toBeNull(); expect(valor("Telefone")).toBe("+55 (11) 99999-0000");
     expect(screen.getByText("Dados preenchidos pelo cadastro selecionado.")).toBeTruthy();
     const entrega = within(screen.getByRole("heading", { name: "Entrega" }).closest("section")!);
     fireEvent.change(entrega.getByLabelText("Nome Completo"), { target: { value: "Destinatária Fictícia" } });
@@ -508,7 +508,7 @@ describe("Novo Pedido sem janelas sobrepostas", () => {
     render(<EditorPedido dados={dadosFormulario} capacidades={capacidades} />);
     fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "novo@example.invalid" } });
     await escolherTipo();
-    for (const [nome, texto] of [["Nome Completo *", "Novo Fictício"], ["Telefone *", "11999990000"]]) fireEvent.change(screen.getAllByLabelText(nome)[0], { target: { value: texto } });
+    for (const [nome, texto] of [["Nome Completo *", "Novo Fictício"], ["Telefone", "11999990000"]]) fireEvent.change(screen.getAllByLabelText(nome)[0], { target: { value: texto } });
     const secao = within(screen.getByRole("heading", { name: "Cobrança" }).closest("section")!);
     vi.mocked(buscarCepPedidoAction).mockResolvedValueOnce({ endereco: { logradouro: "Rua Fictícia", bairro: "Centro", cidade: "São Paulo", uf: "SP" } });
     for (const [nome, texto] of [["CEP", "01001000"], ["Número", "10"], ["Complemento (opcional)", "Casa"]]) fireEvent.change(secao.getByLabelText(nome), { target: { value: texto } });
@@ -576,6 +576,7 @@ describe("Novo Pedido sem janelas sobrepostas", () => {
     fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "incompleto@example.invalid" } });
     await escolherTipo();
     fireEvent.change(screen.getAllByLabelText("Nome Completo *")[0], { target: { value: "Não salvo" } });
+    fireEvent.change(screen.getAllByLabelText("Telefone")[0], { target: { value: "1199" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar orçamento" }));
     await screen.findByText("Informe DDI do Brasil, DDD e telefone com oito ou nove dígitos.");
     expect(criarRascunhoPedidoAction).not.toHaveBeenCalled();
@@ -584,16 +585,16 @@ describe("Novo Pedido sem janelas sobrepostas", () => {
     render(<EditorPedido dados={dadosFormulario} capacidades={capacidades} />);
     await escolherTipo();
     fireEvent.change(screen.getAllByLabelText("Nome Completo *")[0], { target: { value: "Novo" } });
-    fireEvent.change(screen.getByLabelText("Telefone *"), { target: { value: "1133334444" } });
-    expect(valor("Telefone *")).toBe("+55 (11) 3333-4444");
-    fireEvent.change(screen.getByLabelText("Telefone *"), { target: { value: "+55 (11) 3333-44445" } });
-    expect(valor("Telefone *")).toBe("+55 (11) 33334-4445");
-    fireEvent.change(screen.getByLabelText("Telefone *"), { target: { value: "+55 (11) 333344445" } });
-    expect(valor("Telefone *")).toBe("+55 (11) 3333-4444");
-    fireEvent.change(screen.getByLabelText("Telefone *"), { target: { value: "+55 (21) 97658-6412" } });
-    expect(valor("Telefone *")).toBe("+55 (21) 97658-6412");
+    fireEvent.change(screen.getAllByLabelText("Telefone")[0], { target: { value: "1133334444" } });
+    expect(valor("Telefone")).toBe("+55 (11) 3333-4444");
+    fireEvent.change(screen.getAllByLabelText("Telefone")[0], { target: { value: "+55 (11) 3333-44445" } });
+    expect(valor("Telefone")).toBe("+55 (11) 33334-4445");
+    fireEvent.change(screen.getAllByLabelText("Telefone")[0], { target: { value: "+55 (11) 333344445" } });
+    expect(valor("Telefone")).toBe("+55 (11) 3333-4444");
+    fireEvent.change(screen.getAllByLabelText("Telefone")[0], { target: { value: "+55 (21) 97658-6412" } });
+    expect(valor("Telefone")).toBe("+55 (21) 97658-6412");
     fireEvent.click(screen.getByRole("button", { name: "Limpar cliente" }));
-    expect(valor("Nome Completo *")).toBe(""); expect(valor("Telefone *")).toBe("");
+    expect(valor("Nome Completo *")).toBe(""); expect(valor("Telefone")).toBe("");
   });
   it("restringe CPF a dígitos e exige formato válido para e-mail informado", async () => {
     render(<EditorPedido dados={dadosFormulario} capacidades={capacidades} />);

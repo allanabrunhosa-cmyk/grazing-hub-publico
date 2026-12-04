@@ -47,7 +47,7 @@ describe("interface de cadastros de Vendas", () => {
     await usuarioCliente.click(await screen.findByRole("option", { name: "Pessoa Física" }));
     const cobrancaCliente = within(screen.getByRole("group", { name: "Principal" }));
     fireEvent.change(screen.getAllByRole("textbox", { name: "Nome Completo *" })[0], { target: { value: "Cliente fictício" } });
-    fireEvent.change(screen.getByRole("textbox", { name: "Telefone *" }), { target: { value: "11999991234" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Telefone" }), { target: { value: "11999991234" } });
     const cep = cobrancaCliente.getByRole("textbox", { name: "CEP *" });
     fireEvent.change(cep, { target: { value: "01001000" } });
     expect(cep).toHaveProperty("value", "01001-000");

@@ -654,6 +654,10 @@ exclui o próprio cadastro, mas conserva documentos reservados por aliases. Falh
 de consulta informa a limitação; a validação definitiva ao salvar permanece.
 [Escopo e evidências](../features/pedidos/ENTREGA-IDENTIDADE-20261020.md).
 
+**Telefone opcional — 04/12/2026.** O telefone do cliente deixou de ser obrigatório em Clientes, Pedidos e MCP
+(`informacoesClientePedido` em `src/lib/vendas/cliente-pedido.ts`). Vazio grava `null`; preenchido continua exigindo
+DDI do Brasil, DDD e oito ou nove dígitos. Telefones de cobrança e de entrega não mudaram.
+
 A migration `20261019180000_clientes_identidade_email` consolida identidades exatas com auditoria, conserva aliases e move somente o vínculo cadastral dos pedidos e de seus rascunhos. Snapshots e valores permanecem intactos. Crédito existente, identidade ambígua ou cobranças acima do limite abortam toda a operação. Índices, triggers e a tabela técnica SQL `ClienteIdentidadeSerializacao` protegem concorrência, inclusive snapshots Repeatable Read. A tabela não contém dados pessoais nem é um cadastro Prisma.
 
 Importação histórica e iFood resolvem fontes antigas para a raiz. Fontes e contatos mantêm sua proveniência; a consulta agrega os contatos ativos dos aliases. A busca de Pedidos aceita nome, e-mail e CPF/CNPJ. Consulta CNPJ aceita colagem mascarada e aproveita resposta parcial com aviso. [Contrato e validação](../features/clientes-identidade-email/SPEC.md).
