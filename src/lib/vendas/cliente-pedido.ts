@@ -12,8 +12,9 @@ function informacoesClientePedido(entrada: ClienteEntrada) {
   if (entrada.tipo === "PF" && !nome) throw new ErroCadastroVenda("Informe o Nome Completo.");
   if (entrada.tipo === "PJ" && !entrada.nome?.trim()) throw new ErroCadastroVenda("Informe o nome fantasia.");
   const telefone = (entrada.telefone ?? "").replace(/\D/g, "");
-  if (!/^55\d{10,11}$/.test(telefone)) throw new ErroCadastroVenda("Informe DDI do Brasil, DDD e telefone com oito ou nove dígitos.");
-  return { ...entrada, nome: entrada.tipo === "PF" ? nome : entrada.nome, telefone: `+${telefone}` };
+  // Telefone é opcional; preenchido, precisa estar completo.
+  if ((entrada.telefone ?? "").trim() && !/^55\d{10,11}$/.test(telefone)) throw new ErroCadastroVenda("Informe DDI do Brasil, DDD e telefone com oito ou nove dígitos.");
+  return { ...entrada, nome: entrada.tipo === "PF" ? nome : entrada.nome, telefone: telefone ? `+${telefone}` : null };
 }
 function conferirCobrancaCliente(enderecos: ClienteEntrada["enderecos"]) {
   if (!Array.isArray(enderecos) || !enderecos.length || enderecos.length > LIMITE_COBRANCAS_CLIENTE) throw new ErroCadastroVenda(`Cadastre de um a ${LIMITE_COBRANCAS_CLIENTE} endereços de cobrança.`);

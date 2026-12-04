@@ -89,7 +89,7 @@ it("exige tipo e vincula Nome Completo e CPF das Informações gerais à Princip
   await usuario.click(screen.getByRole("combobox", { name: "Tipo de cliente" }));
   await usuario.click(await screen.findByRole("option", { name: "Pessoa Física" }));
   fireEvent.change(texto("Nome Completo *"), { target: { value: "Ana Fictícia" } });
-  fireEvent.change(texto("Telefone *"), { target: { value: "11999991234" } });
+  fireEvent.change(texto("Telefone"), { target: { value: "11999991234" } });
   expect(alterar.mock.lastCall?.[0]).toMatchObject({ nome: "Ana Fictícia", telefone: "+5511999991234" });
   const geral = informacoesGerais(), principal = cobrancaPrincipal();
   fireEvent.change(geral.getByLabelText("CPF"), { target: { value: "12345678909" } });
@@ -137,7 +137,7 @@ it("preserva dados legados e fixa Principal enquanto remove só a cobrança esco
   const inicial: ClienteEntrada = { ...novoClienteVenda(), tipoEscolhido: true, id: "cliente-ficticio", versao: 2, nome: "Cliente Legado", primeiroNome: null, sobrenome: null, contato: "Contato preservado", observacoes: "Observação preservada", telefone: "+5511999991234", enderecos: [{ ...endereco, nome: "Cobrança", numero: "10" }, { ...endereco, nome: "Empresa", numero: "20" }] };
   render(<Formulario inicial={inicial} alterar={alterar} />);
   expect(texto("Nome Completo *").value).toBe("Cliente Legado");
-  fireEvent.change(texto("Telefone *"), { target: { value: "+55 (21) 99999-1234" } });
+  fireEvent.change(texto("Telefone"), { target: { value: "+55 (21) 99999-1234" } });
   expect(alterar.mock.lastCall?.[0]).toMatchObject({ nome: "Cliente Legado", primeiroNome: null, sobrenome: null, contato: "Contato preservado", enderecos: inicial.enderecos });
   await escolherCobranca("Cobrança 2");
   fireEvent.click(screen.getByRole("button", { name: "Remover cobrança 2" }));

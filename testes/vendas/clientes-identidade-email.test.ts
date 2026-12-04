@@ -33,6 +33,12 @@ describe("identidade canônica por e-mail", () => {
     expect(() => validarClienteNovoPedido({ ...entrada, email: null, documento: "" })).toThrow(/e-mail ou o CPF\/CNPJ/);
     expect(() => validarClienteNovoPedido({ ...entrada, tipo: "PJ", email: null, documento: "12345678901" })).toThrow(/e-mail ou o CPF\/CNPJ/);
   });
+  it("aceita cadastro sem telefone e recusa telefone incompleto", () => {
+    expect(validarClienteNovoPedido({ ...entrada, telefone: null }).telefone).toBeNull();
+    expect(validarClienteCadastro({ ...entrada, telefone: " " }).telefone).toBeNull();
+    expect(validarClienteNovoPedido(entrada).telefone).toBe("+5511999990000");
+    expect(() => validarClienteNovoPedido({ ...entrada, telefone: "+55119999" })).toThrow(/telefone/);
+  });
   it("não busca documentos de cobranças adicionais para identificar o cliente", async () => {
     const { tx, query } = banco();
     await conferirIdentidadeCliente(tx, { ...entrada, email: null, enderecos: [endereco, { ...endereco, tipo: "PJ", documento: "11222333000181", razaoSocial: "Terceiro" }] });
