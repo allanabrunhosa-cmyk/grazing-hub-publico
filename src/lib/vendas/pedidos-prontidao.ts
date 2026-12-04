@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { precoObrigatorioNaConfiguracao } from "./dominio";
 import { consultarProdutos } from "./consultas";
 import { fatorDaUnidade } from "@/lib/insumos/conversoes";
+import { composicaoEfetiva, pendenciaReceita } from "./receita-produtos";
 
 export function detectarCicloComposicao(id: string, grafo: Map<string, string[]>, caminho = new Set<string>()): boolean {
   if (caminho.has(id)) return true;
@@ -22,8 +23,11 @@ export async function consultarProntidaoProdutos() {
   return dados.produtos.map(p => {
     const problemas: string[] = []; const pendenciasCusto: string[] = [];
     const verificar = (produto: typeof p, prefixo: string) => {
-      if (!produto.componentes.length) problemas.push(`${prefixo}: composição não cadastrada.`);
-      for (const c of produto.componentes) {
+      const pendente = pendenciaReceita(produto, dados.produtos);
+      if (pendente) problemas.push(`${prefixo}: ${pendente}`);
+      const efetivos = composicaoEfetiva(produto, dados.produtos);
+      if (!efetivos.length) problemas.push(`${prefixo}: composição não cadastrada.`);
+      for (const c of efetivos) {
         const i = insumos.find(v => v.id === c.insumoId);
         if (!i?.ativo) { problemas.push(`${prefixo}: insumo ${c.insumoId} ausente/inativo.`); continue; }
         if (!Number.isFinite(Number(c.quantidade)) || Number(c.quantidade) <= 0 || fatorDaUnidade(c.unidade as UnidadeMedida, i.unidade, i.conversoes.map(v => ({ unidade: v.unidade, fator: Number(v.fator) }))) == null) problemas.push(`${prefixo}: ${i.nome} exige quantidade/conversão válida.`);

@@ -13,6 +13,7 @@ import { conferirPreparacaoCliente, prepararClienteParaSalvar } from "./cliente-
 import { alocarCodigoProdutoNaTransacao } from "./codigos-produtos";
 import { agendarVerificacaoRevisaoNcm } from "@/lib/tributacao/revisao-ncm-agenda";
 import { ErroCodigoProduto } from "./codigo-produto";
+import { gravarProdutosReceita, produtosQueUsamNaReceita } from "./receita-produtos-servidor";
 
 export type Autor = { userId: string; nome: string; versao?: number };
 type Banco = Prisma.TransactionClient;
@@ -148,10 +149,10 @@ export async function salvarGrupoNaTransacao(tx: Banco, entrada: unknown, autor:
 }
 export async function salvarProduto(entrada: unknown, autor: Autor, dadosFiscais?: { fiscal: unknown; revisado: boolean; grupoFiscalId: string | null }) {
   if (dadosFiscais && (typeof dadosFiscais.revisado !== "boolean" || (dadosFiscais.grupoFiscalId != null && (typeof dadosFiscais.grupoFiscalId !== "string" || !dadosFiscais.grupoFiscalId || dadosFiscais.grupoFiscalId.length > 100)))) throw new ErroCadastroVenda("Grupo fiscal inválido.");
-  const { id, versao, categorias, grupos, componentes, novoVinculoComplemento, pausasComplementos, ...dados } = validarProduto(entrada);
+  const { id, versao, categorias, grupos, componentes, produtosReceita = [], novoVinculoComplemento, pausasComplementos, ...dados } = validarProduto(entrada);
   const fiscal = dadosFiscais ? validarFiscal(dadosFiscais.fiscal, dadosFiscais.revisado) : undefined;
   const salvo = await transacao(async tx => {
-    const antes = id ? await tx.produtoVenda.findUnique({ where: { id }, include: { categorias: true, grupos: true, componentes: true } }) : null;
+    const antes = id ? await tx.produtoVenda.findUnique({ where: { id }, include: { categorias: true, grupos: true, componentes: true, produtosReceita: true } }) : null;
     conferirVersao(antes, id, versao);
     const fiscalAntesTexto = id ? await lerFiscalTexto(tx, id) : null;
     if (dados.tipoEmbalagemId && !await tx.tipoEmbalagemVenda.count({ where: { id: dados.tipoEmbalagemId, ...(dados.tipoEmbalagemId === antes?.tipoEmbalagemId ? {} : { ativo: true }) } })) throw new ErroCadastroVenda("Escolha um tipo de embalagem ativo existente.");
@@ -235,7 +236,12 @@ export async function salvarProduto(entrada: unknown, autor: Autor, dadosFiscais
       await tx.produtoGrupoVenda.create({ data: { ...g, ajustesOpcoes: fotografia(g.ajustesOpcoes ?? []), ...limitesEfetivos(grupo, g), usarPadrao: grupo.tipo === "EXTRAS", produtoId: depois.id, ordem } });
     }
     for (const [ordem, c] of componentes.entries()) await tx.componenteProdutoVenda.create({ data: { ...c, porcao: c.porcao ?? Prisma.DbNull, unidade: c.unidade as UnidadeMedida, produtoId: depois.id, ordem } });
-    await historicoFiscalJsonb(tx, autor, "PRODUTO", depois.id, antes, await tx.produtoVenda.findUnique({ where: { id: depois.id }, include: { categorias: true, grupos: true, componentes: true } }), fiscalAntesTexto);
+    // Produtos prontos da receita: grava os vínculos, deriva os ingredientes e atualiza quem usa este produto.
+    for (const derivado of await gravarProdutosReceita(tx, depois.id, produtosReceita, antes?.produtosReceita.map(r => r.componenteId) ?? [])) {
+      await tx.produtoVenda.update({ where: { id: derivado.produtoId }, data: { versao: { increment: 1 } } });
+      await historico(tx, autor, "RECEITA_DERIVADA", derivado.produtoId, { origemProdutoId: depois.id, componentes: derivado.antes }, { origemProdutoId: depois.id, componentes: derivado.depois });
+    }
+    await historicoFiscalJsonb(tx, autor, "PRODUTO", depois.id, antes, await tx.produtoVenda.findUnique({ where: { id: depois.id }, include: { categorias: true, grupos: true, componentes: true, produtosReceita: true } }), fiscalAntesTexto);
     return depois.id;
   }, 20000, Boolean(pausasComplementos?.length));
   agendarVerificacaoRevisaoNcm();
@@ -348,6 +354,9 @@ export async function excluirCadastroVenda(tipo: "PRODUTO" | "CATEGORIA" | "GRUP
       conferirVersao(antes, id, versao);
       if (antes!.comoOpcao.length) throw new ErroCadastroVenda("Este produto participa de grupos de complementos. Retire esses vínculos antes de excluí-lo.");
       if (await tx.itemPedidoVenda.count({ where: { produtoId: id } })) throw new ErroCadastroVenda("Este produto já integra pedidos. Inative-o para preservar o histórico comercial.");
+      const usadoEm = await produtosQueUsamNaReceita(tx, id);
+      if (usadoEm.length) throw new ErroCadastroVenda(`Este produto faz parte da receita de ${usadoEm.slice(0, 3).join(", ")}${usadoEm.length > 3 ? " e outros" : ""}. Retire-o dessas receitas antes de excluí-lo.`);
+      await tx.produtoReceitaVenda.deleteMany({ where: { produtoId: id } });
       await tx.produtoCategoriaVenda.deleteMany({ where: { produtoId: id } });
       await tx.produtoGrupoVenda.deleteMany({ where: { produtoId: id } });
       await tx.precoProdutoVenda.deleteMany({ where: { produtoId: id } });
