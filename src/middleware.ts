@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/session-token";
-import { CAMINHO_CONECTOR_ETIQUETAS, CAMINHO_ETIQUETAS, CAMINHO_PEDIDOS, HOST_ETIQUETAS, HOST_ETIQUETAS_LEGADO, HOST_PEDIDOS, caminhoDedicadoPermitido, caminhoPublico, contextoDoHost, recursoEstatico } from "@/lib/hosts";
+import { CAMINHO_CONECTOR_ETIQUETAS, CAMINHO_ETIQUETAS, CAMINHO_FEED_CHATGPT, CAMINHO_PEDIDOS, HOST_ETIQUETAS, HOST_ETIQUETAS_LEGADO, HOST_PEDIDOS, caminhoDedicadoPermitido, caminhoPublico, contextoDoHost, recursoEstatico } from "@/lib/hosts";
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -25,6 +25,15 @@ export async function middleware(request: NextRequest) {
     const resposta = NextResponse.next();
     resposta.headers.set("Cache-Control", "no-store");
     resposta.headers.set("Referrer-Policy", "no-referrer");
+    resposta.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return resposta;
+  }
+  // Feed de produtos do ChatGPT: a rota exige Basic Auth própria a cada leitura.
+  // Não abre sessão de pessoas nem outras páginas; só GET/HEAD e só no host do HUB.
+  if (contexto.identidade === "hub" && pathname === CAMINHO_FEED_CHATGPT) {
+    if (!["GET", "HEAD"].includes(request.method)) return new NextResponse("Método não permitido.", { status: 405, headers: { Allow: "GET, HEAD" } });
+    const resposta = NextResponse.next();
+    resposta.headers.set("Cache-Control", "no-store");
     resposta.headers.set("X-Robots-Tag", "noindex, nofollow");
     return resposta;
   }

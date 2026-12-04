@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,7 @@ type Canal = { id: string; nome: string; versao: number; categoriaDevolucaoId?: 
 export function CanaisVenda({ canais, categorias, editar, deducoes = [] }: { deducoes?: CategoriaOption[]; canais: Canal[]; categorias: CategoriaOption[]; editar: boolean }) {
   const [selecionado, setSelecionado] = useState<Canal | "novo" | null>(null);
   return <div className="space-y-5">
-    <BarraAcoes titulo="Canais de venda" descricao="Identifique a origem das vendas e defina a categoria de receita usada nos novos pedidos de cada canal. Pedidos anteriores conservam sua classificação.">{editar && <Button onClick={() => setSelecionado("novo")}><Plus />Novo canal de venda</Button>}</BarraAcoes>
+    <BarraAcoes titulo="Canais de venda" descricao="Identifique a origem das vendas e defina a categoria de receita usada nos novos pedidos de cada canal. Pedidos anteriores conservam sua classificação."><Button variant="outline" nativeButton={false} role="link" render={<Link href="/vendas/canais/chatgpt" />}>Feed do ChatGPT</Button>{editar && <Button onClick={() => setSelecionado("novo")}><Plus />Novo canal de venda</Button>}</BarraAcoes>
     <Card><CardContent><Table><TableHeader><TableRow><TableHead>Canal</TableHead><TableHead>Categoria de receita</TableHead><TableHead>Ações</TableHead></TableRow></TableHeader><TableBody>
       {canais.map(c => <TableRow key={c.id}><TableCell>{c.nome}</TableCell><TableCell>{c.categoriaReceita?.nome ?? "Categoria não configurada"}</TableCell><TableCell>{editar && <GrupoAcoes alinhamento="inicio"><Button variant="editar" aria-label={`Editar canal ${c.nome}`} onClick={() => setSelecionado(c)} /></GrupoAcoes>}</TableCell></TableRow>)}
       {!canais.length && <TableRow><TableCell colSpan={3}>Nenhum canal cadastrado.</TableCell></TableRow>}

@@ -267,6 +267,41 @@ ProdutoVenda → categorias/grupos/opções/componentes/preço único; CanalVend
 - Importação versionada/idempotente usa origem/loja/chave, não funde por nome. Preserva alterações locais.
 - FormaPagamentoVenda é comercial; não substitui FormaPagamento do Financeiro/fornecedores.
 
+## Feed de produtos do ChatGPT — 04/12/2026
+
+Catálogo publicado no site (WooCommerce) no formato da spec de produtos da OpenAI
+(https://developers.openai.com/commerce/specs/file-upload/products, lida em 04/12/2026),
+para o ChatGPT Shopping ler em “Usar uma URL hospedada”. Tela em Vendas › Canais de venda ›
+Feed do ChatGPT (`/vendas/canais/chatgpt`): ver exige `vendas.produtos`; Gerar agora exige
+`vendas.produtos` + editar e registra a atividade `gerar_feed_chatgpt`.
+
+- Código em `src/lib/feeds/chatgpt`: `woocommerce.ts` lê `wc/v3/products?status=publish`
+  e as variações, paginando pelo `X-WP-TotalPages`; `mapeamento.ts` monta as linhas;
+  `validacao.ts` confere o arquivo lido de volta; `geracao.ts` grava, trava e agenda.
+- Entra produto simples ou variável publicado, visível, com preço > 0, imagem e descrição.
+  Produto variável vira uma linha por variação (`group_id` = pai, `listing_has_variations`,
+  `variant_dict` com os atributos). O que fica de fora aparece na tela com o motivo.
+- Preço `"139.00 BRL"`; promoção vigente (`on_sale`) vai em `sale_price`. Descrição sem HTML.
+  `brand`/`seller_name` = Grazing Table & Co.; `target_countries` `["BR"]`, `store_country` `BR`.
+  A spec diz que o upload padrão hoje é dos EUA e que outros mercados dependem da OpenAI
+  confirmar países e moedas da integração.
+- Endereço fixo `/feeds/chatgpt/products.jsonl.gz` (só no host do HUB, GET/HEAD), com
+  Basic Auth própria: o middleware não exige sessão nesse caminho. Sem credencial válida
+  configurada, responde 404.
+- O arquivo fica no disco do servidor (`FEED_CHATGPT_DIR`, padrão: pasta temporária), sem
+  banco nem migration. Uma publicação nova começa sem arquivo: a agenda gera cerca de 1 min
+  após a primeira requisição atendida (o `next start` chama o `register` nesse momento,
+  conferido em 04/12) e a primeira leitura do ChatGPT também gera antes de responder.
+  Falha mantém o arquivo anterior e aparece na tela.
+- Agenda dentro do próprio servidor (`src/instrumentation.ts`): confere a cada 15 min e
+  gera uma vez por dia depois das 5h de São Paulo; após falha espera 1 h.
+- Variáveis privadas do servidor: `WOOCOMMERCE_URL` (https), `WOOCOMMERCE_CONSUMER_KEY`,
+  `WOOCOMMERCE_CONSUMER_SECRET` (chave REST só de leitura), `FEED_CHATGPT_USUARIO` e
+  `FEED_CHATGPT_SENHA` (no mínimo 24 caracteres). Nunca no repositório.
+- A leitura REST do site depende de o IP do servidor estar liberado na verificação de robôs
+  da hospedagem; o 403 aparece na tela com essa explicação.
+- Testes: `testes/feeds/chatgpt-feed.test.ts`. Prévia isolada: `testes/visual/feed-chatgpt.html`.
+
 ## Integrações e cuidados
 
 Composição de produtos reutiliza a [Tabela de Porções](insumos.md#tabela-de-porções)

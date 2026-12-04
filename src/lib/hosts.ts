@@ -6,6 +6,8 @@ export const CAMINHO_CONECTOR_ETIQUETAS = "/api/etiquetas/conector";
 export const HOST_PEDIDOS = "pedidos.grazinghub.com.br";
 export const HOST_ATENDIMENTO = "atendimento.grazinghub.com.br";
 export const CAMINHO_PEDIDOS = "/vendas/pedidos";
+/** Feed de produtos do ChatGPT: máquina a máquina, Basic Auth conferida pela própria rota. */
+export const CAMINHO_FEED_CHATGPT = "/feeds/chatgpt/products.jsonl.gz";
 export type IdentidadeInterface = "hub" | "etiquetas" | "pedidos";
 const HOSTS_PUBLICOS = new Set(["grazinghub.com.br", "www.grazinghub.com.br", HOST_ETIQUETAS, HOST_ETIQUETAS_LEGADO, HOST_PEDIDOS]);
 

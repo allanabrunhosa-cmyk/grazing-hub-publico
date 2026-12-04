@@ -34,6 +34,7 @@
   { "arquivo": "src/app/(protegido)/inventario/producao/actions.ts", "funcao": "registrarProducaoPreparacaoAction", "recurso": "inventario", "acao": "editar", "argumentos": [{}] },
   { "arquivo": "src/app/(protegido)/inventario/producao/actions.ts", "funcao": "corrigirProducaoPreparacaoAction", "recurso": "inventario", "acao": "editar", "argumentos": ["producao-ficticia", "Correção fictícia", "chave-ficticia-producao"] },
   { "arquivo": "src/app/(protegido)/vendas/canais/actions.ts", "funcao": "salvarCanalVendaAction", "recurso": "vendas.produtos", "acao": "editar", "argumentos": [{}] },
+  { "arquivo": "src/app/(protegido)/vendas/canais/chatgpt/actions.ts", "funcao": "gerarFeedChatgptAction", "recurso": "vendas.produtos", "acao": "editar", "argumentos": [] },
   { "arquivo": "src/app/(protegido)/porcoes/actions.ts", "funcao": "listarPorcoesAction", "recurso": "suprimentos.porcoes", "acao": "visualizar", "argumentos": ["insumo-ficticio"] },
   { "arquivo": "src/app/(protegido)/porcoes/actions.ts", "funcao": "salvarPorcaoAction", "recurso": "suprimentos.porcoes", "acao": "adicionar", "argumentos": [{"insumoId":"insumo-ficticio","nome":"1 fatia","quantidade":"0.01","unidade":"KG"}] },
   { "arquivo": "src/app/(protegido)/porcoes/actions.ts", "funcao": "removerPorcaoAction", "recurso": "suprimentos.porcoes", "acao": "excluir", "argumentos": [{"id":"porcao-ficticia","versao":1}] },
