@@ -7,6 +7,7 @@ import { ehTipoGrupo, limitarPorTipo, type TipoGrupo } from "./tipos-complemento
 import { cobrancasDoCliente, identidadePrincipalCliente, LIMITE_COBRANCAS_CLIENTE } from "./cliente-cobranca";
 import { normalizarEmailCliente } from "./cliente-identificadores";
 import { codigoProdutoValido } from "./codigo-produto";
+import { LIMITE_PRODUTOS_RECEITA, QUANTIDADE_PRODUTO_RECEITA } from "./receita-produtos";
 import { entregasDoCliente, LIMITE_ENTREGAS_CLIENTE } from "./cliente-entrega";
 import { chaveEnderecoPostal, pendenciaEnderecoPostal } from "./cliente-enderecos";
 export class ErroCadastroVenda extends Error {}
@@ -48,6 +49,8 @@ export type ProdutoEntrada = {
   pausasComplementos?: PausaComplemento[];
   preco: string;
   componentes: { insumoId: string; quantidade: string; unidade: string; observacaoPorcao?: string | null; porcao?: PorcaoComposicao | null; exibirFicha?: boolean }[];
+  /** Produtos prontos dentro da receita. Os ingredientes continuam no cadastro de cada um. */
+  produtosReceita?: { produtoId: string; quantidade: string }[];
 };
 export const CAMPOS_FISCAIS = ["ncm", "cest", "origem", "cfop", "csosn", "cstIcms", "pis", "cofins", "ipi", "fcp", "ean", "unidadeTributavel", "observacoes"] as const;
 export const CAMPOS_FISCAIS_ADICIONAIS = ["cEnq", "cBenef", "cstIbsCbs", "cClassTrib"] as const;
@@ -263,6 +266,15 @@ export function validarComponentes(entrada: unknown): ComposicaoComplemento {
   semDuplicados(componentes.map(c => c.insumoId), "Ingredientes");
   return componentes;
 }
+export function validarProdutosReceita(entrada: unknown): NonNullable<ProdutoEntrada["produtosReceita"]> {
+  const itens = lista(entrada, "Produtos da receita", LIMITE_PRODUTOS_RECEITA).map(valor => {
+    const r = objeto(valor), quantidade = typeof r.quantidade === "number" ? String(r.quantidade) : texto(r.quantidade, "Quantidade do produto na receita", 12, true).replace(",", ".");
+    if (!QUANTIDADE_PRODUTO_RECEITA.test(quantidade) || Number(quantidade) <= 0) throw new ErroCadastroVenda("Quantidade do produto na receita: informe um número positivo com até três casas decimais.");
+    return { produtoId: texto(r.produtoId, "Produto da receita", 100, true), quantidade };
+  });
+  semDuplicados(itens.map(i => i.produtoId), "Produtos da receita");
+  return itens;
+}
 export function lerAjustesOpcoes(entrada: unknown): AjusteOpcao[] {
   if (entrada == null) return [];
   const ajustes = lista(entrada, "Ajustes de complementos", 500).map(valor => {
@@ -309,6 +321,7 @@ export function validarProduto(entrada: unknown): ProdutoEntrada {
   if (Object.hasOwn(d, "precos") || Object.hasOwn(d, "precoComplemento")) throw new ErroCadastroVenda("Reabra o cadastro: o catálogo agora usa preço único.");
   const preco = decimal(d.preco, "Preço", true);
   const componentes = validarComponentes(d.componentes);
+  const produtosReceita = validarProdutosReceita(d.produtosReceita ?? []);
   const classificacoes = lista(d.classificacoes ?? [d.classificacao ?? "PRINCIPAL"], "Classificações", 3).map(c => texto(c, "Classificação", 20, true)) as NonNullable<ProdutoEntrada["classificacoes"]>;
   if (classificacoes.length !== 1 || classificacoes.some(c => !["PRINCIPAL", "COMPLEMENTO"].includes(c))) throw new ErroCadastroVenda("Escolha uma classificação: Produto ou Complemento.");
   semDuplicados(classificacoes, "Classificações");
@@ -324,7 +337,7 @@ export function validarProduto(entrada: unknown): ProdutoEntrada {
   if (fotoUrl && !/^\/api\/vendas\/fotos\/[a-zA-Z0-9_-]+$/.test(fotoUrl)) throw new ErroCadastroVenda("Utilize uma foto enviada pelo cadastro de produtos.");
   return { ...identidade(d), ...embalagem, ...slots,
     pausasComplementos: lista(d.pausasComplementos ?? [], "Pausas de complementos", 500).map(valor => { const p = objeto(valor); const grupos = lista(p.grupos, "Grupos afetados", 500).map(valor => identidade(objeto(valor))); semDuplicados(grupos.map(g => g.id), "Grupos afetados"); return { opcaoId: texto(p.opcaoId, "Complemento", 100, true), ativo: booleano(p.ativo, "Complemento ativo"), grupos }; }),
-    classificacao: classificacoes[0], classificacoes, tempoPreparoMinutos, novoVinculoComplemento, nome: texto(d.nome, "Nome", 160, true), especificacao: opcional(d.especificacao, "Especificação", 300), descricao: opcional(d.descricao, "Descrição", 3000), tipo: d.tipo, codigo, unidade: "UN".toUpperCase(), fotoUrl, observacoes: opcional(d.observacoes, "Observações", 3000), modoPreparo: opcional(d.modoPreparo, "Modo de preparo", 5000), ativo: booleano(d.ativo, "Ativo"), categorias, grupos, preco, componentes };
+    classificacao: classificacoes[0], classificacoes, tempoPreparoMinutos, novoVinculoComplemento, nome: texto(d.nome, "Nome", 160, true), especificacao: opcional(d.especificacao, "Especificação", 300), descricao: opcional(d.descricao, "Descrição", 3000), tipo: d.tipo, codigo, unidade: "UN".toUpperCase(), fotoUrl, observacoes: opcional(d.observacoes, "Observações", 3000), modoPreparo: opcional(d.modoPreparo, "Modo de preparo", 5000), ativo: booleano(d.ativo, "Ativo"), categorias, grupos, preco, componentes, produtosReceita };
 }
 export function validarFiscal(entrada: unknown, revisado: boolean): FiscalVenda {
   const d = objeto(entrada);

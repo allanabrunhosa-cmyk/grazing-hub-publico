@@ -126,6 +126,9 @@ model ProdutoVenda {
   grupos ProdutoGrupoVenda[]
   precos PrecoProdutoVenda[]
   componentes ComponenteProdutoVenda[]
+  // produtos prontos que entram na receita deste produto (ex.: Cesta de pães na Grazing para 10)
+  produtosReceita ProdutoReceitaVenda[] @relation("ReceitaDoProduto")
+  usadoEmReceitas ProdutoReceitaVenda[] @relation("ProdutoUsadoEmReceita")
   comoOpcao OpcaoComplementoVenda[]
   itensPedidoVenda ItemPedidoVenda[]
   regrasBrasilNfe RegraFiscalBrasilNfe[]
@@ -571,8 +574,23 @@ model ComponenteProdutoVenda {
   quantidade Decimal @db.Decimal
   unidade UnidadeMedida
   ordem Int @default(0)
-  @@unique([produtoId, insumoId])
+  // null = ingrediente digitado na receita; preenchido = linha derivada do produto da receita indicado.
+  // As derivadas são regravadas pelo servidor (src/lib/vendas/receita-produtos-servidor.ts); não editar à mão.
+  origemProdutoId String?
+  @@index([produtoId, insumoId])
   @@index([insumoId])
+}
+
+model ProdutoReceitaVenda {
+  id String @id @default(cuid())
+  produtoId String
+  produto ProdutoVenda @relation("ReceitaDoProduto", fields: [produtoId], references: [id], onDelete: Restrict)
+  componenteId String
+  componente ProdutoVenda @relation("ProdutoUsadoEmReceita", fields: [componenteId], references: [id], onDelete: Restrict)
+  quantidade Decimal @db.Decimal
+  ordem Int @default(0)
+  @@unique([produtoId, componenteId])
+  @@index([componenteId])
 }
 
 model HistoricoCadastroVenda {

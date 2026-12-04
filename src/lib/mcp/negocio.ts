@@ -81,12 +81,13 @@ export const ADAPTADORES_MCP: Record<NomeNegocioMcp, AdaptadorMcp> = {
   },
   produtos_criar: async (d, { sessao }) => ({ id: await cadastros.salvarProduto({ ...ProdutoMcp.parse(d), id: "", versao: 0 }, sessao) }),
   produtos_atualizar: async (d, { sessao }) => {
-    const atual = await prisma.produtoVenda.findUniqueOrThrow({ where: { id: string(d,"id") }, include: { categorias: true, grupos: true, componentes: true } });
+    const atual = await prisma.produtoVenda.findUniqueOrThrow({ where: { id: string(d,"id") }, include: { categorias: true, grupos: true, componentes: { where: { origemProdutoId: null }, orderBy: { ordem: "asc" } }, produtosReceita: { orderBy: { ordem: "asc" } } } });
     // Fotografia interna somente para preservar campos omitidos. A decisão e os
     // cálculos continuam no serviço compartilhado, inclusive concorrência.
     const entrada = { ...Object.fromEntries(Object.entries(atual).filter(([k])=>k in ProdutoMcp.shape)), classificacoes: [classificacaoComercial(atual)], preco: atual.preco.toString(), categorias: atual.categorias.map(c=>c.categoriaId),
       grupos: atual.grupos.map(g=>({ grupoId:g.grupoId, usarPadrao:g.usarPadrao, minimo:g.minimo, maximo:g.maximo, opcoesExcluidas:g.opcoesExcluidas, ajustesOpcoes:g.ajustesOpcoes ?? [] })),
-      componentes: atual.componentes.map(c=>({ insumoId:c.insumoId, quantidade:c.quantidade.toString(), unidade:c.unidade, observacaoPorcao:c.observacaoPorcao, porcao:c.porcao, exibirFicha:c.exibirFicha })), ...d };
+      componentes: atual.componentes.map(c=>({ insumoId:c.insumoId, quantidade:c.quantidade.toString(), unidade:c.unidade, observacaoPorcao:c.observacaoPorcao, porcao:c.porcao, exibirFicha:c.exibirFicha })),
+      produtosReceita: atual.produtosReceita.map(r=>({ produtoId:r.componenteId, quantidade:r.quantidade.toFixed() })), ...d };
     return { id: await cadastros.salvarProduto(entrada, sessao) };
   },
   produtos_disponibilidade: async (d, { sessao }) => cadastros.alterarSituacaoProduto(string(d, "id"), numero(d, "versao"), d.ativo as boolean, sessao),
