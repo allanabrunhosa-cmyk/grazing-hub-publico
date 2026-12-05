@@ -11,7 +11,11 @@ documental não exige deploy; push em main também publica, portanto não o faze
 
 ## Fontes e limites
 
-- `Dockerfile`: Node 22, npm ci, prisma generate, build Turbopack. Na reconciliação
+- `Dockerfile`: Node 22, npm ci, prisma generate, build Turbopack. A imagem final leva
+  apenas `dependencies` (estágio `prod-deps`, `npm ci --omit=dev`) e não leva `.next/cache`:
+  pacote usado na partida, em `src/lib` ou nos scripts copiados precisa estar em
+  `dependencies` (por isso `prisma` e `tsx` estão lá), nunca só em `devDependencies`
+  nem resolvido por dependência transitiva. Na reconciliação
   fiscal de 14/10, a partida verifica o plano de migrations antes de prisma migrate
   deploy e npm start. O código ainda está na branch de trabalho; não foi publicado.
   `next.config.ts` recebe deploymentId gerado no build.
