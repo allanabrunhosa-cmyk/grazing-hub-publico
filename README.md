@@ -22,7 +22,7 @@ Configurar DATABASE_URL e AUTH_SECRET privadamente; nunca apontar testes para pr
 4. `npm run dev`
 
 Outros scripts oficiais: `npm test`, `npm run lint`, `npm run lint:design`,
-`npm run teste:visual`, `npm run build` (webpack).
+`npm run teste:visual`, `npm run build` (Turbopack).
 Não executar todos a cada alteração; selecionar nível A/B/C.
 Push em main aciona publicação: não usar como forma de guardar rascunho documental.
 

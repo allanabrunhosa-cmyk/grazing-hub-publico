@@ -1,4 +1,4 @@
-import fs from 'node:fs'; import path from 'node:path'; import ts from 'typescript';
+import fs from 'node:fs'; import path from 'node:path'; import ts from 'typescript-6';
 import {recursoDaRota} from '../src/lib/permissoes/catalogo.ts';
 const mapa={
  prepararImportacaoVendaAction:['vendas.importacao','visualizar'],aplicarImportacaoVendaAction:['vendas.importacao','adicionar'],

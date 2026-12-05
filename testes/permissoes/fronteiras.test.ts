@@ -1,4 +1,4 @@
-import fs from 'node:fs';import path from 'node:path';import ts from 'typescript';
+import fs from 'node:fs';import path from 'node:path';import ts from 'typescript-6';
 import {beforeAll,beforeEach,describe,expect,it,vi} from 'vitest';
 import contrato from './contrato-acoes.json';
 const s=vi.hoisted(()=>({sessao:vi.fn()}));

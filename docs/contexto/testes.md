@@ -39,7 +39,7 @@ imagens; não corrigir esses erros criando declarações manuais ou relaxando o 
    layout/base UI) ou quando exigido pelo pedido. Uma vez na revisão final, não a cada passo.
 4. Prisma validate/generate se schema/client/dependências Prisma afetados;
    migration em banco local isolado antes de produção.
-5. `npm run build` (webpack); depois smoke conforme [deploy](deploy.md).
+5. `npm run build` (Turbopack); depois smoke conforme [deploy](deploy.md).
 6. Se o código mudar após a bateria, revalidar o impacto novo; não reutilizar evidência
    de outra revisão como se fosse da versão final.
 
