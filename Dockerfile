@@ -4,22 +4,28 @@ RUN apt-get update -y && apt-get install -y openssl && rm -rf /var/lib/apt/lists
 
 FROM base AS deps
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 
-FROM base AS builder
-COPY --from=deps /app/node_modules ./node_modules
+# Dependências de execução: sem ferramentas de teste, lint e compilação.
+# Prisma CLI e tsx ficam em dependencies porque a partida e as rotinas agendadas os usam.
+FROM base AS prod-deps
+COPY package.json package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev
+
+FROM deps AS builder
 COPY . .
 ARG NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY=""
 ENV NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY=$NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY
 RUN node -e "require('node:fs').writeFileSync('.next-deployment-id', require('node:crypto').randomUUID())"
 RUN npx prisma generate
-RUN npm run build
+# O cache de compilação não é usado em execução e não deve ir para a imagem.
+RUN npm run build && rm -rf .next/cache
 
 FROM base AS runner
 ENV NODE_ENV=production
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/node_modules ./node_modules
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/Dockerfile ./Dockerfile
 COPY --from=builder /app/prisma ./prisma
