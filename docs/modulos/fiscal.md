@@ -12,7 +12,11 @@ do conector que aplique a configuração na estrutura fiscal (exige definir natu
 
 Caso real: pedido 142 (canal Giuliana Flores). Cinco produtos simples receberam a classificação
 com os valores do próprio cadastro por `scripts/fiscal-classificacao-produtos-giuliana.ts`.
-Kits e produtos sem origem ou sem dados fiscais ficaram para o responsável.
+Os outros doze produtos sem classificação receberam, por decisão do responsável no mesmo dia, o
+fiscal de um produto de referência (`scripts/fiscal-espelhar-classificacao-produtos.ts`): Natal
+igual à Grazing para 2 Vegetariana, kits do canal igual à Grazing para 2 em uma linha (não kit),
+Cracker de Natal com NCM 19059020 e o vinho igual ao Carmen Insigne. O script também alinhou o
+cadastro comercial. Não restou produto ativo sem classificação.
 
 ## Notas recebidas pelo MCP — 03/12/2026
 
