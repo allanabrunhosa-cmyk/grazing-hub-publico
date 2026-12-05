@@ -263,6 +263,12 @@ export async function saveInsumoAction(_prevState: FormState, formData: FormData
     return { error: "Uma preparação não pode usar a si mesma como componente." };
   }
 
+  // Alterar o custo no cadastro também define o último preço usado nas receitas/CMV.
+  const custoInformado = ehProdutoIntermediario ? null : new Prisma.Decimal(requiredDecimal(formData, "custoMedio", 0));
+  // O campo do formulário tem duas casas: diferença de arredondamento do custo médio não é alteração.
+  const ultimoPreco = (anterior: Prisma.Decimal | null) => custoInformado && (!anterior || custoInformado.minus(anterior).abs().gt("0.0051"))
+    ? { custoUltimo: custoInformado.gt(0) ? custoInformado : null, custoUltimoEm: new Date() } : {};
+
   let insumoId = id;
 
   try {
@@ -280,6 +286,7 @@ export async function saveInsumoAction(_prevState: FormState, formData: FormData
             tipo: true,
             categoriaId: true,
             unidade: true,
+            custoMedio: true,
             excluidoEm: true,
             conversoes: { select: { id: true } },
             etiquetaHabilitada: true,
@@ -306,6 +313,7 @@ export async function saveInsumoAction(_prevState: FormState, formData: FormData
           where: { id },
           data: {
             ...camposComuns,
+            ...ultimoPreco(anterior.custoMedio),
             ...(mudouEtiqueta ? { versaoConfiguracaoEtiqueta: versaoEtiqueta, etiquetaAtualizadaPorId: sessao.userId } : {}),
             ...(dadosFoto ?? {}),
           },
@@ -365,6 +373,7 @@ export async function saveInsumoAction(_prevState: FormState, formData: FormData
         const criado = await tx.insumo.create({
           data: {
             ...camposComuns,
+            ...(custoInformado?.gt(0) ? ultimoPreco(null) : {}),
             ...(configuracaoEtiqueta ? { etiquetaAtualizadaPorId: sessao.userId } : {}),
             conversoes: { create: conversoes ?? [] },
             ...(dadosFoto ?? {}),
@@ -632,12 +641,14 @@ export async function importInsumosAction(rows: ImportInsumoRow[]): Promise<Impo
       if (existente) {
         const atualizado = await prisma.$transaction(async (tx) => {
           await tx.$queryRaw`SELECT "id" FROM "Insumo" WHERE "id" = ${existente.id} FOR UPDATE`;
-          const atual = await tx.insumo.findUniqueOrThrow({ where: { id: existente.id, excluidoEm: null }, select: { unidade: true, marcasHomologadas: true, ativo: true, tipo: true, categoriaId: true } });
+          const atual = await tx.insumo.findUniqueOrThrow({ where: { id: existente.id, excluidoEm: null }, select: { unidade: true, marcasHomologadas: true, ativo: true, tipo: true, categoriaId: true, custoMedio: true } });
           if (atual.unidade !== unidade && await tx.conversaoInsumo.count({ where: { insumoId: existente.id } }) > 0) return { erro: "Edite a unidade e revise os fatores de conversão no cadastro do insumo." };
           // CSV antigo adiciona sua marca sem apagar outras homologações. A lista JSON explícita substitui o conjunto.
           const marcas = marcasInformadas ?? validarMarcas([...atual.marcasHomologadas, ...marcasNovas.marcas]);
           if ("erro" in marcas) return marcas;
-          await tx.insumo.update({ where: { id: existente.id }, data: { ...data, marcasHomologadas: marcas.marcas, marca: marcas.marcas[0] ?? null } });
+          const custoCsv = data.custoMedio === undefined ? null : new Prisma.Decimal(data.custoMedio);
+          const ultimoPrecoCsv = custoCsv && !(atual.custoMedio && custoCsv.equals(atual.custoMedio)) ? { custoUltimo: custoCsv.gt(0) ? custoCsv : null, custoUltimoEm: new Date() } : {};
+          await tx.insumo.update({ where: { id: existente.id }, data: { ...data, ...ultimoPrecoCsv, marcasHomologadas: marcas.marcas, marca: marcas.marcas[0] ?? null } });
           const antes = { ativo: atual.ativo, tipo: atual.tipo, categoriaId: atual.categoriaId, unidadeUso: atual.unidade };
           const depois = { ativo: data.ativo, tipo: data.tipo, categoriaId: data.categoriaId, unidadeUso: data.unidade };
           const campos = (Object.keys(depois) as (keyof typeof depois)[]).filter(campo => antes[campo] !== depois[campo]);
@@ -654,7 +665,8 @@ export async function importInsumosAction(rows: ImportInsumoRow[]): Promise<Impo
         summary.atualizados++;
       } else {
         await prisma.$transaction(async tx => {
-          const criado = await tx.insumo.create({ data });
+          const custoCsv = data.custoMedio === undefined ? null : new Prisma.Decimal(data.custoMedio);
+          const criado = await tx.insumo.create({ data: { ...data, ...(custoCsv?.gt(0) ? { custoUltimo: custoCsv, custoUltimoEm: new Date() } : {}) } });
           await registrarAtividade(tx, sessao, { modulo: "insumos", recurso: "insumos", acao: "INSUMO_IMPORTADO_CRIADO", entidade: "Insumo", entidadeId: criado.id,
             resumo: "Insumo criado por importação.", depois: { ativo: data.ativo, tipo: data.tipo, categoriaId: data.categoriaId, unidadeUso: data.unidade } });
         });

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { lerAjustesOpcoes, validarComponentes, type GrupoEntrada, type ProdutoEntrada, type VinculoGrupo, type ComposicaoComplemento } from "./dominio";
 import { precosOpcoes } from "./complementos";
 import { calcularCustosPreparacoes } from "@/lib/insumos/custo-preparacao";
+import { custoReceitaInsumo } from "@/lib/insumos/custo-receita";
 import { lerPorcaoComposicao } from "@/lib/insumos/porcoes";
 import { classificacaoComercial, type CorCategoria, type EscopoCategoria } from "./classificacao";
 
@@ -18,17 +19,17 @@ export async function consultarCatalogo() {
 export async function consultarProdutos(incluirFiscal = false) {
   const [produtos, insumos, catalogo, gruposFiscais, tiposEmbalagem] = await Promise.all([
     prisma.produtoVenda.findMany({ orderBy: { nome: "asc" }, include: { categorias: { orderBy: { ordem: "asc" } }, grupos: { orderBy: { ordem: "asc" } }, componentes: { where: { origemProdutoId: null }, orderBy: { ordem: "asc" } }, produtosReceita: { orderBy: { ordem: "asc" } } } }),
-    prisma.insumo.findMany({ where: { excluidoEm: null }, select: { id: true, nome: true, especificacao: true, categoria: { select: { nome: true } }, ativo: true, tipo: true, unidade: true, custoMedio: true, rendimentoQuantidade: true, rendimentoUnidade: true, conversoes: true, componentes: { select: { componenteId: true, quantidade: true } } }, orderBy: { nome: "asc" } }),
+    prisma.insumo.findMany({ where: { excluidoEm: null }, select: { id: true, nome: true, especificacao: true, categoria: { select: { nome: true } }, ativo: true, tipo: true, unidade: true, custoMedio: true, custoUltimo: true, rendimentoQuantidade: true, rendimentoUnidade: true, conversoes: true, componentes: { select: { componenteId: true, quantidade: true } } }, orderBy: { nome: "asc" } }),
     consultarCatalogo(),
     incluirFiscal ? prisma.grupoFiscalVenda.findMany({ where: { ativo: true }, orderBy: { nome: "asc" } }) : Promise.resolve([]),
     prisma.tipoEmbalagemVenda.findMany({ select: { id: true, nome: true, ativo: true, versao: true }, orderBy: { nome: "asc" } }),
   ]);
-  const custos = calcularCustosPreparacoes(insumos.map(i => ({ ...i, custoMedio: Number(i.custoMedio), rendimentoQuantidade: i.rendimentoQuantidade == null ? null : Number(i.rendimentoQuantidade), conversoes: i.conversoes.map(c => ({ unidade: c.unidade, fator: Number(c.fator) })), componentes: i.componentes.map(c => ({ ...c, quantidade: Number(c.quantidade) })) })));
+  const custos = calcularCustosPreparacoes(insumos.map(i => ({ ...i, custoMedio: custoReceitaInsumo(i), rendimentoQuantidade: i.rendimentoQuantidade == null ? null : Number(i.rendimentoQuantidade), conversoes: i.conversoes.map(c => ({ unidade: c.unidade, fator: Number(c.fator) })), componentes: i.componentes.map(c => ({ ...c, quantidade: Number(c.quantidade) })) })));
   return {
     ...catalogo,
     tiposEmbalagem,
     gruposFiscais: gruposFiscais.map(g => ({ ...g, fiscal: g.fiscal as Record<string, string> })),
-    insumos: insumos.map(i => { const custo = custos.get(i.id); return { id: i.id, tipo: i.tipo, nome: i.nome, especificacao: i.especificacao, categoriaNome: i.categoria?.nome ?? null, unidade: i.unidade, ativo: i.ativo, custo: i.tipo === "INSUMO" ? Number(i.custoMedio) > 0 ? Number(i.custoMedio) : null : custo && "unitario" in custo ? custo.unitario : null }; }),
+    insumos: insumos.map(i => { const custo = custos.get(i.id); return { id: i.id, tipo: i.tipo, nome: i.nome, especificacao: i.especificacao, categoriaNome: i.categoria?.nome ?? null, unidade: i.unidade, ativo: i.ativo, custo: i.tipo === "INSUMO" ? custoReceitaInsumo(i) > 0 ? custoReceitaInsumo(i) : null : custo && "unitario" in custo ? custo.unitario : null }; }),
     produtos: produtos.map(p => { return { id: p.id, versao: p.versao, tipoEmbalagemId: p.tipoEmbalagemId, slotsEntrega: p.slotsEntrega, classificacao: classificacaoComercial(p), classificacoes: [classificacaoComercial(p)], tempoPreparoMinutos: p.tempoPreparoMinutos, preco: p.preco.toString(), nome: p.nome, especificacao: p.especificacao, descricao: p.descricao, tipo: p.tipo as ProdutoEntrada["tipo"], codigo: p.codigo, unidade: p.unidade, fotoUrl: p.fotoUrl, observacoes: p.observacoes, modoPreparo: p.modoPreparo, ativo: p.ativo, fiscalRevisado: incluirFiscal ? p.fiscalRevisado : false, fiscal: incluirFiscal ? p.fiscal as Record<string, string> : {}, grupoFiscalId: incluirFiscal ? p.grupoFiscalId : null,
       categorias: p.categorias.map(c => c.categoriaId), grupos: p.grupos.map(g => ({ grupoId: g.grupoId, usarPadrao: g.usarPadrao, minimo: g.minimo, maximo: g.maximo, opcoesExcluidas: g.opcoesExcluidas, ajustesOpcoes: lerAjustesOpcoes(g.ajustesOpcoes) })), componentes: p.componentes.map(c => ({ insumoId: c.insumoId, quantidade: c.quantidade.toFixed(), unidade: c.unidade, observacaoPorcao: c.observacaoPorcao, porcao: lerPorcaoComposicao(c.porcao, c.quantidade.toFixed(), c.unidade), exibirFicha: c.exibirFicha })) as ProdutoEntrada["componentes"],
       // Somente ingredientes diretos acima; o que vem de produtos da receita é calculado por composicaoEfetiva.

@@ -32,6 +32,13 @@ Insumo → ConversaoInsumo, InsumoFornecedor, ComposicaoInsumo. Preparação é 
 - Não duplicar nome/produto para Etiquetas. Especificação e marcas são campos distintos.
 - Conversão explícita por unidade/fator positivo; preservar snapshots dos pedidos e compatibilidade CSV. Não inferir fator pelo nome.
 - Custo de preparação é recursivo por composição/rendimento; não sobrescreve custoMedio contábil. Ausência de custo/rendimento é pendência, não zero.
+- Receitas (preparações, composição de produtos, CMV e custo estimado de pedidos) usam o **último preço**
+  do insumo: `Insumo.custoUltimo`/`custoUltimoEm`, lido por `src/lib/insumos/custo-receita.ts`; sem último
+  preço, vale `custoMedio`. `src/lib/estoque/custo-ultimo.ts` grava em toda entrada com valor
+  (`registrarMovimentacao`), na correção de NF-e/entrada avulsa (na data da entrada original) e quando o
+  custo é alterado no cadastro/CSV. Só substitui preço de data igual ou anterior. Estoque, perdas e DRE
+  continuam no `custoMedio`. Estorno/exclusão de entrada não restaura o preço anterior: ajustar no cadastro.
+  Migration `20261204210000_insumo_custo_ultimo` (carga inicial pela última entrada com valor não estornada).
 - Identificadores legados PRODUTO_INTERMEDIARIO/CSV permanecem; interface diz Preparação.
 - Validades por conservação são cadastradas, nunca inferidas. Alteração de unidade exige revisar conversões e consumidores.
 

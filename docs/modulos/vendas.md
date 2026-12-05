@@ -264,6 +264,7 @@ ProdutoVenda → categorias/grupos/opções/componentes/preço único; CanalVend
 - Produto e complemento usam somente `ProdutoVenda.preco` (Decimal 12,2). Canal identifica origem e segmenta relatórios. Confirmar explicitamente, nunca salvar por blur.
 - Fiscal tem permissão própria; alteração comercial não sobrescreve fiscal nem equivale a emissão/homologação.
 - Só escolhas efetivas entram no consumo variável; ocultar ingrediente na ficha não tira seu custo. CMV pendente não vira zero.
+- Custo dos ingredientes e CMV usam o último preço registrado do insumo, não o custo médio: ver [Insumos](insumos.md#regras-importantes).
 - Importação versionada/idempotente usa origem/loja/chave, não funde por nome. Preserva alterações locais.
 - FormaPagamentoVenda é comercial; não substitui FormaPagamento do Financeiro/fornecedores.
 

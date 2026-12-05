@@ -1464,6 +1464,10 @@ model Insumo {
   estoqueMaximo Decimal? @db.Decimal(12, 3)
 
   custoMedio Decimal @default(0) @db.Decimal(12, 4)
+  // Último preço registrado (entrada com valor ou alteração do custo no cadastro):
+  // base das receitas e do CMV dos produtos; custoMedio segue como custo contábil.
+  custoUltimo Decimal? @db.Decimal(12, 4)
+  custoUltimoEm DateTime?
 
   fornecedorPrincipalId String?
   fornecedorPrincipal   Fornecedor? @relation("FornecedorPrincipal", fields: [fornecedorPrincipalId], references: [id])

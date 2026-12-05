@@ -6,6 +6,7 @@ import { permissaoEfetiva, type Excecoes, type Permissoes } from "@/lib/permisso
 import { SELECAO_CATEGORIA_COM_CAMINHO } from "@/lib/financeiro/caminho-categoria";
 import { travarCustosEntrega, exigirDespesaSemCustoEntrega } from "@/lib/financeiro/custos-entrega";
 import { registrarMovimentacao } from "@/lib/estoque/registrarMovimentacao";
+import { registrarCustoUltimo } from "@/lib/estoque/custo-ultimo";
 import { DecimalEstoque } from "@/lib/estoque/quantidade";
 import { resolverCategoriaCompraInsumo } from "@/lib/insumos/categoria-financeira";
 import { GRUPOS_RECEITA } from "@/lib/labels";
@@ -232,6 +233,8 @@ export async function corrigirNotaNaTransacao(tx: Prisma.TransactionClient, inpu
     if (f.acao.acao === "CONCILIAR" && f.acao.destino === "ESTOQUE") {
       novaEntradaId = (await registrarMovimentacao({ tx, insumoId: f.acao.insumoId, localId: f.localId!, tipo: "ENTRADA_COMPRA", quantidade: f.acao.quantidade, valorTotal: f.acao.valorTotal, criadoPorId: usuario.id, observacao: `Correção local da NF-e, item ${f.item.numeroItem}. ${input.motivo.trim()}` })).movimentacaoId;
     }
+    // O preço corrigido vale como último preço na data do recebimento original (ou agora, se a entrada é nova).
+    if (novaEntradaId && f.acao.acao === "CONCILIAR" && f.acao.destino === "ESTOQUE" && Number(f.acao.quantidade) > 0) await registrarCustoUltimo(tx, f.acao.insumoId, new Prisma.Decimal(f.acao.valorTotal).div(f.acao.quantidade), f.original?.createdAt ?? new Date());
     ajustes.push({ itemId: f.item.id, originalId: f.original?.id, novaEntradaId });
   }
   for (const f of fisicos) {
