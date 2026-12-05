@@ -296,6 +296,15 @@ describe.skipIf(process.env.ENTRADA_AVULSA_BANCO_TESTE !== "1")("compra sem nota
     expect(await saldo(e.insumoId)).toBe("9");
     expect(await simulacao.prisma.configuracaoLoja.findUnique({ where: { id: "singleton" }, select: { pedidosLiberacao: true } })).toEqual(politicaAntes);
   });
+  it("registra o último preço da entrada para as receitas e acompanha a correção do valor", async () => {
+    const ultimo = async (id: string) => (await simulacao.prisma.insumo.findUniqueOrThrow({ where: { id } })).custoUltimo?.toString() ?? null;
+    const e = await entradaIsolada(10, 120, 9);
+    expect(await ultimo(e.insumoId)).toBe("12");
+    await corrigirEntradaAvulsa(await correcao(e.id, [{ ...e.input.itens[0], quantidade: 8 }]), sessao);
+    expect(await ultimo(e.insumoId)).toBe("15");
+    const semValor = await entradaIsolada(10, 0, 12);
+    expect(await ultimo(semValor.insumoId)).toBeNull();
+  });
   it("corrige ajuste sem valor estimado conservando a base de custo existente", async () => {
     const e = await entradaIsolada(10, 0, 12);
     await corrigirEntradaAvulsa(await correcao(e.id, [{ ...e.input.itens[0], quantidade: 8 }]), sessao);

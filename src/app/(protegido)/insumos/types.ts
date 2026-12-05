@@ -42,6 +42,8 @@ export type InsumoRow = Omit<
   | "especificacao"
   | "estoqueMaximo"
   | "custoMedio"
+  | "custoUltimo"
+  | "custoUltimoEm"
   | "rendimentoQuantidade"
   | "tempoPreparoMinutos"
   | "modoPreparo"

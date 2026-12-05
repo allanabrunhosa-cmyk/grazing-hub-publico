@@ -15,6 +15,7 @@ import { ExportInsumosButton } from "@/app/(protegido)/insumos/export-insumos-bu
 import { permissaoEfetiva } from "@/lib/permissoes/catalogo";
 import { calcularCustosPreparacoes } from "@/lib/insumos/custo-preparacao";
 import { lerPorcaoComposicao } from "@/lib/insumos/porcoes";
+import { custoReceitaInsumo } from "@/lib/insumos/custo-receita";
 import { fornecedoresDoInsumo } from "@/lib/insumos/fornecedores";
 import { entidadeInicial } from "@/lib/atividades/entidade-inicial";
 
@@ -43,6 +44,7 @@ export default async function InsumosPage({ searchParams }: { searchParams?: Pro
         estoqueMinimo: true,
         estoqueMaximo: true,
         custoMedio: true,
+        custoUltimo: true,
         fornecedorPrincipalId: true,
         tipoEstoque: true,
         observacoes: true,
@@ -92,6 +94,7 @@ export default async function InsumosPage({ searchParams }: { searchParams?: Pro
     estoqueMinimo: Number(i.estoqueMinimo),
     estoqueMaximo: i.estoqueMaximo ? Number(i.estoqueMaximo) : null,
     custoMedio: Number(i.custoMedio),
+    custoUltimo: undefined, // Decimal do banco não segue para o cliente; receitas usam custoReceita abaixo
     rendimentoQuantidade: i.rendimentoQuantidade ? Number(i.rendimentoQuantidade) : null,
     modoPreparo: Array.isArray(i.modoPreparo) ? i.modoPreparo.filter((passo): passo is string => typeof passo === "string") : [],
     temFoto: i.fotoMimeType != null,
@@ -109,11 +112,13 @@ export default async function InsumosPage({ searchParams }: { searchParams?: Pro
     })),
   }));
 
+  // Receitas usam o último preço registrado do insumo; a ficha do insumo segue mostrando o custo médio.
+  const custoReceita = new Map(insumosRaw.map((i) => [i.id, custoReceitaInsumo(i)]));
   const custosPreparacoes = calcularCustosPreparacoes(insumosBase.map((i) => ({
     id: i.id,
     tipo: i.tipo,
     unidade: i.unidade,
-    custoMedio: i.custoMedio,
+    custoMedio: custoReceita.get(i.id) ?? i.custoMedio,
     rendimentoQuantidade: i.rendimentoQuantidade,
     rendimentoUnidade: i.rendimentoUnidade,
     conversoes: i.conversoes,
@@ -131,7 +136,7 @@ export default async function InsumosPage({ searchParams }: { searchParams?: Pro
 
   const podeConsultarCustos = sessao.admin || permissaoEfetiva(sessao.permissoes, sessao.excecoes, "financeiro.custos", "visualizar");
   if (!podeConsultarCustos) for (const i of insumos) { delete (i as { custoMedio?: number }).custoMedio; i.custoUnitarioPreparacao = null; i.motivoCustoPreparacao = "Custo indisponível para seu acesso."; }
-  const todosInsumos = insumos.map((i) => ({ id: i.id, nome: i.nome, especificacao: i.especificacao, tipo: i.tipo, unidade: i.unidade, custoMedio: i.custoMedio, custoUnitario: i.tipo === "INSUMO" ? i.custoMedio : i.custoUnitarioPreparacao }));
+  const todosInsumos = insumos.map((i) => ({ id: i.id, nome: i.nome, especificacao: i.especificacao, tipo: i.tipo, unidade: i.unidade, custoMedio: i.tipo === "INSUMO" && podeConsultarCustos ? custoReceita.get(i.id) : i.custoMedio, custoUnitario: i.tipo === "INSUMO" ? (podeConsultarCustos ? custoReceita.get(i.id) : undefined) : i.custoUnitarioPreparacao }));
 
   return (
     <div className="space-y-6">

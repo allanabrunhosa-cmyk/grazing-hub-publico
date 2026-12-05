@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import type { SessaoAtual } from "@/lib/session";
 import { permissaoEfetiva, type Permissoes, type Excecoes, type Acao } from "@/lib/permissoes/catalogo";
 import { registrarAjusteEntradaAvulsa } from "./registrarMovimentacao";
+import { registrarCustoUltimo } from "./custo-ultimo";
 import { DecimalEstoque } from "./quantidade";
 import { registrarAtividade } from "@/lib/atividades/registro";
 import { calcularSnapshotEntrada, diferencasEntrada, planejarCorrecaoEntrada, validarItensEntrada, ErroCorrecaoEntrada,
@@ -249,6 +250,12 @@ async function alterarEntradaAvulsa(input: CorrecaoEntradaInput, sessao: SessaoA
       ajustes.push({ movimentoId: r.movimentacaoId, quantidade: delta.quantidade.toString(), tipo, saldoAnterior: r.saldoAnterior, saldoPosterior: r.saldoNovo });
     }
     for (const custo of custos) await tx.insumo.update({ where: { id: custo.insumoId }, data: { custoMedio: custo.novo } });
+    // O preço corrigido vale como último preço das receitas na data da entrada original.
+    for (const item of depois.itens) {
+      if (!(item.valorFinal > 0) || !new DecimalEstoque(item.quantidadeEstoque).gt(0)) continue;
+      const datas = ledger.filter(m => m.insumoId === item.insumoId && ["ENTRADA_COMPRA", "AJUSTE_ENTRADA"].includes(m.tipo)).map(m => m.createdAt.getTime());
+      await registrarCustoUltimo(tx, item.insumoId, new DecimalEstoque(item.valorFinal).div(item.quantidadeEstoque).toFixed(4), datas.length ? new Date(Math.max(...datas)) : new Date());
+    }
     const novaVersao = Math.max(1, detalhe.versao) + 1;
     const atualizada = await tx.entradaAvulsaRegistro.updateMany({ where: { id: registroId, versao: Math.max(1, detalhe.versao) }, data: { snapshot: json(depois), versao: novaVersao } });
     if (atualizada.count !== 1) throw new ErroCorrecaoEntrada("Conflito de versão. Reabra a entrada.");

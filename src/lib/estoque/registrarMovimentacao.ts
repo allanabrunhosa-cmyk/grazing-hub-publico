@@ -4,6 +4,7 @@ import { getSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { Prisma, type TipoMovimentacaoEstoque } from "@/generated/prisma/client";
 import { DecimalEstoque } from "./quantidade";
+import { registrarCustoUltimo } from "./custo-ultimo";
 
 const TIPOS_ENTRADA: TipoMovimentacaoEstoque[] = ["ENTRADA_COMPRA", "AJUSTE_ENTRADA"];
 
@@ -124,6 +125,9 @@ async function registrarNaTransacao(tx: Prisma.TransactionClient, input: Omit<Re
         ...(input.data ? { createdAt: input.data } : {}),
       },
     });
+
+    // Último preço das receitas/CMV: toda entrada com valor, na data efetiva da movimentação.
+    if (ehEntrada && input.custoUnitario != null && input.custoUnitario > 0) await registrarCustoUltimo(tx, input.insumoId, input.custoUnitario, movimentacao.createdAt);
 
     // A data efetiva do estoque pode ser retroativa; a atividade recebe o relógio do banco.
     // Fora de sessão validada, não atribuir a rotina ao criadoPorId legado.

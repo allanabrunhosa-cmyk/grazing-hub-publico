@@ -25,7 +25,7 @@ describe("Gravador compartilhado e exceção automática", () => {
     movimentacaoEstoque: { create: vi.fn().mockResolvedValue({ id: "movimento-ficticio" }) },
     atividadeUsuario: { create: vi.fn() },
     configuracaoLoja: { findUnique: vi.fn().mockResolvedValue({ pedidosLiberacao: { movimentarEstoque: true } }) },
-    insumo: { update: vi.fn(), findUniqueOrThrow: vi.fn() },
+    insumo: { update: vi.fn(), updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
   });
   it.each(["SAIDA_CONSUMO", "SAIDA_PERDA", "AJUSTE_SAIDA"] as const)("%s normal continua protegendo as reservas", async tipo => {
     const banco = tx();
@@ -36,7 +36,7 @@ describe("Gravador compartilhado e exceção automática", () => {
     const banco = tx();
     banco.saldoEstoque.upsert.mockResolvedValue({ quantidadeAtual: new Prisma.Decimal("3") });
     expect(await registrarMovimentacao({ tx: banco as never, insumoId: "insumo", localId: "local", tipo: "AJUSTE_ENTRADA", quantidade: 2, custoUnitario: 5, modoCusto: "NOVO" })).toMatchObject({ saldoAnterior: 1, saldoNovo: 3 });
-    expect(banco.reservaPedido.aggregate).not.toHaveBeenCalled(); expect(banco.insumo.update).toHaveBeenCalledWith({ where: { id: "insumo" }, data: { custoMedio: 5 } });
+    expect(banco.reservaPedido.aggregate).not.toHaveBeenCalled(); expect(banco.insumo.update).toHaveBeenCalledWith({ where: { id: "insumo" }, data: { custoMedio: 5 } }); expect(banco.insumo.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: "insumo", tipo: "INSUMO" }) }));
   });
   it("automático exige política ON e reserva real do pedido antes da exceção", async () => {
     const banco = tx();
