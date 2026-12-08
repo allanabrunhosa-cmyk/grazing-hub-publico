@@ -30,7 +30,7 @@ export function contextoDoHost(cabecalhos: Pick<Headers, "get">, producao = proc
 }
 
 export function caminhoPublico(caminho: string) {
-  return caminho === "/login" || caminho === "/login/recuperar" || caminho === "/login/redefinir" || caminhoLoginExterno(caminho) || caminho === "/termos-mapas" || caminho === "/privacidade-mapas";
+  return caminho === "/login" || caminho === "/login/recuperar" || caminho === "/login/redefinir" || caminhoLoginExterno(caminho) || caminho === "/privacidade" || caminho === "/termos-mapas" || caminho === "/privacidade-mapas";
 }
 
 export function recursoEstatico(caminho: string) {
