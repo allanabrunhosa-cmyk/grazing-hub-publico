@@ -33,6 +33,7 @@ export function EntradaExterna({ provedores, retornoOAuth, erro }: { provedores:
             </a>
           ))}
         </nav>
+        <p className="text-center text-xs text-muted-foreground">O Grazing HUB recebe apenas o seu e-mail. <a href="/privacidade" className="rounded font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">Privacidade</a></p>
       </>}
     </div>
   );

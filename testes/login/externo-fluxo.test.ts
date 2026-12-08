@@ -133,6 +133,13 @@ describe("middleware e caminhos públicos", () => {
     for (const c of ["/login/externo/google", "/login/externo/google/retorno", "/login/externo/apple", "/login/externo/apple/retorno"]) expect(caminhoPublico(c)).toBe(true);
     for (const c of ["/login/externo", "/login/externo/outro", "/login/externo/google/retorno/x", "/login/externo/google/"]) expect(caminhoPublico(c)).toBe(false);
   });
+  it("a pagina de privacidade exigida pelos provedores abre sem sessao em todos os hosts", async () => {
+    expect(caminhoPublico("/privacidade")).toBe(true);
+    for (const host of ["grazinghub.com.br", "pedidos.grazinghub.com.br", "validades.grazinghub.com.br"]) {
+      const r = await middleware(pedido(host, "/privacidade"));
+      expect(r.status).toBe(200); expect(r.headers.get("location")).toBeNull();
+    }
+  });
   it("sem sessão, o início passa e caminho desconhecido volta ao login", async () => {
     expect((await middleware(pedido("grazinghub.com.br", "/login/externo/google"))).headers.get("location")).toBeNull();
     expect((await middleware(pedido("grazinghub.com.br", "/login/externo/outro"))).headers.get("location")).toBe("https://grazinghub.com.br/login");
