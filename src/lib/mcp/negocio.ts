@@ -42,6 +42,10 @@ function formularioLancamento(d: Record<string, unknown>) {
   f.set("dataCompetencia", string(d, "competencia")); f.set("dataVencimento", string(d, "vencimento"));
   return f;
 }
+/** Valor que financeiro_atualizar_lancamento e financeiro_excluir_lancamento exigem em "revisao". */
+async function revisaoDoLancamento(id: string) {
+  return (await prisma.lancamentoFinanceiro.findUnique({ where: { id }, select: { updatedAt: true } }))?.updatedAt.toISOString() ?? null;
+}
 function conferirResultado(r: unknown) {
   if (r && typeof r === "object" && (("erro" in r && r.erro) || ("error" in r && r.error))) throw new ErroMcp("invalid_request", 422, "A operação foi recusada pelas regras do HUB. Confira os dados e vínculos na tela correspondente.");
   return r;
@@ -123,22 +127,24 @@ export const ADAPTADORES_MCP: Record<NomeNegocioMcp, AdaptadorMcp> = {
   pedidos_ajustar_vencimento: async (d, a) => { await conferirLancamento(d, a.acesso); return pedidos.ajustarVencimentoPedido(d.pedidoId, d.tituloId, d.vencimento, a.chave, a.sessao); },
   financeiro_criar_lancamento: async (d, a) => {
     if (a.acesso.restricoes.contas !== null || a.acesso.restricoes.lancamentos !== null) throw new ErroMcp("insufficient_scope", 403, "Esta conexão possui restrições incompatíveis com criar títulos novos.");
-    return conferirResultado(await criarLancamentoAction(null, formularioLancamento(d)));
+    const r = conferirResultado(await criarLancamentoAction(null, formularioLancamento(d))) as { ids?: string[] };
+    return { ...r, revisoes: await Promise.all((r.ids ?? []).map(async id => ({ id, revisao: await revisaoDoLancamento(id) }))) };
   },
   financeiro_atualizar_lancamento: async (d, a) => {
     const l = await conferirLancamento(d, a.acesso);
-    if (l.updatedAt.toISOString() !== d.revisao) throw new ErroMcp("invalid_request", 409, "O lançamento mudou. Consulte novamente.");
-    return conferirResultado(await atualizarLancamentoAction(l.id, formularioLancamento({descricao:l.descricao,tipo:l.tipo,valor:l.valor.toString(),categoriaId:l.categoriaId,competencia:l.dataCompetencia.toISOString().slice(0,10),vencimento:l.dataVencimento.toISOString().slice(0,10),fornecedorId:l.fornecedorId,formaPagamentoId:l.formaPagamentoId,observacoes:l.observacoes,...d})));
+    if (l.updatedAt.toISOString() !== d.revisao) throw new ErroMcp("invalid_request", 409, "O lançamento mudou. Informe a \"revisao\" atual, devolvida por financeiro_lancamentos, financeiro_contas ou pela última escrita neste lançamento.");
+    const r = conferirResultado(await atualizarLancamentoAction(l.id, formularioLancamento({descricao:l.descricao,tipo:l.tipo,valor:l.valor.toString(),categoriaId:l.categoriaId,competencia:l.dataCompetencia.toISOString().slice(0,10),vencimento:l.dataVencimento.toISOString().slice(0,10),fornecedorId:l.fornecedorId,formaPagamentoId:l.formaPagamentoId,observacoes:l.observacoes,...d})));
+    return { ...(r && typeof r === "object" ? r : {}), id: l.id, revisao: await revisaoDoLancamento(l.id) };
   },
   financeiro_baixar_lancamento: async (d, a) => {
     await conferirLancamento(d, a.acesso);
     await baixarLancamento({ lancamentoId: string(d, "id"), contaBancariaId: string(d, "contaId"), dataPagamento: new Date(`${d.data}T12:00:00`) });
-    return { id: d.id, estado: "BAIXADO", transferenciaBancariaExecutada: false };
+    return { id: d.id, estado: "BAIXADO", revisao: await revisaoDoLancamento(string(d, "id")), transferenciaBancariaExecutada: false };
   },
   financeiro_estornar_baixa: async (d, a) => {
     await conferirLancamento(d, a.acesso);
     await estornarBaixaLancamento({ lancamentoId: string(d, "id"), desconciliacao: { sessao: a.sessao, motivo: string(d, "motivo") } });
-    return { id: d.id, estado: "PENDENTE", transferenciaBancariaExecutada: false };
+    return { id: d.id, estado: "PENDENTE", revisao: await revisaoDoLancamento(string(d, "id")), transferenciaBancariaExecutada: false };
   },
 };
 

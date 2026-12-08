@@ -157,7 +157,9 @@ export async function consultarFinanceiroMcp(nome: NomeFuncaoMcp, entrada: unkno
       const fatia = registros.slice((p.pagina - 1) * p.tamanho, p.pagina * p.tamanho);
       const origemDe = (id: string) => projecao.origem.find(o => id === o.id || id.startsWith(`fatura:${o.id}:`))?.id ?? null;
       const detalhes = acesso.detalhesFinanceiros ? await detalhesDosLancamentos(db, fatia.flatMap(l => origemDe(l.id) ?? [])) : null;
-      dados = { registros: fatia.map(l => ({ id: l.id, lancamentoId: origemDe(l.id),
+      // "revisao" é o que atualizar e excluir lançamento conferem; vale para o lancamentoId de origem.
+      const revisoes = new Map((await db.lancamentoFinanceiro.findMany({ where: { id: { in: [...new Set(fatia.flatMap(l => origemDe(l.id) ?? []))] } }, select: { id: true, updatedAt: true } })).map(o => [o.id, o.updatedAt.toISOString()]));
+      dados = { registros: fatia.map(l => ({ id: l.id, lancamentoId: origemDe(l.id), revisao: revisoes.get(origemDe(l.id) ?? "") ?? null,
         tipo: l.tipo, valor: monetario(l.valor), categoriaId: l.categoriaId, status: l.status, contaBancariaId: l.contaBancariaId,
         dataCompetencia: l.dataCompetencia.slice(0, 10), dataVencimento: l.dataVencimento.slice(0, 10), dataPagamento: l.dataPagamento?.slice(0, 10) ?? null,
         quitadoComCredito: l.pedidoQuitadoCredito ?? false, faturaId: l.faturaId ?? null, pagamentoFaturaId: l.pagamentoFaturaId ?? null, semClassificacao: l.semClassificacao ?? false,

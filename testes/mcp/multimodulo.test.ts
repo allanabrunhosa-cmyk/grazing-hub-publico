@@ -147,7 +147,7 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
   }, 60000);
   afterAll(async () => { if (servidorHttp) { servidorHttp.closeAllConnections(); await new Promise<void>(resolve => servidorHttp.close(() => resolve())); } await writeFile(".tmp-mcp/cobertura-sucessos.json", JSON.stringify({ aprovadas: [...sucessos].sort(), pendentes: FUNCOES_NEGOCIO_MCP.map(f=>f.nome).filter(n=>!sucessos.has(n)).sort() },null,2)); await s.banco?.$disconnect(); if (pg) { if (criado && /^teste_mcp_multi_[a-f0-9]{32}$/.test(schema)) { await limparIntegracaoHubIsolada(pg, schema); await pg.query(`DROP SCHEMA "${schema}" CASCADE`); } await pg.end(); } delete process.env.MCP_ORIGEM; });
   beforeEach(async () => {
-    await pg.query('TRUNCATE "McpEvento", "McpLimite", "McpSolicitacaoOAuth", "McpCliente", "Usuario", "ClienteVenda", "ContaBancaria", "CategoriaFinanceira" CASCADE');
+    await pg.query('TRUNCATE "McpEvento", "McpAutoaprovacao", "McpLimite", "McpSolicitacaoOAuth", "McpCliente", "Usuario", "ClienteVenda", "ContaBancaria", "CategoriaFinanceira" CASCADE');
     s.navegador = null;
     await s.banco.configuracaoLoja.upsert({ where: { id: "singleton" }, create: {}, update: { pedidosLiberacao: { locais: [], movimentarEstoque: false } } });
     await s.banco.mcpConfiguracao.update({ where: { id: "singleton" }, data: { ativo: true } });
@@ -332,6 +332,41 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
     expect(((await chamada("nfse_consultar", { id: nota.id }, access)).dados as { registros: Record<string, unknown>[] }).registros[0].prestadorCnpj).toBeNull();
     await alterarAdministracaoMcp({ tipo: "detalhes", id: autorizacaoId, ativo: false }, "administrador");
     expect(JSON.stringify(await lancamentos())).not.toContain("FORNECEDOR FICTICIO");
+  });
+
+  it("revisão do lançamento: consultas e escritas devolvem o valor que estornar e excluir encadeiam", async () => {
+    const access = await token(["financeiro:lancamentos:ler", "financeiro:contas:ler", ...["financeiro_criar_lancamento", "financeiro_atualizar_lancamento", "financeiro_baixar_lancamento", "financeiro_estornar_baixa", "financeiro_excluir_lancamento"].map(escopo)]);
+    await alterarAdministracaoMcp({ tipo: "autoaprovacao", id: autorizacaoId, ativa: true, limite: "5000.00" }, "administrador");
+    const noBanco = async () => (await s.banco.lancamentoFinanceiro.findUniqueOrThrow({ where: { id: "titulo-ficticio" } })).updatedAt.toISOString();
+    const consultar = async (nome: "financeiro_lancamentos" | "financeiro_contas", extra: Record<string, unknown> = {}) => ((await consultarFinanceiroMcp(nome, { de: "2026-10-01", ate: "2026-10-31", ...extra }, await autenticarMcp(access))) as unknown as { dados: { registros: { id: string; lancamentoId: string; revisao: string | null }[] } }).dados.registros.find(r => r.id === "titulo-ficticio");
+    // Lista, consulta por id e contas a pagar devolvem a mesma revisão que a exclusão confere.
+    const inicial = await noBanco();
+    expect((await consultar("financeiro_lancamentos", { criterio: "VENCIMENTO" }))?.revisao).toBe(inicial);
+    expect((await consultar("financeiro_lancamentos", { criterio: "VENCIMENTO", id: "titulo-ficticio" }))?.revisao).toBe(inicial);
+    expect((await consultar("financeiro_contas"))?.revisao).toBe(inicial);
+    // Criar e atualizar devolvem a revisão do registro gravado.
+    const criado = (await chamada("financeiro_criar_lancamento", { chave: chave(), dados: { descricao: "Despesa fictícia encadeada", tipo: "DESPESA", valor: "20.00", categoriaId: "categoria-ficticia", competencia: "2026-10-02", vencimento: "2026-10-20" } }, access)).dados as { ids: string[]; revisoes: { id: string; revisao: string }[] };
+    expect(criado.revisoes).toEqual([{ id: criado.ids[0], revisao: (await s.banco.lancamentoFinanceiro.findUniqueOrThrow({ where: { id: criado.ids[0] } })).updatedAt.toISOString() }]);
+    const editado = (await chamada("financeiro_atualizar_lancamento", { chave: chave(), dados: { id: criado.ids[0], revisao: criado.revisoes[0].revisao, vencimento: "2026-10-21" } }, access)).dados as { id: string; revisao: string };
+    expect(editado.revisao).not.toBe(criado.revisoes[0].revisao);
+    expect((await chamada("financeiro_excluir_lancamento", { etapa: "PREPARAR", chave: chave(), dados: { id: criado.ids[0], revisao: editado.revisao, escopo: "APENAS_ESTA", motivo: "Lançamento fictício em duplicidade" } }, access)).estado).toBe("OK");
+    // Baixar, estornar e excluir em sequência, só com as revisões das respostas.
+    const baixa = (await chamada("financeiro_baixar_lancamento", { etapa: "PREPARAR", chave: chave(), dados: { id: "titulo-ficticio", contaId: "conta-ficticia", data: "2026-10-15" }, motivo: "Pagamento fictício confirmado" }, access)).dados as { revisao: string };
+    expect(baixa.revisao).toBe(await noBanco());
+    expect(baixa.revisao).not.toBe(inicial);
+    const estorno = (await chamada("financeiro_estornar_baixa", { etapa: "PREPARAR", chave: chave(), dados: { id: "titulo-ficticio", motivo: "Baixa fictícia indevida" } }, access)).dados as { estado: string; revisao: string };
+    expect(estorno).toMatchObject({ estado: "PENDENTE", revisao: await noBanco() });
+    expect((await consultar("financeiro_lancamentos", { criterio: "VENCIMENTO", id: "titulo-ficticio" }))?.revisao).toBe(estorno.revisao);
+    const exclusao = { id: "titulo-ficticio", escopo: "APENAS_ESTA", motivo: "Título fictício lançado em duplicidade" };
+    // Revisão antiga é recusada com a orientação de onde obter a atual.
+    await expect(chamada("financeiro_excluir_lancamento", { etapa: "PREPARAR", chave: chave(), dados: { ...exclusao, revisao: baixa.revisao } }, access)).rejects.toMatchObject({ status: 409, message: expect.stringContaining("revisao") });
+    expect((await s.banco.lancamentoFinanceiro.findUniqueOrThrow({ where: { id: "titulo-ficticio" } })).status).toBe("PENDENTE");
+    const excluido = await chamada("financeiro_excluir_lancamento", { etapa: "PREPARAR", chave: chave(), dados: { ...exclusao, revisao: estorno.revisao } }, access);
+    expect(excluido.estado).toBe("OK");
+    expect(excluido.dados).toMatchObject({ autoaprovacao: { executada: true } });
+    const depois = await s.banco.lancamentoFinanceiro.findUnique({ where: { id: "titulo-ficticio" } });
+    expect(depois === null || depois.status === "CANCELADO").toBe(true);
+    expect(await consultar("financeiro_lancamentos", { criterio: "VENCIMENTO" })).toBeUndefined();
   });
 
   it("autoaprovação do financeiro: só Administrador liga, lista fixa, motivo, limite e registro", async () => {
@@ -724,7 +759,12 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
       expect((await s.banco.saldoEstoque.findUniqueOrThrow({ where: { insumoId_localId: { insumoId, localId } } })).quantidadeAtual.toString()).toBe("10");
       const contagem = await executar("contagens_iniciar", { localId, escopo: { tipo: "ITENS", insumoIds: [insumoId] } });
       const item = await s.banco.inventarioItem.findFirstOrThrow({ where: { contagemId: contagem.contagemId as string } });
-      await executar("contagens_anotar", { itemId: item.id, revisao: item.updatedAt.toISOString(), quantidade: "9" });
+      // A revisão do item vem da própria consulta, inclusive na paginação de itens pelo id da contagem.
+      const consultada = await executar("contagens_consultar", { id: contagem.contagemId }) as { registros: { itens: { id: string; revisao: string }[] }[]; itensPorPagina: number };
+      expect(consultada.itensPorPagina).toBe(100);
+      expect(new Date(consultada.registros[0].itens.find(i => i.id === item.id)!.revisao).toISOString()).toBe(item.updatedAt.toISOString());
+      expect(((await executar("contagens_consultar", { id: contagem.contagemId, pagina: 2 })) as typeof consultada).registros[0].itens).toEqual([]);
+      await executar("contagens_anotar", { itemId: item.id, revisao: new Date(consultada.registros[0].itens.find(i => i.id === item.id)!.revisao).toISOString(), quantidade: "9" });
       await executar("contagens_finalizar", { id: contagem.contagemId });
       expect((await s.banco.saldoEstoque.findUniqueOrThrow({ where: { insumoId_localId: { insumoId, localId } } })).quantidadeAtual.toString()).toBe("9");
       await executar("contagens_cancelar", { id: contagem.contagemId, motivo: "Contagem fictícia revertida" });
@@ -978,7 +1018,9 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
       await executar("faturas_ignorar_item", { ...await ref(), itemId: compra.id, motivo });
       await executar("faturas_restaurar_item", { ...await ref(), itemId: compra.id, motivo });
       await executar("faturas_ajustar_valor", { ...await ref(), itemId: compra.id, valor: "100.00", motivo });
-      await executar("faturas_correspondencias", { id: faturaId, itemId: compra.id, outrosCartoes: false });
+      // A versão de cada despesa candidata é a que faturas_vincular e faturas_corrigir_cartao conferem.
+      const correspondencias = await executar("faturas_correspondencias", { id: faturaId, itemId: compra.id, outrosCartoes: false }) as { candidatos: { id: string; versao: string }[] };
+      for (const candidato of correspondencias.candidatos) expect(candidato.versao).toBe((await s.banco.lancamentoFinanceiro.findUniqueOrThrow({ where: { id: candidato.id } })).updatedAt.toISOString());
       await executar("faturas_classificar", { ...await ref(), classificacao: { ids: [compra.id], categoriaId, fornecedorId: null, centroCustoId: null } });
       await executar("faturas_criar_despesa", { ...await ref(), itemId: compra.id, motivoDuplicidade: "Despesa fictícia distinta", novo: { descricao: "Compra fictícia", categoriaId, fornecedorId: null, centroCustoId: null, dataCompetencia: "2026-10-02", dataVencimento: "2026-10-20" } });
       await executar("faturas_desvincular_item", { ...await ref(), itemId: compra.id, motivo });
