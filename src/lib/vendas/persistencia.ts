@@ -1,4 +1,5 @@
 import "server-only";
+import { erroObservacoesProduto } from "./observacoes-produto";
 import { herdarParametrosFiscais } from "@/lib/tributacao/heranca";
 import { prisma } from "@/lib/prisma";
 import { Prisma, type UnidadeMedida } from "@/generated/prisma/client";
@@ -154,6 +155,7 @@ export async function salvarProduto(entrada: unknown, autor: Autor, dadosFiscais
   const salvo = await transacao(async tx => {
     const antes = id ? await tx.produtoVenda.findUnique({ where: { id }, include: { categorias: true, grupos: true, componentes: true, produtosReceita: true } }) : null;
     conferirVersao(antes, id, versao);
+    const erroObservacoes = erroObservacoesProduto(dados.observacoes, antes?.observacoes); if (erroObservacoes) throw new ErroCadastroVenda(erroObservacoes);
     const fiscalAntesTexto = id ? await lerFiscalTexto(tx, id) : null;
     if (dados.tipoEmbalagemId && !await tx.tipoEmbalagemVenda.count({ where: { id: dados.tipoEmbalagemId, ...(dados.tipoEmbalagemId === antes?.tipoEmbalagemId ? {} : { ativo: true }) } })) throw new ErroCadastroVenda("Escolha um tipo de embalagem ativo existente.");
     if (dados.fotoUrl && !await tx.fotoProdutoVenda.count({ where: { id: dados.fotoUrl.split("/").pop() } })) throw new ErroCadastroVenda("Foto não encontrada. Envie a imagem novamente.");
