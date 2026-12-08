@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/session-token";
+import { CAMINHO_RETORNO_APPLE } from "@/lib/login-externo/provedores";
 import { CAMINHO_CONECTOR_ETIQUETAS, CAMINHO_ETIQUETAS, CAMINHO_PEDIDOS, HOST_ETIQUETAS, HOST_ETIQUETAS_LEGADO, HOST_PEDIDOS, caminhoDedicadoPermitido, caminhoPublico, contextoDoHost, recursoEstatico } from "@/lib/hosts";
 
 export async function middleware(request: NextRequest) {
@@ -53,9 +54,10 @@ export async function middleware(request: NextRequest) {
     return resposta;
   }
   // Mantém as proteções nativas de Server Actions e também exige origem nos POSTs
-  // do acesso dedicado (inclusive formulários de login sem JavaScript).
+  // do acesso dedicado (inclusive formulários de login sem JavaScript). Exceção única: o
+  // retorno da Apple chega por POST do domínio dela; a rota confere estado assinado e nonce.
   if (contexto.dedicado && !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
-      request.headers.get("origin") !== contexto.origem) {
+      pathname !== CAMINHO_RETORNO_APPLE && request.headers.get("origin") !== contexto.origem) {
     return new NextResponse("Origem não permitida.", { status: 403 });
   }
 

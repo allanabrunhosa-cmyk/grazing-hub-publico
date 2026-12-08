@@ -1,4 +1,5 @@
 /** O proxy precisa preservar Host. Não escolhemos o destino por X-Forwarded-Host. */
+import { caminhoLoginExterno } from "./login-externo/provedores";
 export const HOST_ETIQUETAS = "validades.grazinghub.com.br";
 export const HOST_ETIQUETAS_LEGADO = "etiquetas.grazinghub.com.br";
 export const CAMINHO_ETIQUETAS = "/producao/etiquetas";
@@ -29,7 +30,7 @@ export function contextoDoHost(cabecalhos: Pick<Headers, "get">, producao = proc
 }
 
 export function caminhoPublico(caminho: string) {
-  return caminho === "/login" || caminho === "/login/recuperar" || caminho === "/login/redefinir" || caminho === "/termos-mapas" || caminho === "/privacidade-mapas";
+  return caminho === "/login" || caminho === "/login/recuperar" || caminho === "/login/redefinir" || caminhoLoginExterno(caminho) || caminho === "/termos-mapas" || caminho === "/privacidade-mapas";
 }
 
 export function recursoEstatico(caminho: string) {

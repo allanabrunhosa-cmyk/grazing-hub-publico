@@ -16,6 +16,7 @@ registrados em [Atendimento](atendimento.md). Não duplicar cadastros ou autenti
 | `src/lib/permissoes/servidor.ts` | exigirPermissao/podeAcessar |
 | `src/app/(protegido)/configuracoes/usuarios` | Gestão de usuários/perfis |
 | `src/app/login`, `src/lib/recuperacao-senha` | Login e recuperação |
+| `src/lib/login-externo`, `src/app/login/externo/[provedor]` | Entrada com conta Google ou Apple |
 | `src/lib/hosts.ts`, `src/middleware.ts` | Hosts explícitos, origem e entrada protegida |
 | `testes/permissoes/contrato-acoes.json` | Contrato de fronteiras das ações |
 
@@ -76,6 +77,39 @@ autor por e-mail informado. Logout explícito não inclui fechar navegador.
 Testes: `testes/permissoes`, `testes/login`, `testes/etiquetas/hostname.test.ts`
 quando aplicável. Integrações exigem ambiente
 local explícito (ACESSOS_BANCO_TESTE / LOGIN_BANCO_TESTE).
+
+## Entrada com conta Google ou Apple
+
+Alternativa ao formulário de senha, por OpenID Connect. Não há migration: a conta é
+encontrada pelo e-mail que o provedor declara **verificado**, igual ao `Usuario.email`.
+
+- Só entra quem já tem conta ativa, não excluída e com `senhaDefinida=true`, as mesmas
+  condições do login com senha (`entrada.ts`). Nunca cria usuário nem conclui convite.
+  Permissões, versão de sessão, cookie e auditoria (`LOGIN`/`LOGIN_RECUSADO`) são os mesmos.
+- Provedor sem todas as variáveis fica desligado: botão oculto e rota 404. Variáveis no
+  ambiente privado: `LOGIN_GOOGLE_CLIENT_ID`, `LOGIN_GOOGLE_CLIENT_SECRET`;
+  `LOGIN_APPLE_CLIENT_ID` (Services ID), `LOGIN_APPLE_TEAM_ID`, `LOGIN_APPLE_KEY_ID`,
+  `LOGIN_APPLE_CHAVE_PRIVADA` (conteúdo do .p8; aceita `\n` literal).
+- Cada host tem login próprio, então cada um precisa do seu retorno cadastrado no provedor:
+  `https://<host>/login/externo/<google|apple>/retorno` para HUB, Pedidos e Validades.
+  A origem vem de `contextoDoHost`, nunca de cabeçalho ou parâmetro do cliente.
+- Ida: `state`, `nonce` e (Google) PKCE em cookie assinado de 10 minutos, restrito a
+  `/login/externo` e preso a provedor e host. Volta: confere estado, troca o código no
+  servidor e valida assinatura, emissor, público e nonce do ID token (`fluxo.ts`).
+- A Apple devolve por POST do domínio dela (`form_post`). Por isso seu cookie de estado é
+  `SameSite=None; Secure`, o middleware dispensa a conferência de origem **somente** em
+  `/login/externo/apple/retorno`, e a rota responde com página intermediária para o cookie
+  de sessão `Lax` acompanhar a navegação final. Não estender essa exceção a outras rotas.
+- "Ocultar meu e-mail" da Apple entrega um endereço de retransmissão que não corresponde
+  a nenhuma conta: a pessoa deve compartilhar o e-mail cadastrado.
+- A tela mostra uma mensagem única por provedor, sem dizer se o e-mail tem conta. O log
+  registra só o código do motivo (`login_externo_recusado`), sem e-mail nem token.
+- A senha continua valendo. Entrada externa é um caminho a mais; não é segundo fator.
+
+Testes: `testes/login/externo-fluxo.test.ts`, `externo-rotas.test.ts` e
+`externo-interface.test.tsx`. Prévia isolada: `testes/visual/login.vite.config.mts`
+(`?erroExterno=google`, `?semExterno`). Homologação com Google/Apple reais depende das
+credenciais e dos retornos cadastrados; os testes usam chaves e respostas fictícias.
 
 ## Convite e conta compartilhada
 
