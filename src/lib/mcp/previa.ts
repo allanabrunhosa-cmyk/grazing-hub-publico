@@ -8,7 +8,9 @@ const ESCRITAS = new Set(["create", "createMany", "createManyAndReturn", "update
 // Lotes dos serviços expostos cujo schema possui id String gerado.
 // Vínculos com chaves compostas/naturais não recebem um ID artificial.
 const LOTES_COM_ID = new Set(["itemPedidoVenda", "conversaoInsumo", "composicaoInsumo", "insumoFornecedor", "recebimentoDivergencia", "historicoConciliacao", "transacaoExtrato", "liquidacaoCartao"]);
-const TECNICOS = new Set(["mcpEvento", "mcpOperacao", "mcpLimite", "mcpConfiguracao", "mcpAutorizacao", "mcpToken", "mcpRefreshToken", "mcpEfeitoExterno"]);
+// A trilha de atividades é evidência da operação, não efeito de negócio: sua sequência
+// e seu instante mudam a cada simulação e não entram na assinatura nem na proposta.
+const TECNICOS = new Set(["mcpEvento", "mcpOperacao", "mcpLimite", "mcpConfiguracao", "mcpAutorizacao", "mcpToken", "mcpRefreshToken", "mcpEfeitoExterno", "atividadeUsuario"]);
 // Captura apenas dentro da transação isolada de prévia. Não é um dispatcher
 // público nem registro de parâmetros em logs. IDs criados são normalizados para
 // que duas simulações da mesma operação possam ser comparadas sem ignorar valores.
@@ -16,7 +18,10 @@ export function transacaoDePrevia(banco: Prisma.TransactionClient, mostrarFinanc
   const eventos: { modelo: string; operacao: string; entrada: unknown; saida: unknown }[] = [];
   const novos = new Map<string, string>();
   const versoesGeradas = new Set<string>();
-  const instantesDaOperacao = new Set(["createdAt", "updatedAt", "atualizadoEm", "criadoEm", "emitidoEm", "confirmadoEm", "aprovadaEm", "entregueEm", "canceladoEm", "canceladaEm", "excluidoEm", "excluidaEm", "estornadoEm", "revertidoEm", "reabertoEm", "conciliadaEm", "conciliadoEm", "conferidoEm", "finalizadaEm", "finalizadoEm", "corrigidoEm", "concluidoEm", "observadoEm", "desvinculadoEm", "usadoEm", "ignoradoEm", "calculadoEm", "proximaTentativa"]);
+  // Número vindo de sequência do banco (autoincrement): a sequência não volta no savepoint,
+  // então cada simulação recebe outro número. Vale só para o registro criado aqui.
+  const numerosGerados = new Map<string, number>();
+  const instantesDaOperacao = new Set(["createdAt", "updatedAt", "atualizadoEm", "criadoEm", "emitidoEm", "confirmadoEm", "aprovadaEm", "entregueEm", "canceladoEm", "canceladaEm", "excluidoEm", "excluidaEm", "estornadoEm", "revertidoEm", "reabertoEm", "conciliadaEm", "conciliadoEm", "conferidoEm", "finalizadaEm", "finalizadoEm", "corrigidoEm", "concluidoEm", "observadoEm", "desvinculadoEm", "usadoEm", "ignoradoEm", "calculadoEm", "proximaTentativa", "custoUltimoEm"]);
   const modelos = new Map<PropertyKey, unknown>();
   const capturarIds = (valor: unknown) => {
     if (Array.isArray(valor)) { valor.forEach(capturarIds); return; }
@@ -26,6 +31,8 @@ export function transacaoDePrevia(banco: Prisma.TransactionClient, mostrarFinanc
   };
   const normalizar = (v: unknown, campo = ""): unknown => {
     if (campo === "corpoCifrado" && typeof v === "string") return normalizar(decifrarIfood(v));
+    // JSON não serializa BigInt (contadores e sequências do banco).
+    if (typeof v === "bigint") return v.toString();
     if (v instanceof Date) return instantesDaOperacao.has(campo) ? "instante-da-operacao" : v.toISOString();
     if (instantesDaOperacao.has(campo) && typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v)) return "instante-da-operacao";
     if (typeof v === "string") {
@@ -42,7 +49,8 @@ export function transacaoDePrevia(banco: Prisma.TransactionClient, mostrarFinanc
     if (Array.isArray(v)) return v.map(x => normalizar(x, campo));
     if (v && typeof v === "object") {
       if ("toJSON" in v && typeof v.toJSON === "function") return normalizar(v.toJSON(), campo);
-      return Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, normalizar(x, k)]));
+      const gerado = "id" in v && typeof v.id === "string" && "numero" in v && numerosGerados.get(v.id) === v.numero;
+      return Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, gerado && k === "numero" ? "numero-gerado-na-operacao" : normalizar(x, k)]));
     }
     return v;
   };
@@ -76,6 +84,8 @@ export function transacaoDePrevia(banco: Prisma.TransactionClient, mostrarFinanc
         const saida = await fn.call(delegate, entrada);
         if (saida && typeof saida === "object" && "updatedAt" in saida && saida.updatedAt instanceof Date) versoesGeradas.add(saida.updatedAt.toISOString());
         if (metodo.startsWith("create") || criarViaUpsert) capturarIds(saida);
+        if (metodo === "create" && saida && typeof saida === "object" && "id" in saida && typeof saida.id === "string" && "numero" in saida && typeof saida.numero === "number"
+          && !(entrada && typeof entrada === "object" && "data" in entrada && entrada.data && typeof entrada.data === "object" && "numero" in entrada.data)) numerosGerados.set(saida.id, saida.numero);
         eventos.push({ modelo: propriedade, operacao: metodo, entrada, saida }); return saida;
       };
     } }));
@@ -104,7 +114,9 @@ export function transacaoDePrevia(banco: Prisma.TransactionClient, mostrarFinanc
     if (!v || typeof v !== "object") return {};
     return Object.fromEntries(Object.entries(v).filter(([k]) => referencias.has(k) || estados.has(k) || mostrarFinanceiro && valores.has(k) || mostrarCustos && custos.has(k)).map(([k, valor]) => [k, normalizar(valor, k)]));
   };
-  return { tx, resumo: () => ({ assinatura: hashCredencial(JSON.stringify(normalizar(eventos.map(eventoAssinavel)))), operacoes: eventos.map(e => ({ registro: e.modelo, operacao: e.operacao,
+  // Montantes dos registros que a operação criaria, por modelo. Uso interno (limite da autoaprovação).
+  const criados = () => { const r: Record<string, string[]> = {}; for (const e of eventos) { if (!e.operacao.startsWith("create") || !e.entrada || typeof e.entrada !== "object" || !("data" in e.entrada)) continue; for (const d of Array.isArray(e.entrada.data) ? e.entrada.data : [e.entrada.data]) if (d && typeof d === "object" && "valor" in d && d.valor != null) (r[e.modelo] ??= []).push(String(d.valor)); } return r; };
+  return { tx, resumo: () => ({ criados: criados(), assinatura: hashCredencial(JSON.stringify(normalizar(eventos.map(eventoAssinavel)))), operacoes: eventos.map(e => ({ registro: e.modelo, operacao: e.operacao,
     referencia: projetar(e.entrada && typeof e.entrada === "object" && "where" in e.entrada ? e.entrada.where : {}),
     alteracoes: projetar(e.entrada && typeof e.entrada === "object" && "data" in e.entrada ? e.entrada.data : {}), resultado: projetar(e.saida) })) }) };
 }

@@ -1,5 +1,7 @@
 import "server-only";
 import { z } from "zod";
+import { Prisma } from "@/generated/prisma/client";
+import { AUTOAPROVAVEIS_FINANCEIRO, LIMITE_AUTOAPROVACAO_MAXIMO } from "./autoaprovacao-lista";
 import { prisma } from "@/lib/prisma";
 import { ErroValidacaoPermissoes, permissaoEfetiva, todasPermissoes, validarExcecoes, type Permissoes, type Excecoes } from "@/lib/permissoes/catalogo";
 import { RestricoesSchema, SEM_RESTRICAO, ErroMcp, intersectarEscopos } from "./politica";
@@ -15,6 +17,9 @@ export const OperacaoMcpSchema = z.discriminatedUnion("tipo", [
     perfilAcessoId: id.nullable(), excecoes: z.record(z.string().max(120), z.record(z.string().max(20), z.boolean())) }).strict(),
   z.object({ tipo: z.literal("situacao"), id: z.string().uuid(), versao: z.number().int(), situacao: z.enum(["SUSPENSA", "PREPARADA", "REVOGADA"]) }).strict(),
   z.object({ tipo: z.literal("global"), ativo: z.boolean() }).strict(),
+  // Opções da conexão reservadas ao Administrador. Não invalidam credenciais: valem na chamada seguinte.
+  z.object({ tipo: z.literal("detalhes"), id: z.string().uuid(), ativo: z.boolean() }).strict(),
+  z.object({ tipo: z.literal("autoaprovacao"), id: z.string().uuid(), ativa: z.boolean(), limite: z.string().regex(/^[0-9]{1,7}([.][0-9]{1,2})?$/) }).strict(),
 ]);
 export type OperacaoMcp = z.infer<typeof OperacaoMcpSchema>;
 
@@ -78,17 +83,54 @@ export async function alterarAdministracaoMcp(entrada: unknown, autorId: string)
       const atualizada = await db.mcpAutorizacao.updateMany({ where: { id: p.id, versao: p.versao, situacao: { not: "REVOGADA" } }, data: { situacao: p.situacao, versao: { increment: 1 }, consentidaEm: null } });
       if (atualizada.count !== 1) throw new ErroMcp("invalid_request", 409, "Autorização alterada ou revogada. Atualize a página.");
       autorizacaoId = p.id;
+    } else if (p.tipo === "detalhes") {
+      // Expõe descrições e contrapartes ao assistente: decisão de Administrador, como a autoaprovação.
+      if (autor.perfilAcesso?.sistema !== "ADMINISTRADOR") throw new ErroMcp("insufficient_scope", 403, "Somente Administrador altera os Detalhes do financeiro.");
+      const atualizada = await db.mcpAutorizacao.updateMany({ where: { id: p.id, situacao: { not: "REVOGADA" } }, data: { detalhesFinanceiros: p.ativo } });
+      if (atualizada.count !== 1) throw new ErroMcp("invalid_request", 409, "Conexão não disponível ou revogada. Atualize a página.");
+      autorizacaoId = p.id;
+    } else if (p.tipo === "autoaprovacao") {
+      // Dispensa revisão humana de ações financeiras: não basta a permissão de gestão do MCP.
+      if (autor.perfilAcesso?.sistema !== "ADMINISTRADOR") throw new ErroMcp("insufficient_scope", 403, "Somente Administrador altera a Autoaprovação do financeiro.");
+      const limite = new Prisma.Decimal(p.limite);
+      if (limite.lessThanOrEqualTo(0) || limite.greaterThan(LIMITE_AUTOAPROVACAO_MAXIMO)) throw new ErroMcp("invalid_request", 400, "Informe um limite por operação maior que zero e de até R$ 1.000.000,00.");
+      const atualizada = await db.mcpAutorizacao.updateMany({ where: { id: p.id, situacao: { not: "REVOGADA" } }, data: { autoaprovacaoFinanceiro: p.ativa, autoaprovacaoLimite: limite } });
+      if (atualizada.count !== 1) throw new ErroMcp("invalid_request", 409, "Conexão não disponível ou revogada. Atualize a página.");
+      autorizacaoId = p.id;
     } else {
       enderecosMcp();
       await db.mcpConfiguracao.upsert({ where: { id: "singleton" }, create: { ativo: p.ativo }, update: { ativo: p.ativo } });
     }
-    await auditarMcp({ usuarioId: autorId, clienteId, autorizacaoId, acao: `ADMIN_${p.tipo.toUpperCase()}${p.tipo === "situacao" ? `_${p.situacao}` : p.tipo === "global" ? `_${p.ativo ? "ATIVO" : "SUSPENSO"}` : ""}`, resultado: "OK" }, db);
+    await auditarMcp({ usuarioId: autorId, clienteId, autorizacaoId, acao: `ADMIN_${p.tipo.toUpperCase()}${p.tipo === "situacao" ? `_${p.situacao}` : p.tipo === "global" ? `_${p.ativo ? "ATIVO" : "SUSPENSO"}` : p.tipo === "autoaprovacao" ? `_${p.ativa ? "LIGADA" : "DESLIGADA"}` : p.tipo === "detalhes" ? `_${p.ativo ? "LIGADOS" : "DESLIGADOS"}` : ""}`, resultado: "OK" }, db);
   });
 }
 
+const FiltroAutoaprovacoesSchema = z.object({ aconexao: z.string().uuid().optional(), ade: z.string().date().optional(), aate: z.string().date().optional(), apagina: z.coerce.number().int().min(1).max(1000).default(1) });
+type EstadoRegistrado = { lancamentos?: { id: string; status: string; pagamento: string | null; transacaoExtratoId: string | null }[]; lancamentosAusentes?: string[]; transacoesExtrato?: { id: string; conciliada: boolean }[]; faturas?: { id: string; estado: string; versao: number }[] };
+/** Uma linha legível do estado gravado; só identificadores, situações e datas. */
+function resumirEstado(valor: unknown) {
+  const e = (valor && typeof valor === "object" ? valor : {}) as EstadoRegistrado;
+  const partes = [
+    ...(e.lancamentos ?? []).map(l => `Lançamento ${l.status === "BAIXADO" ? `baixado${l.pagamento ? ` em ${l.pagamento.split("-").reverse().join("/")}` : ""}` : l.status === "PENDENTE" ? "pendente" : "cancelado"}${l.transacaoExtratoId ? ", conciliado" : ""}`),
+    ...(e.lancamentosAusentes ?? []).map(() => "Lançamento inexistente"),
+    ...(e.transacoesExtrato ?? []).map(t => `Extrato ${t.conciliada ? "conciliado" : "não conciliado"}`),
+    ...(e.faturas ?? []).map(f => `Fatura ${f.estado.toLowerCase().replaceAll("_", " ")}, versão ${f.versao}`),
+  ];
+  return partes.length ? partes.slice(0, 6).join("; ") + (partes.length > 6 ? `; mais ${partes.length - 6}` : "") : "Sem registro anterior";
+}
+/** Registro das execuções sem revisão humana. Quem chama confere que o leitor é Administrador. */
+export async function consultarAutoaprovacoesMcp(entrada: unknown = {}) {
+  const f = FiltroAutoaprovacoesSchema.parse(entrada);
+  const where = { ...(f.aconexao ? { autorizacaoId: f.aconexao } : {}), ...(f.ade || f.aate ? { createdAt: { ...(f.ade ? { gte: new Date(`${f.ade}T00:00:00Z`) } : {}), ...(f.aate ? { lte: new Date(`${f.aate}T23:59:59.999Z`) } : {}) } } : {}) };
+  const [registros, total] = await Promise.all([prisma.mcpAutoaprovacao.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 50, skip: (f.apagina - 1) * 50 }), prisma.mcpAutoaprovacao.count({ where })]);
+  return { total, pagina: f.apagina, filtros: { conexao: f.aconexao ?? "", de: f.ade ?? "", ate: f.aate ?? "" },
+    registros: registros.map(r => ({ id: r.id, createdAt: r.createdAt.toISOString(), autorizacaoId: r.autorizacaoId, conexaoNome: r.conexaoNome, ferramenta: r.ferramenta, lancamentoIds: r.lancamentoIds, valor: r.valor.toFixed(2), limite: r.limite.toFixed(2), motivo: r.motivo, antes: resumirEstado(r.antes), depois: resumirEstado(r.depois) })) };
+}
+export type AutoaprovacoesMcp = Awaited<ReturnType<typeof consultarAutoaprovacoesMcp>>;
 export const FiltroHistoricoSchema = z.object({ de: z.string().date().optional(), ate: z.string().date().optional(), resultado: z.enum(["OK", "NEGADO", "invalid_token", "insufficient_scope", "ERRO"]).optional(), ferramenta: z.string().max(100).optional(), pagina: z.coerce.number().int().min(1).max(1000).default(1) });
-export async function carregarAdministracaoMcp(entrada: unknown = {}) {
+export async function carregarAdministracaoMcp(entrada: unknown = {}, administrador = false) {
   const f = FiltroHistoricoSchema.parse(entrada);
+  const autoaprovacoes = administrador ? await consultarAutoaprovacoesMcp(entrada) : null;
   const where = { ...(f.de || f.ate ? { createdAt: { ...(f.de ? { gte: new Date(`${f.de}T00:00:00Z`) } : {}), ...(f.ate ? { lte: new Date(`${f.ate}T23:59:59.999Z`) } : {}) } } : {}), resultado: f.resultado, ferramenta: f.ferramenta };
   const [config, clientes, autorizacoes, usuarios, eventos, totalEventos, tokens, loja, perfis] = await Promise.all([
     prisma.mcpConfiguracao.findUnique({ where: { id: "singleton" } }), prisma.mcpCliente.findMany({ orderBy: { createdAt: "desc" } }),
@@ -113,8 +155,11 @@ export async function carregarAdministracaoMcp(entrada: unknown = {}) {
         // `permitidos`: o que o responsável e o perfil da conexão permitem hoje, mesmo antes do consentimento.
         escopos: a.escopos, disponiveis, permitidos: escoposParaConsentimento(a),
         efetivos: config?.ativo && a.situacao === "ATIVA" && a.cliente.ativo ? intersectarEscopos(disponiveis, consentidos) : [],
+        autoaprovacao: { ativa: a.autoaprovacaoFinanceiro, limite: a.autoaprovacaoLimite.toFixed(2) }, detalhesFinanceiros: a.detalhesFinanceiros,
         restricoes: RestricoesSchema.parse(a.restricoes), situacao: a.situacao, versao: a.versao, createdAt: a.createdAt.toISOString(), ultimoUsoEm: a.ultimoUsoEm?.toISOString() ?? null };
     }),
+    // Só para Administrador: registro das execuções sem revisão e a lista fixa de ações.
+    administrador, autoaprovacoes, autoaprovaveis: [...AUTOAPROVAVEIS_FINANCEIRO] as string[],
     eventos: eventos.map(e => ({ ...e, createdAt: e.createdAt.toISOString() })), totalEventos, pagina: f.pagina, filtros: f };
 }
 export type DadosAdministracaoMcp = Awaited<ReturnType<typeof carregarAdministracaoMcp>>;

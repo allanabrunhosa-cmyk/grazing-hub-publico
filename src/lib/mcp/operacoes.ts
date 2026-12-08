@@ -6,13 +6,14 @@ import { definirContextoAtividade } from "@/lib/atividades/registro";
 import { comContextoExecucao, contextoExecucao } from "@/lib/contexto-execucao";
 import { transacaoDePrevia } from "./previa";
 import { concluirEfeitoExterno } from "./efeito-externo";
+import { decidirAutoaprovacao, estadoDosRegistros } from "./autoaprovacao";
 import { LIMITES_MCP } from "./catalogo";
 import { getSession, type SessaoAtual } from "@/lib/session";
 import { permissaoEfetiva } from "@/lib/permissoes/catalogo";
 import { FUNCOES_NEGOCIO_MCP, SAIDA_NEGOCIO_MCP, type NomeNegocioMcp } from "./registro-negocio";
 import { executarAdaptadorMcp, identidadeNegocio } from "./negocio";
 import { ErroMcp, RestricoesSchema, permiteFuncaoMcp } from "./politica";
-import { auditarMcp, autenticarMcp, hashCredencial, escoposDaAutorizacao, INCLUIR_AUTORIZACAO, type ContextoMcp } from "./servidor";
+import { opcoesDaConexao, auditarMcp, autenticarMcp, hashCredencial, escoposDaAutorizacao, INCLUIR_AUTORIZACAO, type ContextoMcp } from "./servidor";
 import type { Prisma } from "@/generated/prisma/client";
 
 type Funcao = typeof FUNCOES_NEGOCIO_MCP[number];
@@ -134,7 +135,7 @@ async function fotografar(f: Funcao, dados: Record<string, unknown>, acesso: Con
   if (unicos.length > 200) throw new ErroMcp("volume_excedido", 422, "Delimite a operação a até 200 referências.");
   const registros = await Promise.all(unicos.map(async r => {
     const registro = await lerReferencia(r.modelo, r.id);
-    if (!registro) throw new ErroMcp("invalid_request", 409, "Um registro não está disponível. Consulte novamente.");
+    if (!registro) throw new ErroMcp("nao_encontrado", 404, "Identificador não encontrado. Consulte novamente e confira o identificador informado.");
     return { ...r, hash: hashCredencial(jsonCanonicoMcp(registro)) };
   }));
   return { versaoOAuth: acesso.versao, sessaoVersao: acesso.sessaoVersao, registros };
@@ -251,10 +252,25 @@ async function executarNaTransacaoMcp(nome: NomeNegocioMcp, entrada: unknown, be
       const previa = await simular(nome, dados, { sessao, acesso: atual, chave: hashCredencial(`${id}:${nome}`), operacaoId: id }, tx);
       // Efeito após aprovação: nada é enviado na prévia; a tela de revisão diz o que ocorrerá.
       const impactos = "posAprovacao" in f ? { "Execução": "Somente depois desta aprovação, uma única vez, pelas mesmas regras da tela correspondente do HUB", "Efeitos externos": "Nenhum na prévia; envio à SEFAZ ou e-mail ocorre na execução, quando a ação exigir", "Registros alterados": "Os mesmos que a ação altera pela tela" } : previa.impactos;
+      // Autoaprovação do financeiro: lista fixa, conexão ligada por Administrador, motivo e limite.
+      const auto = "posAprovacao" in f ? { executar: false as const } : await decidirAutoaprovacao(nome, pedido, dados, atual, referencias.registros, previa.criados);
+      if (auto.executar) {
+        const ambiente = { sessao, acesso: atual, chave: hashCredencial(`${id}:${nome}`), operacaoId: id };
+        const antes = await estadoDosRegistros(referencias.registros);
+        const r = await executarAdaptadorMcp(nome, dados, ambiente);
+        const novos = idsDoResultado(r);
+        const depois = await estadoDosRegistros(referencias.registros, novos);
+        const resultado = await envelope("OK", { ...(r && typeof r === "object" && !Array.isArray(r) ? r : { operacaoConcluida: true }), autoaprovacao: { executada: true, propostaId: id, valor: auto.valor.toFixed(2), limite: auto.limite.toFixed(2), motivo: auto.motivo, reversao: "Pelo fluxo normal do HUB ou pela ação inversa desta conexão." } });
+        const registros = [...new Set([...registrosDeNegocio(referencias.registros), ...novos])];
+        await tx.mcpOperacao.create({ data: { id, autorizacaoId: atual.autorizacaoId, usuarioId: sessao.userId, ferramenta: nome, chaveHash, conteudoHash, entrada: {}, referencias: paraJson({ ...referencias, previaHash: previa.assinatura }), proposta: {}, estado: "EXECUTADA", resultado: paraJson(resultado), expiraEm: new Date(Date.now() + 90 * 86_400_000) } });
+        await tx.mcpAutoaprovacao.create({ data: { operacaoId: id, autorizacaoId: atual.autorizacaoId, conexaoNome: atual.conexaoNome, usuarioId: sessao.userId, ferramenta: nome, lancamentoIds: depois.lancamentos.map(l => l.id).concat(depois.lancamentosAusentes), registros, valor: auto.valor, limite: auto.limite, motivo: auto.motivo, antes: paraJson(antes), depois: paraJson(depois) } });
+        await auditarMcp({ ...atual, acao: "NEGOCIO_AUTOAPROVADO", ferramenta: nome, resultado: "OK", registros, correlacao: id }, tx);
+        return resultado;
+      }
       const expiraEm = new Date(Date.now() + 15 * 60_000);
       await tx.mcpOperacao.create({ data: { id, autorizacaoId: atual.autorizacaoId, usuarioId: sessao.userId, ferramenta: nome, chaveHash, conteudoHash, entrada: paraJson(dados), referencias: paraJson({ ...referencias, previaHash: previa.assinatura }), proposta: paraJson({ titulo: f.titulo, alteracoes: dados, impactos, operacoes: previa.operacoes, registros: referencias.registros.map(r => ({ id: r.id, tipo: r.modelo })) }), expiraEm } });
       await auditarMcp({ ...atual, acao: "NEGOCIO_PREPARADO", ferramenta: nome, resultado: "AGUARDANDO_APROVACAO", registros: referencias.registros.map(r => r.id), correlacao: id }, tx);
-      return envelope("AGUARDANDO_APROVACAO", { propostaId: id, revisao: `/mcp/revisao/${id}`, expiraEm: expiraEm.toISOString(), titulo: f.titulo, registros: referencias.registros.map(r => r.id), alteracoes: dados, impactos });
+      return envelope("AGUARDANDO_APROVACAO", { propostaId: id, revisao: `/mcp/revisao/${id}`, expiraEm: expiraEm.toISOString(), titulo: f.titulo, registros: referencias.registros.map(r => r.id), alteracoes: dados, impactos, ...(auto.pendencia ? { autoaprovacao: { executada: false, motivo: auto.pendencia } } : {}) });
     }
     const r = await executarAdaptadorMcp(nome, dados, { sessao, acesso: atual, chave: hashCredencial(`${id}:${nome}`), operacaoId: id });
     const resultado = await envelope("OK", r);
@@ -294,7 +310,7 @@ export async function aprovarRevisaoMcp(id: string, conteudoHash: string) {
     await comContextoExecucao({ usuarioId: sessao.userId, sessaoVersao: sessao.versao ?? 0, banco: tx, autorizacaoId: a.id }, async () => {
       const refs = await exigirReferencias(p.referencias, { versao: a.versao, sessaoVersao: a.usuario.sessaoVersao });
       const atual = await identidadeNegocio();
-      const acesso: ContextoMcp = { autorizacaoId: a.id, usuarioId: a.usuarioId, clienteId: a.clienteId, lojaId: a.lojaId, versao: a.versao, sessaoVersao: a.usuario.sessaoVersao, escopos: escoposDaAutorizacao(a), restricoes: RestricoesSchema.parse(a.restricoes) };
+      const acesso: ContextoMcp = { ...opcoesDaConexao(a), autorizacaoId: a.id, usuarioId: a.usuarioId, clienteId: a.clienteId, lojaId: a.lojaId, versao: a.versao, sessaoVersao: a.usuario.sessaoVersao, escopos: escoposDaAutorizacao(a), restricoes: RestricoesSchema.parse(a.restricoes) };
       const previa = await simular(f.nome, p.entrada as Record<string, unknown>, { sessao: atual, acesso, chave: hashCredencial(`${p.id}:${f.nome}`), operacaoId: p.id }, tx);
       if (previa.assinatura !== refs.previaHash) throw new ErroMcp("invalid_request", 409, "Permissões, campos ou efeitos mudaram. Prepare outra proposta.");
     });

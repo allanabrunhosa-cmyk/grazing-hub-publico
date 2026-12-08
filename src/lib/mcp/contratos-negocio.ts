@@ -55,8 +55,9 @@ export const LancamentoCriacaoMcp = LancamentoMcp.extend({ frequencia: z.enum(["
 // Data da primeira solicitação em UTC + identificador estável. O prazo permite
 // limpar recibos sem que uma chave antiga seja tratada novamente como criação.
 export const ChaveMcp = z.string().min(27).max(100).regex(/^20\d{2}-\d{2}-\d{2}_[a-zA-Z0-9_-]{16,80}$/);
-export function contratoEscrita(dados: z.ZodType, confirmacao: boolean) {
-  const preparar = z.object({ etapa: z.literal("PREPARAR"), chave: ChaveMcp, dados }).strict();
+// `motivo` na etapa: só nas ações da Autoaprovação do financeiro; obrigatório quando a conexão executa sem revisão.
+export function contratoEscrita(dados: z.ZodType, confirmacao: boolean, comMotivo = false) {
+  const preparar = z.object({ etapa: z.literal("PREPARAR"), chave: ChaveMcp, dados, ...(comMotivo ? { motivo: z.string().min(5).max(500).optional() } : {}) }).strict();
   return confirmacao ? z.discriminatedUnion("etapa", [preparar, z.object({ etapa: z.literal("EXECUTAR"), chave: ChaveMcp, propostaId: z.string().uuid() }).strict()])
     : z.object({ chave: ChaveMcp, dados }).strict();
 }

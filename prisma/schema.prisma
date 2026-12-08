@@ -687,6 +687,10 @@ model McpAutorizacao {
   codigos McpCodigoOAuth[]
   tokens McpToken[]
   refreshTokens McpRefreshToken[]
+  // Autoaprovação do financeiro: só Administrador liga; lista de ações fixa no código.
+  autoaprovacaoFinanceiro Boolean @default(false)
+  autoaprovacaoLimite Decimal @default(5000) @db.Decimal(12, 2)
+  detalhesFinanceiros Boolean @default(false)
   @@index([usuarioId, clienteId, situacao])
   @@index([perfilAcessoId])
 }
@@ -782,6 +786,26 @@ model McpEvento {
   createdAt DateTime @default(now())
   @@index([createdAt])
   @@index([autorizacaoId, createdAt])
+}
+
+// Registro permanente das execuções sem revisão humana (autoaprovação do financeiro).
+model McpAutoaprovacao {
+  id String @id @default(uuid())
+  operacaoId String @unique
+  autorizacaoId String
+  conexaoNome String
+  usuarioId String
+  ferramenta String
+  lancamentoIds String[] @default([])
+  registros String[] @default([])
+  valor Decimal @db.Decimal(14, 2)
+  limite Decimal @db.Decimal(12, 2)
+  motivo String
+  antes Json
+  depois Json
+  createdAt DateTime @default(now())
+  @@index([autorizacaoId, createdAt])
+  @@index([createdAt])
 }
 
 model McpOperacao {

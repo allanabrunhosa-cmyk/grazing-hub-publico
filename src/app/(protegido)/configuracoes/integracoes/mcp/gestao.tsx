@@ -2,7 +2,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, AppWindow, Cable, Check, CircleAlert, Copy, Minus, Plus, RotateCcw, Stethoscope, Users, X } from "lucide-react";
+import { Activity, AppWindow, Cable, FileSearch, ShieldCheck, ClipboardList, Check, CircleAlert, Copy, Minus, Plus, RotateCcw, Stethoscope, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { GrupoAcoes } from "@/components/padroes-operacionais";
@@ -22,6 +22,8 @@ import { ESCOPO_PERFIL } from "@/lib/mcp/politica";
 import { MatrizPermissoes } from "../../usuarios/matriz-permissoes";
 import { IconeTom, TONS, situacaoDaConexao, type Tom, type VarianteSelo } from "../tons";
 import { diagnosticarMcpAction, salvarMcpAction } from "./actions";
+import { FormularioAutoaprovacao, RegistroAutoaprovacoes, ResumoAutoaprovacao } from "./autoaprovacao";
+import { FormularioDetalhes, ResumoDetalhes } from "./detalhes";
 
 type Autorizacao = DadosAdministracaoMcp["autorizacoes"][number];
 type Confirmacao = { titulo: string; descricao: string; operacao: OperacaoMcp; destrutiva: boolean };
@@ -94,6 +96,8 @@ export function GestaoMcp({ dados, editar, verUsuarios = false, selecao }: { dad
   const router = useRouter(); const trava = useRef(false);
   const [pendente, setPendente] = useState(false); const [erro, setErro] = useState("");
   const [modal, setModal] = useState<"cliente" | "autorizacao" | null>(null);
+  const [configurando, setConfigurando] = useState<Autorizacao | null>(null);
+  const [detalhando, setDetalhando] = useState<Autorizacao | null>(null);
   const [autorizacao, setAutorizacao] = useState<Autorizacao | null>(null);
   const [usuarioId, setUsuarioId] = useState("");
   const [perfilConexaoId, setPerfilConexaoId] = useState(""); const [excecoes, setExcecoes] = useState<Excecoes>({});
@@ -112,7 +116,7 @@ export function GestaoMcp({ dados, editar, verUsuarios = false, selecao }: { dad
 
   async function executar(acao: () => Promise<{ ok: true } | { erro: string }>, mensagem = "Alteração confirmada.") {
     if (trava.current) return; trava.current = true; setPendente(true); setErro("");
-    try { const r = await acao(); if ("erro" in r) setErro(r.erro); else { setModal(null); setConfirmacao(null); toast.success(mensagem); router.refresh(); } }
+    try { const r = await acao(); if ("erro" in r) setErro(r.erro); else { setModal(null); setConfirmacao(null); setConfigurando(null); setDetalhando(null); toast.success(mensagem); router.refresh(); } }
     catch { setErro("Não foi possível confirmar. Atualize a página antes de tentar novamente."); }
     finally { trava.current = false; setPendente(false); }
   }
@@ -145,6 +149,14 @@ export function GestaoMcp({ dados, editar, verUsuarios = false, selecao }: { dad
           {a.restricoes.lancamentos !== null && <Dado titulo="Lançamentos">{a.restricoes.lancamentos.length} informados</Dado>}
         </dl>
         <p className="text-xs text-muted-foreground">O acesso é o do perfil da conexão, limitado às permissões atuais do responsável em Usuários e permissões. Para o assistente pedir tudo o que esse perfil permite, informe nele o escopo <code className="rounded-[var(--ds-controle-raio)] bg-muted px-1">{ESCOPO_PERFIL}</code>. Credenciais expiram em uma hora; esta versão exige nova autorização, sem renovação automática.</p>
+      </Secao>
+      <Secao rotulo="Financeiro" titulo="Autoaprovação do financeiro" icone={<ShieldCheck />} tom={a.autoaprovacao.ativa ? "ambar" : "neutro"} descricao={dados.administrador ? undefined : "Somente Administrador altera esta opção."}
+        acoes={<>{dados.autoaprovacoes && <Button variant="ghost" render={<Link href={`?conexao=servidor&aconexao=${a.id}#autoaprovacoes`} />}>Ver execuções</Button>}<Button variant="outline" disabled={!dados.administrador || pendente || a.situacao === "REVOGADA"} onClick={() => { setErro(""); setConfigurando(a); }}>Configurar</Button></>}>
+        <ResumoAutoaprovacao conexao={a} autoaprovaveis={dados.autoaprovaveis} />
+      </Secao>
+      <Secao rotulo="Financeiro" titulo="Detalhes do financeiro" icone={<FileSearch />} tom={a.detalhesFinanceiros ? "azul" : "neutro"} descricao={dados.administrador ? undefined : "Somente Administrador altera os detalhes."}
+        acoes={<Button variant="outline" disabled={!dados.administrador || pendente || a.situacao === "REVOGADA"} onClick={() => { setErro(""); setDetalhando(a); }}>Configurar detalhes</Button>}>
+        <ResumoDetalhes conexao={a} />
       </Secao>
       <Funcionalidades key={a.id} autorizacao={a} />
     </>;
@@ -207,12 +219,16 @@ export function GestaoMcp({ dados, editar, verUsuarios = false, selecao }: { dad
         <GrupoAcoes className="flex-wrap"><span className="text-sm text-muted-foreground">Página {dados.pagina} · {dados.totalEventos} eventos</span><Button variant="outline" disabled={dados.pagina <= 1} render={<Link href={filtro(Math.max(1, dados.pagina - 1))} />}>Anterior</Button><Button variant="outline" disabled={dados.pagina * 50 >= dados.totalEventos} render={<Link href={filtro(dados.pagina + 1)} />}>Próxima</Button></GrupoAcoes>
       </Secao>
 
+      {dados.autoaprovacoes && <div id="autoaprovacoes"><Secao rotulo="Autoaprovação do financeiro" titulo="Execuções sem revisão humana" icone={<ClipboardList />} tom="ambar" descricao="Cada ação executada direto por uma conexão com a autoaprovação ligada: valor, motivo e estado antes e depois. Registro permanente, sem descrições nem dados pessoais.">
+        <RegistroAutoaprovacoes dados={dados.autoaprovacoes} conexoes={dados.autorizacoes} />
+      </Secao></div>}
+
       <Funcionalidades autorizacao={null} />
     </>;
   }
 
   return <div className="space-y-5">
-    {erro && !modal && !confirmacao && <p role="alert" className="text-sm text-destructive">{erro}</p>}
+    {erro && !modal && !confirmacao && !configurando && !detalhando && <p role="alert" className="text-sm text-destructive">{erro}</p>}
     {conexao ? detalheDaConexao(conexao) : selecao === "nova" ? novaConexao() : servidor()}
 
     <Dialog open={modal !== null} onOpenChange={aberto => { if (!aberto && !pendente) setModal(null); }}><DialogContent className={cn("max-h-[90vh] overflow-y-auto", modal === "autorizacao" ? "sm:max-w-4xl" : "sm:max-w-2xl")}><DialogHeader><DialogTitle>{modal === "cliente" ? "Cadastrar aplicação" : "Conexão individual"}</DialogTitle><DialogDescription>{modal === "cliente" ? "Copie o redirecionamento exato da configuração OAuth do cliente: um endereço HTTPS ou, para aplicativo instalado no computador, http://127.0.0.1 com a porta. Nenhuma conexão é autorizada neste cadastro." : "Salvar invalida as credenciais atuais e exige novo consentimento do responsável. Nenhuma permissão do HUB é alterada."}</DialogDescription></DialogHeader>
@@ -227,6 +243,12 @@ export function GestaoMcp({ dados, editar, verUsuarios = false, selecao }: { dad
       </fieldset>
       {modal === "autorizacao" && perfilConexao && <><div className="flex flex-wrap items-center gap-2 border-t pt-4"><h3 className="mr-auto font-semibold">Permissões desta conexão</h3>{numeroExcecoes(excecoes) ? <><Badge variant="warning">{numeroExcecoes(excecoes)} {numeroExcecoes(excecoes) === 1 ? "personalizada" : "personalizadas"}</Badge>{!somenteLeitura && <Button type="button" variant="ghost" disabled={pendente} onClick={() => setExcecoes({})}><RotateCcw className="size-3.5" />Restaurar perfil</Button>}</> : <Badge variant="muted"><Check className="size-3" />Herdadas de {perfilConexao.nome}</Badge>}</div><MatrizPermissoes base={perfilConexao.permissoes} excecoes={excecoes} alvo="esta conexão" bloqueada={somenteLeitura || perfilConexao.sistema === "ADMINISTRADOR"} aoPersonalizar={setExcecoes} /></>}
       {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}<GrupoAcoes><Button variant="outline" type="button" disabled={pendente} onClick={() => setModal(null)}>Fechar</Button><Button type="submit" disabled={!editar || pendente || (modal === "autorizacao" && autorizacao?.situacao === "REVOGADA")}>{pendente ? "Salvando..." : "Salvar"}</Button></GrupoAcoes></form>
+    </DialogContent></Dialog>
+    <Dialog open={!!configurando} onOpenChange={aberto => { if (!aberto && !pendente) setConfigurando(null); }}><DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle>Autoaprovação do financeiro</DialogTitle><DialogDescription>{configurando?.nome}. A alteração vale na chamada seguinte do assistente, sem novo consentimento.</DialogDescription></DialogHeader>
+      {configurando && <FormularioAutoaprovacao key={configurando.id} conexao={configurando} pendente={pendente} erro={erro} aoSalvar={operacao => void executar(() => salvarMcpAction(operacao), operacao.tipo === "autoaprovacao" && operacao.ativa ? "Autoaprovação ligada." : "Autoaprovação desligada.")} aoFechar={() => setConfigurando(null)} />}
+    </DialogContent></Dialog>
+    <Dialog open={!!detalhando} onOpenChange={aberto => { if (!aberto && !pendente) setDetalhando(null); }}><DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle>Detalhes do financeiro</DialogTitle><DialogDescription>{detalhando?.nome}. A alteração vale na chamada seguinte do assistente, sem novo consentimento.</DialogDescription></DialogHeader>
+      {detalhando && <FormularioDetalhes key={detalhando.id} conexao={detalhando} pendente={pendente} erro={erro} aoSalvar={operacao => void executar(() => salvarMcpAction(operacao), operacao.tipo === "detalhes" && operacao.ativo ? "Detalhes do financeiro ligados." : "Detalhes do financeiro desligados.")} aoFechar={() => setDetalhando(null)} />}
     </DialogContent></Dialog>
     <Dialog open={!!confirmacao} onOpenChange={aberto => { if (!aberto && !pendente) setConfirmacao(null); }}><DialogContent><DialogHeader><DialogTitle>{confirmacao?.titulo}</DialogTitle><DialogDescription>{confirmacao?.descricao}</DialogDescription></DialogHeader>{erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}<GrupoAcoes><Button variant="outline" disabled={pendente} onClick={() => setConfirmacao(null)}>Cancelar</Button><Button variant={confirmacao?.destrutiva ? "saida" : "entrada"} disabled={pendente} onClick={() => confirmacao && executar(() => salvarMcpAction(confirmacao.operacao))}>{pendente ? "Confirmando..." : "Confirmar"}</Button></GrupoAcoes></DialogContent></Dialog>
   </div>;

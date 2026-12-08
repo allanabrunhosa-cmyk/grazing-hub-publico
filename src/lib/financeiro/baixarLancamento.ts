@@ -8,6 +8,7 @@ import { permissaoEfetiva, type Excecoes, type Permissoes } from "@/lib/permisso
 import { exigirCaixaAberto } from "@/lib/financeiro/fechamento-caixa";
 import { ErroPedidoVenda } from "@/lib/vendas/pedidos-dominio";
 import { ehTaxaDePedido } from "@/lib/financeiro/titulo-pedido";
+import { ErroRegraFinanceira } from "@/lib/financeiro/erro-regra";
 
 export type BaixarLancamentoInput = {
   lancamentoId: string;
@@ -29,10 +30,10 @@ export async function baixarLancamento(input: BaixarLancamentoInput): Promise<vo
     if (lancamento.pedidoVendaId) await exigirEfeitoOperacional(tx, lancamento.pedidoVendaId);
     // A taxa do pedido é uma despesa comum; a receita passa pelo recebimento do pedido,
     // inclusive quando a baixa começa em Movimentações (contas/actions.ts).
-    if (lancamento.pedidoVendaId && !input.origemPedido && !ehTaxaDePedido(lancamento)) throw new Error("Recebimentos de Pedidos devem ser registrados no próprio pedido.");
-    if (lancamento.status === "BAIXADO") throw new Error("Este lançamento já foi baixado.");
-    if (lancamento.status === "CANCELADO") throw new Error("Este lançamento foi cancelado e não pode ser baixado.");
-    if (lancamento.itemFaturaId) throw new Error("Liquide esta despesa em Cartões e Faturas para não duplicar o pagamento.");
+    if (lancamento.pedidoVendaId && !input.origemPedido && !ehTaxaDePedido(lancamento)) throw new ErroRegraFinanceira("Recebimentos de Pedidos devem ser registrados no próprio pedido.");
+    if (lancamento.status === "BAIXADO") throw new ErroRegraFinanceira("Este lançamento já foi baixado.");
+    if (lancamento.status === "CANCELADO") throw new ErroRegraFinanceira("Este lançamento foi cancelado e não pode ser baixado.");
+    if (lancamento.itemFaturaId) throw new ErroRegraFinanceira("Liquide esta despesa em Cartões e Faturas para não duplicar o pagamento.");
 
     const dataPagamento = input.dataPagamento ?? new Date();
     await exigirCaixaAberto(tx, [dataPagamento], input.origemPedido ? ErroPedidoVenda : undefined);
@@ -41,7 +42,7 @@ export async function baixarLancamento(input: BaixarLancamentoInput): Promise<vo
       where: { id: input.lancamentoId, status: "PENDENTE", itemFaturaId: null },
       data: { status: "BAIXADO", dataPagamento, contaBancariaId: input.contaBancariaId },
     });
-    if (atualizacao.count !== 1) throw new Error("O lançamento mudou ou foi excluído. Atualize a tela antes de realizar a baixa.");
+    if (atualizacao.count !== 1) throw new ErroRegraFinanceira("O lançamento mudou ou foi excluído. Atualize a tela antes de realizar a baixa.");
 
     await tx.movimentacaoBancaria.create({
       data: {
@@ -93,7 +94,7 @@ export async function estornarBaixaLancamento(input: EstornarBaixaInput): Promis
       select: { transacaoId: true },
     });
     if (vinculoInicial && !input.desconciliacao) {
-      throw new Error("Desfaça a conciliação bancária antes de cancelar esta baixa.");
+      throw new ErroRegraFinanceira("Desfaça a conciliação bancária antes de cancelar esta baixa.");
     }
     if (vinculoInicial) {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('gestao-acessos'))`;
@@ -103,7 +104,7 @@ export async function estornarBaixaLancamento(input: EstornarBaixaInput): Promis
       });
       const sessao = input.desconciliacao!.sessao;
       if (!usuario?.ativo || usuario.excluidoEm || usuario.sessaoVersao !== (sessao.versao ?? 0)) {
-        throw new Error("Sua sessão foi encerrada. Entre novamente.");
+        throw new ErroRegraFinanceira("Sua sessão foi encerrada. Entre novamente.");
       }
       const pode = (recurso: string, acao: "visualizar" | "excluir") =>
         usuario.perfilAcesso?.sistema === "ADMINISTRADOR"
@@ -114,7 +115,7 @@ export async function estornarBaixaLancamento(input: EstornarBaixaInput): Promis
           acao,
         );
       if (!pode("financeiro.movimentacoes", "visualizar") || !pode("financeiro.conciliacao", "excluir")) {
-        throw new Error("Seu acesso não permite desfazer a conciliação desta baixa.");
+        throw new ErroRegraFinanceira("Seu acesso não permite desfazer a conciliação desta baixa.");
       }
       autorDesconciliacao = { id: usuario.id, nome: usuario.nome };
       await tx.$queryRaw`SELECT id FROM "TransacaoExtrato" WHERE id = ${vinculoInicial.transacaoId} FOR UPDATE`;
@@ -124,13 +125,13 @@ export async function estornarBaixaLancamento(input: EstornarBaixaInput): Promis
       where: { id: input.lancamentoId },
       include: { vinculoExtrato: true },
     });
-    if (lancamento.pedidoVendaId && !ehTaxaDePedido(lancamento)) throw new Error("Baixa vinculada a Pedido exige correção financeira específica.");
-    if (lancamento.status !== "BAIXADO") throw new Error("Este lançamento não está baixado.");
+    if (lancamento.pedidoVendaId && !ehTaxaDePedido(lancamento)) throw new ErroRegraFinanceira("Baixa vinculada a Pedido exige correção financeira específica.");
+    if (lancamento.status !== "BAIXADO") throw new ErroRegraFinanceira("Este lançamento não está baixado.");
     await exigirCaixaAberto(tx, [lancamento.dataPagamento]);
-    if (lancamento.itemFaturaId) throw new Error("Desfaça o pagamento em Cartões e Faturas; a baixa pertence à fatura.");
+    if (lancamento.itemFaturaId) throw new ErroRegraFinanceira("Desfaça o pagamento em Cartões e Faturas; a baixa pertence à fatura.");
     if (lancamento.vinculoExtrato) {
       if (!input.desconciliacao || lancamento.vinculoExtrato.transacaoId !== vinculoInicial?.transacaoId) {
-        throw new Error("A conciliação deste lançamento mudou. Atualize a tela e tente novamente.");
+        throw new ErroRegraFinanceira("A conciliação deste lançamento mudou. Atualize a tela e tente novamente.");
       }
 
       const vinculos = await tx.vinculoExtrato.findMany({
