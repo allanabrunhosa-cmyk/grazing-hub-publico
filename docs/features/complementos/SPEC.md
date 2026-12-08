@@ -1,5 +1,10 @@
 # Complementos
 
+> Desde 08/12/2026 a tela tem lista única com filtro por tipo e os níveis Grupo › Categoria ›
+> Complemento. O vocabulário atual está em [Vendas](../../modulos/vendas.md) e em
+> [tipos de complemento](../complementos-tipos-fiscais/SPEC.md); abaixo, "grupo" tem o sentido
+> antigo (hoje Categoria) e as abas e categorias coloridas descritas não existem mais.
+
 ## Organização solicitada em 21/10/2026
 
 - Cada cadastro usa uma classificação: **Produto** (`PRINCIPAL`) permite venda avulsa;

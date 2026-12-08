@@ -18,7 +18,7 @@ describe("tipos de complemento", () => {
   });
   it("Composição mantém os limites livres e recusa tipo desconhecido", () => {
     expect(validarGrupo({ ...grupo, tipo: "COMPOSICAO" })).toMatchObject({ minimo: 3, maximo: 99, repetir: true });
-    expect(() => validarGrupo({ ...grupo, tipo: "VARIAVEL" })).toThrow("Tipo de grupo inválido.");
+    expect(() => validarGrupo({ ...grupo, tipo: "VARIAVEL" })).toThrow("Tipo de complemento inválido.");
   });
   it("agrupa os valores gravados nos três tipos do responsável", () => {
     expect(["COMPOSICAO", "OPCAO", "COMPLEMENTAR", "EXTRAS"].map(tipoComplemento)).toEqual(["COMPOSICAO", "OPCAO", "ADICIONAL", "ADICIONAL"]);

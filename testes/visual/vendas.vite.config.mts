@@ -8,6 +8,9 @@ export default defineConfig({ root: caminho("./"), cacheDir: caminho("../../node
     return fonte.replace('@import "tailwindcss";', '@import "tailwindcss" source(none);').replace('@import "shadcn/tailwind.css";', '@import "shadcn/tailwind.css";\n@source "../components";\n@source "./(protegido)/vendas";\n@source "./(protegido)/insumos";\n@source "../../testes/visual/vendas.tsx";');
   },
 }], resolve: { alias: [
+  { find: /^(?:.*\/)?simples-actions$/, replacement: caminho("./fiscal-unificado-simples-acoes.ts") },
+  { find: /^(\.\.?\/)+manutencao-actions$/, replacement: caminho("./fiscal-unificado-acoes.ts") },
+  { find: /^(\.\.\/)+estrutura-actions$/, replacement: caminho("./estrutura-fiscal-acoes.ts") },
   { find: "@/app/(protegido)/vendas/produtos/embalagens-actions", replacement: caminho("./vendas-acoes.ts") },
   { find: "@/app/(protegido)/porcoes/actions", replacement: caminho("./porcoes-acoes.ts") },
   { find: /^\.\/cadastro-actions$/, replacement: caminho("./clientes-acoes.ts") },

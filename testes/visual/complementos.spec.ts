@@ -7,7 +7,24 @@ test.beforeEach(async ({ page }, info) => {
   await page.getByRole("button", { name: "Editar Porção de queijo brie", exact: true }).waitFor();
   await page.evaluate(() => document.fonts.ready);
 });
-test("categoria em tag e disponibilidade preservam o cadastro ao trocar abas", async ({ page }, info) => {
+test("lista única filtra por tipo e separa os complementos por grupo e categoria", async ({ page }, info) => {
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  const filtro = page.getByRole("group", { name: "Filtrar complementos por tipo" });
+  await expect(filtro.getByRole("button")).toHaveText([/Todos/, /Composição/, /Opção/, /Adicional/]);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([/Montagem/, /Upsell/, /Opções/, /Sem categoria/]);
+  await expect(page.locator("td[data-tipo]").first()).toContainText("Composição");
+  await filtro.getByRole("button", { name: /Adicional/ }).click();
+  await expect(page.getByRole("heading", { name: /Extras/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Bebidas/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Queijos da montagem/ })).toHaveCount(0);
+  await expect(page.getByText("Nesta categoria: R$ 79,00", { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("adicionais.png"), fullPage: true });
+  await filtro.getByRole("button", { name: /Opção/ }).click();
+  await expect(page.getByRole("heading", { name: /Sabor do suco/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Extras/ })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+test("disponibilidade preserva o cadastro do complemento ao trocar abas", async ({ page }, info) => {
   await expect(page.getByRole("combobox", { name: /Classificação dos/ })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("lista.png"), fullPage: true });
@@ -23,18 +40,18 @@ test("categoria em tag e disponibilidade preservam o cadastro ao trocar abas", a
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
-test("grupo seleciona Produto e mantém a disponibilidade e categorias próprias", async ({ page }, info) => {
-  await page.getByRole("tab", { name: "Complementos", exact: true }).click();
+test("categoria seleciona Produto e mantém a disponibilidade e o grupo próprios", async ({ page }, info) => {
   await page.getByRole("button", { name: "Editar Queijos da montagem", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Tipo *" })).toBeVisible();
-  await expect(page.getByRole("dialog").getByText("O cliente escolhe mais de um item. Na nota vale o nome e o NCM do produto.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Grupo", exact: true })).toContainText("Montagem");
+  await expect(page.getByRole("dialog").getByText("O cliente escolhe mais de um item. Na nota vale o nome e o NCM do produto. Todos os complementos da categoria têm este tipo.", { exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Finalidade" })).toHaveCount(0);
-  await page.getByRole("combobox", { name: "Produtos e itens do complemento" }).click();
+  await page.getByRole("combobox", { name: "Produtos e complementos da categoria" }).click();
   await expect(page.getByRole("option", { name: "Tábua Grazing para 1", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: "Monte sua Tábua de Frios Grazing para 1", exact: true })).toHaveCount(0);
   await page.getByRole("option", { name: "Tábua Grazing para 1", exact: true }).click();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("textbox", { name: "Nome da opção 2" })).toHaveValue("Tábua Grazing para 1");
+  await expect(page.getByRole("textbox", { name: "Nome do complemento 2" })).toHaveValue("Tábua Grazing para 1");
   await page.screenshot({ path: info.outputPath("grupo.png"), fullPage: true });
   await page.getByRole("tab", { name: "Disponibilidade", exact: true }).click();
   await expect(page.getByRole("dialog").getByText("Monte sua Tábua de Frios Grazing para 1", { exact: true })).toBeVisible();

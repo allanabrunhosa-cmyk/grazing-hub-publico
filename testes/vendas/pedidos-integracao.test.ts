@@ -1442,7 +1442,7 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Pedidos M1 no PostgreS
     await expect(calcular()).rejects.toThrow("Complemento opcional indisponível");
     await sim.prisma.opcaoComplementoVenda.update({ where: { id: c.grupo.opcoes[0].id }, data: { ativo: true } });
     await sim.prisma.produtoVenda.update({ where: { id: c.principal.id }, data: { preco: "0" } });
-    await expect(calcular()).rejects.toThrow("Grupo de complementos indisponível");
+    await expect(calcular()).rejects.toThrow("Categoria de complementos indisponível");
     await sim.prisma.produtoGrupoVenda.create({ data: { produtoId: c.principal.id, grupoId, usarPadrao: true, minimo: 1, maximo: 1 } });
     expect((await calcular()).total).toBe("14.50");
     const r = await criarRascunhoBase(c.dados(), chave(), sessao);

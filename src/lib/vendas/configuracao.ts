@@ -18,7 +18,7 @@ function somar(a: string, b: string) { const x = decimal(a), y = decimal(b), esc
 export function resolverConfiguracao(produto: ProdutoEntrada, dados: DadosConfiguracao, escolhas: Record<string, number>) {
   const grupos = produto.grupos.flatMap(vinculo => { const g = dados.grupos.find(g => g.id === vinculo.grupoId); return g ? [{ ...g, opcoes: opcoesEfetivas(precosOpcoes(g.opcoes, dados.produtos), vinculo), vinculo }] : []; });
   const resultado = simularConfiguracao(produto.preco, grupos, escolhas);
-  if (grupos.length !== produto.grupos.length) resultado.erros.push("Há um grupo indisponível. Reabra o cadastro para conferir.");
+  if (grupos.length !== produto.grupos.length) resultado.erros.push("Há uma categoria de complementos indisponível. Reabra o cadastro para conferir.");
   const componentes = new Map<string, Componente>();
   const pendencias: string[] = [];
   const selecionadas: { grupo: string; opcao: string; quantidade: number; totalCentavos: number }[] = [];
