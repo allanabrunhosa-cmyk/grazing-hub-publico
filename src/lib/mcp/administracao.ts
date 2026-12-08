@@ -18,6 +18,7 @@ export const OperacaoMcpSchema = z.discriminatedUnion("tipo", [
   z.object({ tipo: z.literal("situacao"), id: z.string().uuid(), versao: z.number().int(), situacao: z.enum(["SUSPENSA", "PREPARADA", "REVOGADA"]) }).strict(),
   z.object({ tipo: z.literal("global"), ativo: z.boolean() }).strict(),
   // Opções da conexão reservadas ao Administrador. Não invalidam credenciais: valem na chamada seguinte.
+  z.object({ tipo: z.literal("detalhes"), id: z.string().uuid(), ativo: z.boolean() }).strict(),
   z.object({ tipo: z.literal("autoaprovacao"), id: z.string().uuid(), ativa: z.boolean(), limite: z.string().regex(/^[0-9]{1,7}([.][0-9]{1,2})?$/) }).strict(),
 ]);
 export type OperacaoMcp = z.infer<typeof OperacaoMcpSchema>;
@@ -82,6 +83,12 @@ export async function alterarAdministracaoMcp(entrada: unknown, autorId: string)
       const atualizada = await db.mcpAutorizacao.updateMany({ where: { id: p.id, versao: p.versao, situacao: { not: "REVOGADA" } }, data: { situacao: p.situacao, versao: { increment: 1 }, consentidaEm: null } });
       if (atualizada.count !== 1) throw new ErroMcp("invalid_request", 409, "Autorização alterada ou revogada. Atualize a página.");
       autorizacaoId = p.id;
+    } else if (p.tipo === "detalhes") {
+      // Expõe descrições e contrapartes ao assistente: decisão de Administrador, como a autoaprovação.
+      if (autor.perfilAcesso?.sistema !== "ADMINISTRADOR") throw new ErroMcp("insufficient_scope", 403, "Somente Administrador altera os Detalhes do financeiro.");
+      const atualizada = await db.mcpAutorizacao.updateMany({ where: { id: p.id, situacao: { not: "REVOGADA" } }, data: { detalhesFinanceiros: p.ativo } });
+      if (atualizada.count !== 1) throw new ErroMcp("invalid_request", 409, "Conexão não disponível ou revogada. Atualize a página.");
+      autorizacaoId = p.id;
     } else if (p.tipo === "autoaprovacao") {
       // Dispensa revisão humana de ações financeiras: não basta a permissão de gestão do MCP.
       if (autor.perfilAcesso?.sistema !== "ADMINISTRADOR") throw new ErroMcp("insufficient_scope", 403, "Somente Administrador altera a Autoaprovação do financeiro.");
@@ -94,7 +101,7 @@ export async function alterarAdministracaoMcp(entrada: unknown, autorId: string)
       enderecosMcp();
       await db.mcpConfiguracao.upsert({ where: { id: "singleton" }, create: { ativo: p.ativo }, update: { ativo: p.ativo } });
     }
-    await auditarMcp({ usuarioId: autorId, clienteId, autorizacaoId, acao: `ADMIN_${p.tipo.toUpperCase()}${p.tipo === "situacao" ? `_${p.situacao}` : p.tipo === "global" ? `_${p.ativo ? "ATIVO" : "SUSPENSO"}` : p.tipo === "autoaprovacao" ? `_${p.ativa ? "LIGADA" : "DESLIGADA"}` : ""}`, resultado: "OK" }, db);
+    await auditarMcp({ usuarioId: autorId, clienteId, autorizacaoId, acao: `ADMIN_${p.tipo.toUpperCase()}${p.tipo === "situacao" ? `_${p.situacao}` : p.tipo === "global" ? `_${p.ativo ? "ATIVO" : "SUSPENSO"}` : p.tipo === "autoaprovacao" ? `_${p.ativa ? "LIGADA" : "DESLIGADA"}` : p.tipo === "detalhes" ? `_${p.ativo ? "LIGADOS" : "DESLIGADOS"}` : ""}`, resultado: "OK" }, db);
   });
 }
 
@@ -148,7 +155,7 @@ export async function carregarAdministracaoMcp(entrada: unknown = {}, administra
         // `permitidos`: o que o responsável e o perfil da conexão permitem hoje, mesmo antes do consentimento.
         escopos: a.escopos, disponiveis, permitidos: escoposParaConsentimento(a),
         efetivos: config?.ativo && a.situacao === "ATIVA" && a.cliente.ativo ? intersectarEscopos(disponiveis, consentidos) : [],
-        autoaprovacao: { ativa: a.autoaprovacaoFinanceiro, limite: a.autoaprovacaoLimite.toFixed(2) },
+        autoaprovacao: { ativa: a.autoaprovacaoFinanceiro, limite: a.autoaprovacaoLimite.toFixed(2) }, detalhesFinanceiros: a.detalhesFinanceiros,
         restricoes: RestricoesSchema.parse(a.restricoes), situacao: a.situacao, versao: a.versao, createdAt: a.createdAt.toISOString(), ultimoUsoEm: a.ultimoUsoEm?.toISOString() ?? null };
     }),
     // Só para Administrador: registro das execuções sem revisão e a lista fixa de ações.

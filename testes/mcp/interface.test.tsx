@@ -169,3 +169,20 @@ it("registro das execuções sem revisão aparece só para Administrador, com fi
   await userEvent.click(await screen.findByRole("option", { name: "Conexão suspensa de demonstração" }));
   expect(screen.getByRole("link", { name: "Filtrar execuções" }).getAttribute("href")).toBe(`?conexao=servidor&apagina=1&aconexao=${suspensa}#autoaprovacoes`);
 });
+
+it("detalhes do financeiro: só Administrador configura, e salvar envia a opção da conexão", async () => {
+  const { unmount } = render(<GestaoMcp dados={{ ...dadosMcpFicticiosEmUso, administrador: false, autoaprovacoes: null }} editar selecao={suspensa} />);
+  expect(screen.getByRole("heading", { name: "Detalhes do financeiro" })).toBeTruthy();
+  expect(screen.getByText("Somente Administrador altera os detalhes.")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Configurar detalhes" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText("Desligados")).toBeTruthy();
+  expect(screen.getByText("financeiro:detalhes:ler")).toBeTruthy();
+  unmount();
+  render(<GestaoMcp dados={dadosMcpFicticiosEmUso} editar selecao={suspensa} />);
+  await userEvent.click(screen.getByRole("button", { name: "Configurar detalhes" }));
+  const dialogo = screen.getByRole("dialog");
+  await userEvent.click(within(dialogo).getByRole("switch", { name: "Status de Detalhes do financeiro" }));
+  expect(s.salvar).not.toHaveBeenCalled();
+  await userEvent.click(within(dialogo).getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(s.salvar).toHaveBeenCalledWith({ tipo: "detalhes", id: suspensa, ativo: true }));
+});

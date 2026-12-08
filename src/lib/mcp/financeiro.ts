@@ -11,6 +11,7 @@ import { dataLancamentoValida } from "@/lib/financeiro/data-lancamento";
 import { FUNCOES_FINANCEIRAS_MCP as FUNCOES_MCP, LIMITES_MCP, type NomeFinanceiroMcp as NomeFuncaoMcp } from "./catalogo";
 import { ErroMcp, registroPermitido, type RestricoesMcp } from "./politica";
 import type { ContextoMcp } from "./servidor";
+import { detalhesDosLancamentos, LIMITACAO_DETALHES } from "./detalhes-financeiros";
 
 const data = z.string().refine(dataLancamentoValida, "Data inválida; use AAAA-MM-DD entre 2000 e 2200.");
 const periodo = { de: data, ate: data };
@@ -154,12 +155,16 @@ export async function consultarFinanceiroMcp(nome: NomeFuncaoMcp, entrada: unkno
           (!p.situacao || l.status === p.situacao) && (!p.contaId || l.contaBancariaId === p.contaId) && (!p.categoriaId || l.categoriaId === p.categoriaId);
       }).sort((a, b) => a.dataVencimento.localeCompare(b.dataVencimento) || a.id.localeCompare(b.id));
       const fatia = registros.slice((p.pagina - 1) * p.tamanho, p.pagina * p.tamanho);
-      dados = { registros: fatia.map(l => ({ id: l.id, lancamentoId: projecao.origem.find(o => l.id === o.id || l.id.startsWith(`fatura:${o.id}:`))?.id ?? null,
+      const origemDe = (id: string) => projecao.origem.find(o => id === o.id || id.startsWith(`fatura:${o.id}:`))?.id ?? null;
+      const detalhes = acesso.detalhesFinanceiros ? await detalhesDosLancamentos(db, fatia.flatMap(l => origemDe(l.id) ?? [])) : null;
+      dados = { registros: fatia.map(l => ({ id: l.id, lancamentoId: origemDe(l.id),
         tipo: l.tipo, valor: monetario(l.valor), categoriaId: l.categoriaId, status: l.status, contaBancariaId: l.contaBancariaId,
         dataCompetencia: l.dataCompetencia.slice(0, 10), dataVencimento: l.dataVencimento.slice(0, 10), dataPagamento: l.dataPagamento?.slice(0, 10) ?? null,
         quitadoComCredito: l.pedidoQuitadoCredito ?? false, faturaId: l.faturaId ?? null, pagamentoFaturaId: l.pagamentoFaturaId ?? null, semClassificacao: l.semClassificacao ?? false,
+        ...(detalhes ? { detalhes: detalhes.get(origemDe(l.id) ?? "") ?? null } : {}),
       })), total: registros.length, pagina: p.pagina, tamanho: p.tamanho }; vazio = !fatia.length;
-      limitacoes.push("Projeções de leitura da tela Movimentações; um título de fatura pode ter partes pagas e pendentes. Não somar estas partes novamente aos títulos originais. Cancelados, descrições livres e dados pessoais foram omitidos.");
+      limitacoes.push("Projeções de leitura da tela Movimentações; um título de fatura pode ter partes pagas e pendentes. Não somar estas partes novamente aos títulos originais. Cancelados e dados pessoais foram omitidos." + (detalhes ? "" : " Descrições livres omitidas."));
+      if (detalhes) limitacoes.push(LIMITACAO_DETALHES);
     }
     return SAIDA_MCP.parse({ estado: vazio ? "VAZIO" : "OK", contexto, dados, limitacoes });
   }, { isolationLevel: "RepeatableRead", timeout: LIMITES_MCP.timeoutMs, maxWait: 2000 });

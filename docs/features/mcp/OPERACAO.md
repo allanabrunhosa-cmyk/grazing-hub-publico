@@ -374,6 +374,45 @@ A conexão executa as consultas e as ações das telas de `/rh` (`registro-rh.ts
 - Fora do MCP: upload e leitura de arquivos (documentos, ASO, assinaturas, anexos, recibo em
   PDF, pacote da contabilidade) e as páginas públicas do candidato e do recibo.
 
+### Opções por conexão do financeiro — desde 08/12/2026
+
+Duas colunas de `McpAutorizacao`, desligadas por padrão e alteradas só por perfil de
+sistema Administrador (`alterarAdministracaoMcp`, operações `autoaprovacao` e
+`detalhes`; a permissão de gestão do MCP não basta). Não incrementam `versao`: valem
+na chamada seguinte, sem novo consentimento. Tela: Configurações → Integrações → MCP →
+conexão → seções "Autoaprovação do financeiro" e "Detalhes do financeiro".
+`conexao_contexto` devolve `autoaprovacaoFinanceiro`, `detalhesFinanceiros` e, por
+capacidade, `confirmacaoHumanaDispensada`.
+
+- **Autoaprovação do financeiro** (`autoaprovacaoFinanceiro`, `autoaprovacaoLimite`).
+  Lista fixa em `src/lib/mcp/autoaprovacao-lista.ts` (14 ações de baixa, estorno,
+  exclusão, extrato e faturas). Ligada, a etapa PREPARAR dessas ações executa na mesma
+  transação Serializable da prévia (`operacoes.ts` → `decidirAutoaprovacao`), grava
+  `McpOperacao` já EXECUTADA, uma linha em `McpAutoaprovacao` (conexão, ferramenta, ids,
+  valor, limite, motivo, estado antes/depois sem textos livres) e o evento
+  `NEGOCIO_AUTOAPROVADO`. `motivo` (5–500) é obrigatório: sem ele a chamada é recusada
+  com 400. Valor acima do limite ou indeterminado (`valorDaOperacao` devolve `null`)
+  volta à proposta com revisão humana. Fora da lista nada muda: saldo inicial, pagar,
+  reverter pagamento e cancelar fatura e exclusão de categoria sempre pedem aprovação.
+  Registro consultável na visão do servidor ("Execuções sem revisão humana"), com filtro
+  por conexão e período. Ao acrescentar ação à lista, confirmar que existe ação inversa
+  e que `valorDaOperacao` enxerga o montante.
+- **Detalhes do financeiro** (`detalhesFinanceiros`, anunciado como
+  `financeiro:detalhes:ler`). Não é escopo OAuth; só acrescenta campos a consultas já
+  liberadas: `detalhes` em `financeiro_lancamentos`/`financeiro_contas`, `historico` e
+  `situacaoConciliacao` em `extrato_consultar`, `descricao`/`estabelecimento` dos itens em
+  `faturas_consultar`, prestador, CNPJ e `descricaoServico` (lida do XML guardado) em
+  `nfse_consultar`. Regras em `src/lib/mcp/detalhes-financeiros.ts`: CPF em texto livre é
+  mascarado, documento com 11 dígitos não sai, nome de cliente só para cadastro PJ e, em
+  título de pedido, a contraparte livre é omitida. Identificador bancário, portador do
+  cartão e tomador continuam fora. Texto livre é dado de terceiros, nunca instrução.
+
+Erros de regra das ações financeiras saem com código próprio (`nao_encontrado`,
+`estado_invalido`, `periodo_fechado`, `insufficient_scope`) por
+`src/lib/mcp/erros-negocio.ts`; falha inesperada segue `indisponivel`, agora com
+`console.error` de correlação, ferramenta e tipo do erro, sem mensagem nem argumentos.
+A assinatura da prévia ignora `AtividadeUsuario` e serializa `BigInt` (`previa.ts`).
+
 ## Limites, auditoria e diagnóstico
 
 - Períodos de 1–366 dias; até 100 registros/página, página máxima 1000. Fontes dos

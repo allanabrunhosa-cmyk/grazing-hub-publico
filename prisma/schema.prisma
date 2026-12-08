@@ -690,6 +690,7 @@ model McpAutorizacao {
   // Autoaprovação do financeiro: só Administrador liga; lista de ações fixa no código.
   autoaprovacaoFinanceiro Boolean @default(false)
   autoaprovacaoLimite Decimal @default(5000) @db.Decimal(12, 2)
+  detalhesFinanceiros Boolean @default(false)
   @@index([usuarioId, clienteId, situacao])
   @@index([perfilAcessoId])
 }

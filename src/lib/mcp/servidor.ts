@@ -65,8 +65,8 @@ export function credencialVigente(a: AutorizacaoMcp, emitida: { versao: number; 
 }
 
 /** Opções ligadas por Administrador na conexão; valem de imediato, sem novo consentimento. */
-export function opcoesDaConexao(a: Pick<AutorizacaoMcp, "nome" | "autoaprovacaoFinanceiro" | "autoaprovacaoLimite">) {
-  return { conexaoNome: a.nome, autoaprovacao: { ativa: a.autoaprovacaoFinanceiro, limite: a.autoaprovacaoLimite.toFixed(2) } };
+export function opcoesDaConexao(a: Pick<AutorizacaoMcp, "nome" | "autoaprovacaoFinanceiro" | "autoaprovacaoLimite" | "detalhesFinanceiros">) {
+  return { conexaoNome: a.nome, detalhesFinanceiros: a.detalhesFinanceiros, autoaprovacao: { ativa: a.autoaprovacaoFinanceiro, limite: a.autoaprovacaoLimite.toFixed(2) } };
 }
 export async function autenticarMcp(credencial: string) {
   await exigirMcpAtivo();

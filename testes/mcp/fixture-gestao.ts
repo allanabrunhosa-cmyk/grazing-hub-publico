@@ -6,7 +6,7 @@ export const dadosMcpFicticios: DadosAdministracaoMcp = {
   clientes: [{ id: "20000000-0000-4000-8000-000000000001", nome: "Cliente de demonstração", redirectUris: ["https://cliente.example.invalid/callback"], ativo: true }],
   usuarios: [{ id: "pessoa-ficticia", nome: "Pessoa fictícia", perfilAcesso: { nome: "Atendimento" } }],
   perfis: [{ id: "perfil-atendimento", nome: "Atendimento", sistema: null, permissoes: { "vendas.pedidos": ["visualizar", "adicionar"], "vendas.clientes": ["visualizar"] } }, { id: "perfil-financeiro", nome: "Financeiro gerencial", sistema: null, permissoes: { "financeiro.dre": ["visualizar"], "financeiro.fluxo": ["visualizar"], "financeiro.bancario": ["visualizar"] } }],
-  autorizacoes: [{ id: "30000000-0000-4000-8000-000000000001", nome: "Análises financeiras", clienteId: "20000000-0000-4000-8000-000000000001", clienteNome: "Cliente de demonstração", usuarioId: "pessoa-ficticia", usuarioNome: "Pessoa fictícia", perfilNome: "Atendimento", lojaId: "singleton", lojaNome: "Empresa fictícia", perfilAcessoId: null, perfilConexaoNome: null, excecoes: {}, autoaprovacao: { ativa: false, limite: "5000.00" }, escopos: ESCOPOS_GERENCIAIS, efetivos: [], disponiveis: ESCOPOS_GERENCIAIS, permitidos: ESCOPOS_GERENCIAIS, restricoes: { contas: null, lancamentos: null }, situacao: "PREPARADA", versao: 0, createdAt: data, ultimoUsoEm: null }],
+  autorizacoes: [{ id: "30000000-0000-4000-8000-000000000001", nome: "Análises financeiras", clienteId: "20000000-0000-4000-8000-000000000001", clienteNome: "Cliente de demonstração", usuarioId: "pessoa-ficticia", usuarioNome: "Pessoa fictícia", perfilNome: "Atendimento", lojaId: "singleton", lojaNome: "Empresa fictícia", perfilAcessoId: null, perfilConexaoNome: null, excecoes: {}, autoaprovacao: { ativa: false, limite: "5000.00" }, detalhesFinanceiros: false, escopos: ESCOPOS_GERENCIAIS, efetivos: [], disponiveis: ESCOPOS_GERENCIAIS, permitidos: ESCOPOS_GERENCIAIS, restricoes: { contas: null, lancamentos: null }, situacao: "PREPARADA", versao: 0, createdAt: data, ultimoUsoEm: null }],
   administrador: false, autoaprovacoes: null, autoaprovaveis: ["financeiro_baixar_lancamento", "financeiro_estornar_baixa", "extrato_conciliar"],
   eventos: [], totalEventos: 0, pagina: 1, filtros: { pagina: 1 },
 };
@@ -19,7 +19,7 @@ export const dadosMcpFicticiosEmUso: DadosAdministracaoMcp = {
   ] },
   diagnostico: { banco: "OK", empresa: "OK", permissoes: "CENTRAIS", descoberta: "OK", metadadosHttp: "OK", bloqueioSemToken: "FALHA", acesso: "ATIVO", consultaFinanceira: "NAO_EXECUTADA", clienteExterno: "NAO_TESTADO" },
   autorizacoes: [
-    { ...dadosMcpFicticios.autorizacoes[0], situacao: "ATIVA", efetivos: ESCOPOS_GERENCIAIS, ultimoUsoEm: data, autoaprovacao: { ativa: true, limite: "5000.00" } },
+    { ...dadosMcpFicticios.autorizacoes[0], situacao: "ATIVA", efetivos: ESCOPOS_GERENCIAIS, ultimoUsoEm: data, autoaprovacao: { ativa: true, limite: "5000.00" }, detalhesFinanceiros: true },
     { ...dadosMcpFicticios.autorizacoes[0], id: "30000000-0000-4000-8000-000000000002", nome: "Conexão suspensa de demonstração", situacao: "SUSPENSA" },
     { ...dadosMcpFicticios.autorizacoes[0], id: "30000000-0000-4000-8000-000000000003", nome: "Conexão revogada de demonstração", situacao: "REVOGADA" },
   ],
