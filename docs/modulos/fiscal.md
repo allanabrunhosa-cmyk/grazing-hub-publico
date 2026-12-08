@@ -395,6 +395,14 @@ fiscais explícitos, preserva desconto fotografado e rateia frete/outros custos 
 leitura, sem emissor/fila operacional. Resultado completo continua com transmissão
 bloqueada. Precisão, recorte, lacunas e roteiro: [Marco2 local](../features/fiscal-brasilnfe-m1/MARCO-2-PREPARACAO.md).
 
+Desconto na emissão operacional (`tributacao/pedidos.ts`, `descontosDasLinhasFiscais`):
+o desconto lançado no fechamento do pedido (`ItemPedidoVenda.desconto`, rateio do
+desconto global) vai em `ValorDesconto` da linha fiscal, com `ValorTotal`/unitário pelo
+preço cheio; o DANFE soma no campo DESCONTO. O XML só admite desconto por item. Preço
+manual do produto (`precoAplicado`) já é o preço do item e não gera desconto fiscal.
+Tributos continuam calculados sobre o líquido; linhas derivadas (complemento, kit)
+dividem o desconto do item em centavos e desconto sem linha fiscal vira pendência.
+
 Continuação técnica: decisões por empresa/operação/produto/grupo em
 `/vendas/fiscal/regras-brasilnfe`, com proposta/revisão/aprovação interna/bloqueio
 explícitos, vigência civil, autor e versões imutáveis. A fundamentação registra
