@@ -58,6 +58,22 @@ export function itensParaTributacao(p: PedidoFiscal): ItemComercialFiscal[] {
     return { id: i.id, produtoId: i.produtoId ?? "produto-ausente", nome: String(produto.nome ?? "Produto sem identificação"), quantidade: decimalExato(i.quantidade.mul(String(avulso.multiplicador ?? "1")), "Produto"), unidade: String(avulso.unidadeProduto ?? i.unidadeSnapshot), total: i.totalLinha.toFixed(2), fotografiaKitFiscal: produto.fotografiaKitFiscal as FotografiaKitFiscal | undefined, receitaFotografada: documentada?.receita ?? receitaDoSnapshot(String(avulso.unidadeProduto ?? i.unidadeSnapshot), i.composicaoSnapshot ?? [], es, i.estadoComposicao === "CONHECIDA", produto.materiaisFiscais as MateriaisFiscaisFotografados | undefined, typeof produto.modoPreparo === "string" ? produto.modoPreparo : null, produto.comprovacaoFisicaFiscal as ComprovacaoFisicaFiscal | undefined), escolhas: es.map((e, n) => ({ opcaoId: e.opcaoId, grupoId: e.grupoId ?? null, produtoId: e.produtoId, nome: e.opcaoNome, quantidade: decimalExato(new Prisma.Decimal(String(e.quantidade)).mul(e.multiplicador ?? "1"), e.opcaoNome), quantidadeEscolhida: decimalExato(new Prisma.Decimal(String(e.quantidade)), e.opcaoNome), valor: valores[n + 1], unidade: e.unidadeProduto, receitaFotografada: receitaMercadoriaFotografada(i, produto, e) })) };
   });
 }
+/** Desconto lançado no fechamento do pedido, já rateado por item comercial, levado ao
+ * campo de desconto da nota. O XML só aceita desconto por item (vDesc); o total é a soma.
+ * Preço manual do produto não passa aqui: já compõe o preço unitário do item. Linhas
+ * fiscais derivadas (complemento, kit) dividem o desconto do item em centavos. */
+export function descontosDasLinhasFiscais(itens: { id: string; desconto: Prisma.Decimal | string }[], linhas: { id: string; valor: string }[]): string[] {
+  const descontos = linhas.map(() => new Prisma.Decimal(0));
+  for (const item of itens) {
+    const desconto = new Prisma.Decimal(item.desconto.toString());
+    if (desconto.lte(0)) continue;
+    const indices = linhas.flatMap((l, n) => l.id === item.id || l.id.startsWith(`${item.id}:`) ? [n] : []);
+    if (!indices.length) continue;
+    const partes = ratearFiscal(desconto.toFixed(2), indices.map(n => new Prisma.Decimal(linhas[n].valor).gt(0) ? linhas[n].valor : "0.000001"));
+    indices.forEach((n, k) => { descontos[n] = descontos[n].plus(partes[k]); });
+  }
+  return descontos.map(d => d.toFixed(2));
+}
 export async function calcularPreviaPedido(tx: Prisma.TransactionClient, p: PedidoFiscal, modelo: "55" | "65" = "65", opcoes: OpcoesOperacaoFiscal = {}) {
   return calcularPreviaPedidoBase(tx, p, modelo, opcoes);
 }
@@ -141,7 +157,11 @@ async function calcularPreviaPedidoBase(tx: Prisma.TransactionClient, p: PedidoF
   const pesos = previa.linhas.map(l => l.valor);
   const rateio = (v: Prisma.Decimal) => pesos.length && v.gt(0) ? ratearFiscal(v.toFixed(2), pesos.map(x => new Prisma.Decimal(x).gt(0) ? x : "0.000001")) : pesos.map(() => "0.00");
   const fretes = rateio(p.frete); const custos = rateio(p.outrosCustos);
-  const documento: DocumentoBrasilNfe = { ModeloDocumento: Number(modelo) as 55 | 65, TipoAmbiente: opcoes.ambiente === "PRODUCAO" ? 1 : 2, NaturezaOperacao: "Venda de mercadorias", Finalidade: 1, IndicadorPresenca: presenca, ConsumidorFinal: consumidorFinal, ValorTotal: p.total.toFixed(2), Pagamentos: forma ? [{ FormaPagamento: forma, VlPago: p.total.toFixed(2), ...(pagamentoCartaoNaoIntegrado ? { TipoIntegracao: false } : {}) }] : [], Produtos: previa.linhas.map((l, n) => ({ NmProduto: descricaoProdutoNfe(l.nome), CodProdutoServico: identificacao.codigosProdutos[n].codigo, NCM: l.ncm, EAN: l.gtin ?? "", ...(l.cest ? { CEST: l.cest } : {}), OrigemProduto: Number(l.origem), CFOP: Number(l.cfop), UnidadeComercial: l.unidade, UnidadeComercialTributavel: l.unidade, Quantidade: l.quantidade, QuantidadeTributavel: l.quantidade, ValorUnitario: new Prisma.Decimal(l.valor).div(l.quantidade).toFixed(10), ValorUnitarioTributavel: new Prisma.Decimal(l.valor).div(l.quantidade).toFixed(10), ValorTotal: l.valor, ValorFrete: fretes[n], ValorOutrasDespesas: custos[n], Imposto: traduzirImpostosBrasilNfe(l) })), ...(doc ? { Cliente: { CpfCnpj: doc, NmCliente: String(comprador.nome ?? ""), IndicadorIe: consumidorFinal ? 9 as const : 1 as const } } : {}) };
+  // Tributos seguem calculados sobre o líquido; só a apresentação separa bruto e desconto.
+  const descontos = descontosDasLinhasFiscais(p.itens, previa.linhas);
+  const brutos = previa.linhas.map((l, n) => new Prisma.Decimal(l.valor).plus(descontos[n]));
+  if (!descontos.reduce((s, d) => s.plus(d), new Prisma.Decimal(0)).equals(p.itens.reduce((s, i) => s.plus(i.desconto), new Prisma.Decimal(0)))) pendencia("Desconto do pedido não foi integralmente distribuído nas linhas fiscais.");
+  const documento: DocumentoBrasilNfe = { ModeloDocumento: Number(modelo) as 55 | 65, TipoAmbiente: opcoes.ambiente === "PRODUCAO" ? 1 : 2, NaturezaOperacao: "Venda de mercadorias", Finalidade: 1, IndicadorPresenca: presenca, ConsumidorFinal: consumidorFinal, ValorTotal: p.total.toFixed(2), Pagamentos: forma ? [{ FormaPagamento: forma, VlPago: p.total.toFixed(2), ...(pagamentoCartaoNaoIntegrado ? { TipoIntegracao: false } : {}) }] : [], Produtos: previa.linhas.map((l, n) => ({ NmProduto: descricaoProdutoNfe(l.nome), CodProdutoServico: identificacao.codigosProdutos[n].codigo, NCM: l.ncm, EAN: l.gtin ?? "", ...(l.cest ? { CEST: l.cest } : {}), OrigemProduto: Number(l.origem), CFOP: Number(l.cfop), UnidadeComercial: l.unidade, UnidadeComercialTributavel: l.unidade, Quantidade: l.quantidade, QuantidadeTributavel: l.quantidade, ValorUnitario: brutos[n].div(l.quantidade).toFixed(10), ValorUnitarioTributavel: brutos[n].div(l.quantidade).toFixed(10), ValorTotal: brutos[n].toFixed(2), ...(new Prisma.Decimal(descontos[n]).gt(0) ? { ValorDesconto: descontos[n] } : {}), ValorFrete: fretes[n], ValorOutrasDespesas: custos[n], Imposto: traduzirImpostosBrasilNfe(l) })), ...(doc ? { Cliente: { CpfCnpj: doc, NmCliente: String(comprador.nome ?? ""), IndicadorIe: consumidorFinal ? 9 as const : 1 as const } } : {}) };
   previa.linhas.forEach((linha, indice) => { if (linha.fci?.situacao === "EXIGIDA" && linha.fci.numero) documento.Produtos[indice].nFCI = linha.fci.numero; });
   const indicacoes = [...new Set(previa.linhas.flatMap(l => l.justificativas.filter(j => /Imposto Recolhido por Substitui/i.test(j))))];
   if (indicacoes.length) documento.Observacao = indicacoes.join("; ").slice(0, 5000);
