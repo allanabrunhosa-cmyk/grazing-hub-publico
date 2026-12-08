@@ -413,6 +413,17 @@ Erros de regra das ações financeiras saem com código próprio (`nao_encontrad
 `console.error` de correlação, ferramenta e tipo do erro, sem mensagem nem argumentos.
 A assinatura da prévia ignora `AtividadeUsuario` e serializa `BigInt` (`previa.ts`).
 
+Revisão de lançamento — desde 08/12/2026: `financeiro_atualizar_lancamento`,
+`financeiro_excluir_lancamento`, `extrato_conciliar` (`lancamentos[].versao`),
+`faturas_vincular`, `faturas_corrigir_cartao` (`revisaoLancamento`),
+`pedidos_corrigir_recebimento` e `pedidos_vincular_despesa_entrega` conferem
+`LancamentoFinanceiro.updatedAt` em ISO. O valor sai como `revisao` em cada registro de
+`financeiro_lancamentos`/`financeiro_contas` (referente ao `lancamentoId`), na resposta de
+criar (`revisoes[]`), atualizar, baixar e estornar, e como `versao` nos candidatos de
+`faturas_correspondencias`. Toda escrita nova que exigir versão precisa de uma consulta
+que a devolva no mesmo formato. `contagens_consultar` pagina os itens (100 por página)
+quando chamada com o `id` da contagem.
+
 ## Limites, auditoria e diagnóstico
 
 - Períodos de 1–366 dias; até 100 registros/página, página máxima 1000. Fontes dos
