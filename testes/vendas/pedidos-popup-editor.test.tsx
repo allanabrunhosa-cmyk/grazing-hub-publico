@@ -34,15 +34,16 @@ it.each(["EM_PREPARO", "PRONTO", "EM_ENTREGA", "ENTREGUE"])("editor considera a 
   if (statusOperacional === "ENTREGUE") expect(confirmar).toBeNull();
   else expect(confirmar?.className.split(" ")).toContain("bg-destructive");
 });
-it("Novo pedido oferece somente grupos obrigatórios pelo vínculo, em linhas compactas", () => {
+it("Novo pedido oferece grupos obrigatórios pelo vínculo e adicionais opcionais, em linhas compactas", () => {
   const opcao = { id: "opcao", grupoId: "obrigatorio", nome: "Complemento obrigatório fictício", preco: "4", quantidade: "1", produtoId: null, ordem: 0, ativo: true };
   const grupo = { id: "obrigatorio", nome: "Obrigatório fictício", tipo: "COMPLEMENTAR", minimo: 0, maximo: 2, repetir: false, ativo: true, opcoes: [opcao] };
   const produto = { id: "produto", nome: "Produto fictício", ativo: true, unidade: "UN", preco: "10", classificacoes: ["PRINCIPAL"], categorias: [], grupos: [{ grupoId: "obrigatorio", usarPadrao: false, minimo: 1, maximo: 2 }, { grupoId: "opcional", usarPadrao: false, minimo: 0, maximo: 2 }, { grupoId: "extras", usarPadrao: false, minimo: 1, maximo: 2 }] };
-  const catalogo = { ...dados.catalogo, produtos: [produto], grupos: [grupo, { ...grupo, id: "opcional", nome: "Opcional fictício", minimo: 1, opcoes: [{ ...opcao, id: "opcional", nome: "Opção oculta" }] }, { ...grupo, id: "extras", nome: "Extras ocultos", tipo: "EXTRAS" }] };
+  const catalogo = { ...dados.catalogo, produtos: [produto], grupos: [grupo, { ...grupo, id: "opcional", nome: "Opcional fictício", tipo: "COMPOSICAO", minimo: 1, opcoes: [{ ...opcao, id: "opcional", nome: "Opção oculta" }] }, { ...grupo, id: "extras", nome: "Extras fictícios", tipo: "EXTRAS", opcoes: [{ ...opcao, id: "extra", grupoId: "extras", nome: "Extra fictício" }] }] };
   render(<EditorPedido pedido={{ ...pedido, status: "RASCUNHO", rascunho: { atendimento: "RETIRADA", itens: [{ produtoId: "produto", quantidade: "1", escolhas: { opcao: 1 }, precoManual: null }] } }} dados={{ ...dados, catalogo } as unknown as typeof dados} capacidades={{ ...capacidades, rascunho: true }} emDialogo />);
   expect(screen.getByText("Obrigatório fictício")).toBeTruthy();
   expect(screen.queryByText("Opcional fictício")).toBeNull();
-  expect(screen.queryByText("Extras ocultos")).toBeNull();
+  expect(screen.getByText("Extras fictícios").textContent).toContain("Adicional opcional");
+  expect(screen.getByRole("spinbutton", { name: "Quantidade de Extra fictício no produto 1" })).toBeTruthy();
   const quantidade = screen.getByRole("spinbutton", { name: "Quantidade de Complemento obrigatório fictício no produto 1" });
   fireEvent.change(quantidade, { target: { value: "2" } }); expect((quantidade as HTMLInputElement).value).toBe("1");
   expect(screen.getByRole("button", { name: "Aumentar Quantidade de Complemento obrigatório fictício no produto 1" })).toHaveProperty("disabled", true);
