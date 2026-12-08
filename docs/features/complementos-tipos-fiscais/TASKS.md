@@ -31,7 +31,10 @@ Contrato: [SPEC](SPEC.md).
 - [x] Grupos de categorias (Montagem, Upsell, Opções) criados e editados na própria lista.
 - [x] Extras tratado como Adicional na sugestão fiscal e no motor; Adicional cobrado sem
   tratamento de mercadoria bloqueia a nota com pendência.
-- [ ] Conferir em produção, na ficha fiscal, os Adicionais ainda sem tratamento "mercadoria".
+- [x] Conferido em produção (08/12/2026, leitura): os 59 Adicionais têm tratamento "mercadoria",
+  produto e classificação com NCM.
+- [x] Editor de pedido (`vendas/pedidos/editor-pedido.tsx`) mostra as categorias Adicional como
+  opcionais recolhidas; antes só grupos obrigatórios apareciam e não havia como somar adicional.
 
 ## Etapa 3 — Variável
 

@@ -42,6 +42,7 @@ import { NovaEntregaClienteDialog } from "./nova-entrega-cliente-dialog";
 import type { DadosProdutos } from "@/lib/vendas/consultas";
 import { opcoesEfetivas, limitesEfetivos } from "@/lib/vendas/dominio";
 import { precosOpcoes } from "@/lib/vendas/complementos";
+import { tipoComplemento } from "@/lib/vendas/tipos-complemento";
 import { chaveItemCatalogoPedido, opcoesCatalogoPedido, type OpcaoCatalogoPedido } from "@/lib/vendas/pedidos-catalogo";
 import { ProdutoPedidoCombobox } from "./produto-pedido-combobox";
 import { CamposEnderecoPedido, enderecoPedidoVazio } from "./endereco-pedido-form";
@@ -557,14 +558,16 @@ export function EditorPedido({ dados, pedido: bruto, capacidades, dataInicial, e
               if (!g) return null;
               const limites = limitesEfetivos(g, v);
               const obrigatorio = limites.minimo > 0;
-              if (!obrigatorio) return null;
+              // Adicional (inclusive Extras) é opcional e fica disponível no pedido, recolhido; demais opcionais só aparecem com escolha já feita.
+              const escolhido = g.opcoes.some(o => (registro.escolhas[o.id] ?? 0) > 0);
+              if (!obrigatorio && !escolhido && tipoComplemento(g.tipo) !== "ADICIONAL") return null;
               const opcoes = opcoesEfetivas(precosOpcoes(g.opcoes, dados.catalogo.produtos), v).map(o => {
                 const escolha = precoHistorico !== undefined ? antigo?.escolhasSnapshot.find(e => e.opcaoId === o.id) : undefined;
                 return escolha?.preco !== undefined ? { ...o, preco: escolha.preco } : o;
               }).filter(o => g.ativo && o.ativo || (registro.escolhas[o.id] ?? 0) > 0);
               if (!opcoes.length) return null;
               const total = opcoes.reduce((soma, opcao) => soma + (registro.escolhas[opcao.id] ?? 0), 0);
-              return <details key={g.id} data-pedido-grupo={`${n}-${grupoIndice}`} data-erro-container open className="min-w-0 rounded-xl border bg-card p-2"><summary className="cursor-pointer py-2 text-left text-sm font-medium">{g.nome}<span className="ml-2 text-xs font-normal text-muted-foreground">Obrigatório · Mín. {limites.minimo}{limites.maximo === null ? "" : ` · Máx. ${limites.maximo}`} · {total} selecionado(s) no grupo</span></summary><div className="space-y-2 pt-2">{opcoes.map(o => <SlotComplemento key={o.id} nome={o.nome} controles={<><div className="w-32 shrink-0"><CurrencyInput aria-label={`Preço de ${o.nome} no produto ${n + 1}`} value={o.preco} readOnly /></div><QuantidadeEscolha nome={`Quantidade de ${o.nome} no produto ${n + 1}`} disabled={!g.ativo || !o.ativo} valor={registro.escolhas[o.id] ?? 0} maximo={limiteQuantidadeEscolha(opcoes, registro.escolhas, o.id, limites.maximo, g.repetir)} alterar={quantidade => item(n, { escolhas: { ...registro.escolhas, [o.id]: quantidade } })} /></>} />)}</div></details>;
+              return <details key={g.id} data-pedido-grupo={`${n}-${grupoIndice}`} data-erro-container open={obrigatorio || escolhido || undefined} className="min-w-0 rounded-xl border bg-card p-2"><summary className="cursor-pointer py-2 text-left text-sm font-medium">{g.nome}<span className="ml-2 text-xs font-normal text-muted-foreground">{obrigatorio ? `Obrigatório · Mín. ${limites.minimo}` : "Adicional opcional"}{limites.maximo === null ? "" : ` · Máx. ${limites.maximo}`} · {total} selecionado(s) no grupo</span></summary><div className="space-y-2 pt-2">{opcoes.map(o => <SlotComplemento key={o.id} nome={o.nome} controles={<><div className="w-32 shrink-0"><CurrencyInput aria-label={`Preço de ${o.nome} no produto ${n + 1}`} value={o.preco} readOnly /></div><QuantidadeEscolha nome={`Quantidade de ${o.nome} no produto ${n + 1}`} disabled={!g.ativo || !o.ativo} valor={registro.escolhas[o.id] ?? 0} maximo={limiteQuantidadeEscolha(opcoes, registro.escolhas, o.id, limites.maximo, g.repetir)} alterar={quantidade => item(n, { escolhas: { ...registro.escolhas, [o.id]: quantidade } })} /></>} />)}</div></details>;
             })}
             {antigo?.estadoComposicao === "PENDENTE" && <p className="text-xs text-muted-foreground">Composição/CMV pendentes nesta versão; nenhuma baixa de estoque foi feita.</p>}
           </>}

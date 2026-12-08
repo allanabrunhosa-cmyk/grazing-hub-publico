@@ -120,7 +120,7 @@ const catalogoComplementos = {
 };
 
 describe("complementos dentro do produto e leitura de porções históricas", () => {
-  it("mostra somente grupos obrigatórios e salva as escolhas no mesmo item", async () => {
+  it("mostra obrigatórios e adicionais opcionais e salva as escolhas no mesmo item", async () => {
     const usuario = userEvent.setup();
     const dados = { ...dadosFormulario, catalogo: catalogoComplementos, canais: [{ id: "site", nome: "SITE" }] } as unknown as React.ComponentProps<typeof EditorPedido>["dados"];
     render(<EditorPedido dados={dados} capacidades={capacidades} />);
@@ -129,22 +129,23 @@ describe("complementos dentro do produto e leitura de porções históricas", ()
     expect(screen.queryByRole("option", { name: "Queijo inteiro" })).toBeNull();
     await usuario.click(await screen.findByRole("option", { name: "Kit de teste" }));
     expect(screen.getByText("Tamanho obrigatório")).toBeTruthy();
-    expect(screen.queryByText("Porções adicionais")).toBeNull();
-    expect(screen.queryByLabelText(/Porção de queijo/)).toBeNull();
+    expect(screen.getByText("Porções adicionais").textContent).toContain("Adicional opcional");
+    expect(screen.getByText("Porções adicionais").closest("details")?.open).toBe(false);
     fireEvent.change(screen.getByLabelText("Quantidade de Médio no produto 1"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Quantidade de Porção de queijo no produto 1"), { target: { value: "1" } });
+    expect(screen.getByText("Valor total").parentElement?.textContent).toContain("47,25");
     vi.mocked(criarRascunhoPedidoAction).mockResolvedValueOnce({ erro: "Conferência sintética" });
     await usuario.click(screen.getByRole("button", { name: "Salvar orçamento" }));
     await screen.findByText("Conferência sintética");
-    expect(vi.mocked(criarRascunhoPedidoAction).mock.lastCall?.[0]).toMatchObject({ itens: [{ produtoId: "principal", escolhas: { tamanho: 1 } }] });
+    expect(vi.mocked(criarRascunhoPedidoAction).mock.lastCall?.[0]).toMatchObject({ itens: [{ produtoId: "principal", escolhas: { tamanho: 1, porcao: 1 } }] });
     expect(vi.mocked(criarRascunhoPedidoAction).mock.lastCall?.[0]).toHaveProperty("itens.length", 1);
   });
-  it("oculta opcionais mas preserva escolhas anteriores ao salvar um ajuste obrigatório", async () => {
+  it("mostra aberto o adicional já escolhido e preserva as escolhas ao salvar um ajuste obrigatório", async () => {
     const dados = { ...dadosFormulario, catalogo: catalogoComplementos } as unknown as React.ComponentProps<typeof EditorPedido>["dados"];
     const pedido = { id: "anterior", numero: 1, versao: 1, status: "RASCUNHO", modoFinanceiro: "EXTERNO", historico: [], historicoFinanceiro: [], itens: [], rascunho: { clienteId: null, canalId: null, atendimento: "RETIRADA", prazo: "IMEDIATO", observacoes: "", desconto: "0", frete: "0", itens: [{ produtoId: "principal", quantidade: "1", escolhas: { porcao: 2 }, precoManual: null }] } };
     render(<EditorPedido dados={dados} pedido={pedido} capacidades={capacidades} />);
-    expect(screen.queryByText("Porções adicionais")).toBeNull();
-    expect(screen.queryByLabelText(/Porção de queijo/)).toBeNull();
-    expect(screen.queryByLabelText(/Sem produto vinculado/)).toBeNull();
+    expect(screen.getByText("Porções adicionais").closest("details")?.open).toBe(true);
+    expect((screen.getByLabelText("Quantidade de Porção de queijo no produto 1") as HTMLInputElement).value).toBe("2");
     fireEvent.change(screen.getByLabelText("Quantidade de Médio no produto 1"), { target: { value: "1" } });
     expect(screen.getByText("Valor total").parentElement?.textContent).toContain("54,50");
     vi.mocked(salvarRascunhoPedidoAction).mockResolvedValueOnce({ erro: "Conferência de escolhas históricas" });
