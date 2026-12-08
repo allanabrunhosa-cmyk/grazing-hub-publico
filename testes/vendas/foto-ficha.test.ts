@@ -2,8 +2,8 @@
 import { describe, it, expect } from "vitest";
 import { mimeFotoVenda } from "@/lib/vendas/foto";
 import { gerarFichaProduto, LINHAS_FICHA } from "@/lib/vendas/ficha";
-import { validarProduto, type ProdutoEntrada } from "@/lib/vendas/dominio";
-import { LIMITE_OBSERVACOES_PRODUTO, limitarObservacoesProduto, observacoesDaFicha } from "@/lib/vendas/observacoes-produto";
+import { type ProdutoEntrada } from "@/lib/vendas/dominio";
+import { LIMITE_OBSERVACOES_PRODUTO, erroObservacoesProduto, limitarObservacoesProduto, observacoesDaFicha } from "@/lib/vendas/observacoes-produto";
 import { produtoTeste } from "./dominio.test";
 describe("foto e ficha de produto", () => {
   it("imprime o código comercial no cabeçalho sem substituir pelo identificador interno", () => {
@@ -83,8 +83,13 @@ describe("foto e ficha de produto", () => {
     expect(com(1)).not.toContain("window.print()");
     expect(observacoesDaFicha("x".repeat(500))).toHaveLength(LIMITE_OBSERVACOES_PRODUTO);
     expect(limitarObservacoesProduto("a\r\nb\nc\nd")).toBe("a\nb\nc d");
-    expect(() => validarProduto({ ...produtoTeste, observacoes: "x".repeat(LIMITE_OBSERVACOES_PRODUTO + 1) })).toThrow("até 160 caracteres");
-    expect(() => validarProduto({ ...produtoTeste, observacoes: "a\nb\nc\nd" })).toThrow("até 3 linhas");
-    expect(validarProduto({ ...produtoTeste, observacoes: "a\nb\nc" }).observacoes).toBe("a\nb\nc");
+    const longo = "x".repeat(LIMITE_OBSERVACOES_PRODUTO + 1);
+    expect(erroObservacoesProduto(longo)).toContain("até 160 caracteres");
+    expect(erroObservacoesProduto("a\nb\nc\nd")).toContain("até 3 linhas");
+    expect(erroObservacoesProduto("a\nb\nc")).toBeNull();
+    // Cadastro antigo acima do limite continua salvando enquanto o texto não muda.
+    expect(erroObservacoesProduto(longo, longo)).toBeNull();
+    expect(erroObservacoesProduto("a\nb\nc\nd", "a\r\nb\r\nc\r\nd ")).toBeNull();
+    expect(erroObservacoesProduto(longo + "y", longo)).toContain("até 160 caracteres");
   });
 });

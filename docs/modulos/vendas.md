@@ -146,7 +146,8 @@ Base: `src/app/(protegido)/vendas`. Nomes relativos abaixo pertencem a essa base
   proporção. Colunas: Ingrediente, Categoria (uma linha, com reticências), Porção de
   montagem e Qtd.
 - Observações operacionais do produto: até 3 linhas e 160 caracteres
-  (`observacoes-produto.ts`), aplicados na digitação/colagem, no servidor e, para
+  (`observacoes-produto.ts`), aplicados na digitação/colagem e no servidor quando o texto muda (cadastro antigo
+  acima do limite continua salvando enquanto as observações não forem editadas) e, para
   cadastros antigos, somente no texto impresso. A importação de catálogo não grava
   mais avisos nas observações; as pendências ficam em `IdentidadeExternaVenda.dadosOrigem`.
   A migration `20261208140000_remove_observacoes_importacao` limpa os textos antigos

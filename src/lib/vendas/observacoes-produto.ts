@@ -14,9 +14,14 @@ export function limitarObservacoesProduto(valor: string) {
   return texto.slice(0, LIMITE_OBSERVACOES_PRODUTO);
 }
 
-/** Mensagem de erro para o servidor; nulo quando o texto respeita o limite. */
-export function erroObservacoesProduto(valor: string | null) {
-  if (!valor) return null;
+const normalizar = (valor: string | null | undefined) => (valor ?? "").replace(/\r\n?/g, "\n").trim();
+
+/**
+ * Mensagem de erro para o servidor; nulo quando o texto respeita o limite ou não mudou.
+ * Cadastros anteriores ao limite continuam salvando enquanto as observações não forem editadas.
+ */
+export function erroObservacoesProduto(valor: string | null, anterior?: string | null) {
+  if (!valor || normalizar(valor) === normalizar(anterior)) return null;
   if (valor.length > LIMITE_OBSERVACOES_PRODUTO) return `Observações: utilize até ${LIMITE_OBSERVACOES_PRODUTO} caracteres.`;
   if (valor.split(/\r\n?|\n/).length > LINHAS_OBSERVACOES_PRODUTO) return `Observações: utilize até ${LINHAS_OBSERVACOES_PRODUTO} linhas.`;
   return null;
