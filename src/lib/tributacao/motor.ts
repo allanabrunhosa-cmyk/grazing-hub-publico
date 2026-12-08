@@ -14,6 +14,7 @@ import { conferirFciFiscal } from "./fci";
 import { AVISO_DECLARACAO_FCI } from "./declaracao-fci";
 import { regrasDaOperacao } from "./ficha";
 import { versoesVigentes as projetarVigentes } from "./vigencia";
+import { tipoComplemento } from "@/lib/vendas/tipos-complemento";
 const D = Prisma.Decimal;
 export function valorFiscal(v: string, quantidade = false) {
   if (typeof v !== "string" || !(quantidade ? /^\d{1,12}(\.\d{1,6})?$/ : /^\d{1,12}(\.\d{1,2})?$/).test(v)) throw new ErroEstruturaFiscal("Valor ou quantidade fora da precisão fiscal.");
@@ -124,6 +125,8 @@ export function calcularTributacao(contexto: ContextoFiscal, itens: ItemComercia
     for (const e of item.escolhas) {
       const valor = valorFiscal(e.valor); const v = vs.find(v => v.tipo === "COMPLEMENTO" && v.chave === e.opcaoId); const b = v?.dados as ComportamentoFiscal | undefined;
       if (!b) { if (valor.gt(0) || e.produtoId) adicionar(`${item.nome} / ${e.nome}: definir integração ao principal, mercadoria adicional ou apresentação; gratuidade não comprova o tratamento de uma mercadoria vinculada.`); continue; }
+      // Regra de 25/11/2026: todo Adicional cobrado sai em linha própria, inclusive os Extras.
+      if (b.comportamento !== "MERCADORIA" && valor.gt(0) && !!e.grupoTipo && tipoComplemento(e.grupoTipo) === "ADICIONAL") { adicionar(`${item.nome} / ${e.nome}: adicional cobrado sai em linha própria na nota; cadastrar o tratamento fiscal como mercadoria adicional, com produto e NCM próprios.`); continue; }
       if (b.comportamento === "INCLUIDO" && valor.gt(0)) { adicionar(`${item.nome} / ${e.nome}: escolha incluída recebeu cobrança; revisar tratamento fiscal.`); continue; }
       if (b.comportamento === "MERCADORIA") {
         if (!b.produtoId || !b.escolhas && b.produtoId !== e.produtoId || valor.lte(0)) { adicionar(`${item.nome} / ${e.nome}: mercadoria adicional exige vínculo e valor individual comprovados.`); continue; }

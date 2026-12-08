@@ -45,7 +45,8 @@ export type ProdutoEntrada = {
   fiscalRevisado?: boolean;
   grupoFiscalId?: string | null;
   salvarFiscal?: boolean;
-  novoVinculoComplemento?: { grupoId: string; preco: string } | null;
+  /** `usarPrecoPadrao`: o complemento segue o preço do próprio cadastro na categoria. */
+  novoVinculoComplemento?: { grupoId: string; preco: string; usarPrecoPadrao?: boolean } | null;
   pausasComplementos?: PausaComplemento[];
   preco: string;
   componentes: { insumoId: string; quantidade: string; unidade: string; observacaoPorcao?: string | null; porcao?: PorcaoComposicao | null; exibirFicha?: boolean }[];
@@ -304,7 +305,7 @@ function ncmOpcao(valor: unknown): string | null {
 }
 export function validarGrupo(entrada: unknown): GrupoEntrada {
   const d = objeto(entrada);
-  if (!ehTipoGrupo(d.tipo)) throw new ErroCadastroVenda("Tipo de grupo inválido.");
+  if (!ehTipoGrupo(d.tipo)) throw new ErroCadastroVenda("Tipo de complemento inválido.");
   const limites = d.tipo === "EXTRAS" ? { minimo: 0, maximo: null } : limitarPorTipo(d.tipo, validarLimites(d.minimo, d.maximo));
   const opcoes = lista(d.opcoes, "Opções", 500).map((valor) => {
     const o = objeto(valor);
@@ -312,7 +313,7 @@ export function validarGrupo(entrada: unknown): GrupoEntrada {
   });
   semDuplicados(opcoes.map(o => o.id).filter(Boolean), "Opções");
   semDuplicados(opcoes.map(o => o.nome.toLocaleLowerCase("pt-BR")), "Nomes das opções");
-  return { ...validarCategoria(d), tipo: d.tipo, categoriaId: opcional(d.categoriaId, "Categoria do grupo", 100), ...limites, repetir: d.tipo === "EXTRAS" ? true : d.tipo === "OPCAO" ? false : booleano(d.repetir, "Repetir"), opcoes };
+  return { ...validarCategoria(d), tipo: d.tipo, categoriaId: opcional(d.categoriaId, "Grupo da categoria", 100), ...limites, repetir: d.tipo === "EXTRAS" ? true : d.tipo === "OPCAO" ? false : booleano(d.repetir, "Repetir"), opcoes };
 }
 export function validarProduto(entrada: unknown): ProdutoEntrada {
   const d = objeto(entrada);
@@ -328,13 +329,13 @@ export function validarProduto(entrada: unknown): ProdutoEntrada {
   const classificacoes = lista(d.classificacoes ?? [d.classificacao ?? "PRINCIPAL"], "Classificações", 3).map(c => texto(c, "Classificação", 20, true)) as NonNullable<ProdutoEntrada["classificacoes"]>;
   if (classificacoes.length !== 1 || classificacoes.some(c => !["PRINCIPAL", "COMPLEMENTO"].includes(c))) throw new ErroCadastroVenda("Escolha uma classificação: Produto ou Complemento.");
   semDuplicados(classificacoes, "Classificações");
-  if (!classificacoes.includes("PRINCIPAL") && grupos.length) throw new ErroCadastroVenda("Somente Produtos podem conter grupos próprios.");
+  if (!classificacoes.includes("PRINCIPAL") && grupos.length) throw new ErroCadastroVenda("Somente Produtos podem conter categorias de complementos.");
   const tempoPreparoMinutos = d.tempoPreparoMinutos == null ? null : inteiro(d.tempoPreparoMinutos, "Tempo de preparo");
   const embalagem = Object.hasOwn(d, "tipoEmbalagemId") ? { tipoEmbalagemId: opcional(d.tipoEmbalagemId, "Tipo de embalagem", 100) } : {};
   const slots = Object.hasOwn(d, "slotsEntrega") ? { slotsEntrega: d.slotsEntrega == null ? null : inteiro(d.slotsEntrega, "Slots de entrega") } : {};
   if (slots.slotsEntrega != null && slots.slotsEntrega > 999999) throw new ErroCadastroVenda("Slots de entrega: máximo de 999999.");
   const vinculo = d.novoVinculoComplemento == null ? null : objeto(d.novoVinculoComplemento);
-  const novoVinculoComplemento = vinculo ? { grupoId: texto(vinculo.grupoId, "Grupo do complemento", 100, true), preco: decimal(vinculo.preco, "Preço no grupo", true) } : null;
+  const novoVinculoComplemento = vinculo ? { grupoId: texto(vinculo.grupoId, "Categoria do complemento", 100, true), preco: decimal(vinculo.preco, "Preço na categoria", true), usarPrecoPadrao: vinculo.usarPrecoPadrao === true } : null;
   semDuplicados(categorias, "Categorias"); semDuplicados(grupos.map(g => g.grupoId), "Grupos"); semDuplicados(componentes.map(c => c.insumoId), "Ingredientes");
   const fotoUrl = opcional(d.fotoUrl, "Foto", 2000);
   if (fotoUrl && !/^\/api\/vendas\/fotos\/[a-zA-Z0-9_-]+$/.test(fotoUrl)) throw new ErroCadastroVenda("Utilize uma foto enviada pelo cadastro de produtos.");

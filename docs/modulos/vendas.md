@@ -250,7 +250,7 @@ ProdutoVenda → categorias/grupos/opções/componentes/preço único; CanalVend
 
 ## Regras importantes
 
-- Produtos e Complementos compartilham a listagem em `produtos/produtos-client.tsx`.
+- Produtos e Complementos compartilham a linha e o estilo de tabela de `produtos/produtos-client.tsx`; a lista de Complementos é `catalogo/lista-complementos.tsx`.
   A ordem das colunas é identificação, Preço, Status e Ações. Status ocupa a penúltima
   coluna. As ações compactas permanecem no mesmo eixo na última coluna, com as
   permissões e a impressão de ficha existentes. A seta `ChevronRight` aparece antes
@@ -333,11 +333,23 @@ Scripts iFood são cargas assistidas, não sincronização/autoridade recorrente
 
 ## Complementos — cadastro e substituições por vínculo
 
-Desde 25/11/2026 todo complemento tem **Tipo** (Composição, Opção ou Adicional), que define o tratamento na nota. A interface não usa mais "grupo de complementos": as abas são **Itens** e **Complementos**; no produto, a aba é **Receita** e a seção é **Complementos**, separada por tipo e categoria. Produto não escolhe Classificação nem Unidade comercial (sempre `UN`). Regras, decisões e pendências: [tipos de complemento](../features/complementos-tipos-fiscais/SPEC.md); código em `src/lib/vendas/tipos-complemento.ts`. Os parágrafos abaixo descrevem o funcionamento e podem citar os nomes anteriores.
+Desde 25/11/2026 todo complemento tem **Tipo** (Composição, Opção ou Adicional), que define o tratamento na nota. Regras, decisões e pendências: [tipos de complemento](../features/complementos-tipos-fiscais/SPEC.md); código em `src/lib/vendas/tipos-complemento.ts`. No produto, a aba é **Receita** e a seção é **Complementos**, separada por tipo e categoria. Produto não escolhe Classificação nem Unidade comercial (sempre `UN`).
 
-`/vendas/catalogo` chama-se **Complementos**, dentro de Cardápio, com abas Complementos e Grupos de complementos. `catalogo/complementos-client.tsx` reutiliza `ProdutosVenda`: categorias, filtros, foto, expansão, status, edição, ordenação comercial e `PrecoProduto` com preço único/CMV. O escopo mostra somente complementos, com coluna Categoria em tags coloridas, Preço e CMV, sem impressão de ficha. A listagem é única; categorias funcionam como organização e filtro. O editor simples em `catalogo/editor-complemento.tsx` tem nome, foto, categorias, preço único e `ComposicaoProduto` sem FM. `FotoCampo` reutiliza envio autenticado e X oficial; envio fica no rascunho e bloqueia Salvar enquanto pendente. Complementos podem existir antes de receber um grupo; preço zero é escolha grátis. Permissões de Produtos continuam governando o cadastro, enquanto grupos usam Catálogo.
+**Vocabulário desde 08/12/2026** (os nomes das tabelas não mudaram, não há migration):
 
-Categorias de Produto pertencem ao cardápio do site. Categorias de Complemento são opcionais e internas, com cor selecionada entre as variantes existentes de Badge. `CategoriaVenda.escopo/cor` e a unicidade por escopo isolam essas finalidades no servidor. A migration manual `20261021210000_categorias_complementos` copia categorias antigas utilizadas por complementos e transfere somente seus vínculos, preservando nome, atividade e ordem; incrementa a revisão dos cadastros afetados. Categorias de grupos continuam em `CategoriaGrupoComplementoVenda`, com criação rápida no editor e salvamento explícito.
+| Na interface | Tabela | Exemplos |
+| --- | --- | --- |
+| Grupo | `CategoriaGrupoComplementoVenda` | Montagem, Upsell, Opções |
+| Categoria (tem o Tipo) | `GrupoComplementoVenda` | Antepastos, Charcutarias, Bebidas, Empório, Extras |
+| Complemento | `OpcaoComplementoVenda` + `ProdutoVenda` classificado como complemento | Azeitona, Água com gás |
+
+Uma categoria tem um único Tipo; por isso todos os complementos dela têm o mesmo Tipo. Adicional reúne os tipos gravados `COMPLEMENTAR` e `EXTRAS`; a categoria padrão Extras é Adicional e não pode ser excluída. Parágrafos anteriores a essa data podem citar "grupo" no sentido antigo (hoje Categoria).
+
+`/vendas/catalogo` chama-se **Complementos**, dentro de Cardápio, e tem **uma única lista** (`catalogo/lista-complementos.tsx`), no padrão de Insumos: busca, filtro por tipo com contagem (Todos, Composição, Opção, Adicional — `FiltroOpcoesContadas`), filtro de status e a coluna **Tipo** (`catalogo/tipo-complemento.tsx`, selo secundário com ícone). Em qualquer filtro a lista é separada por Grupo › Categoria; complementos ainda sem categoria aparecem na seção final "Sem categoria". As linhas reutilizam `LinhaProduto` e `ESTILO_TABELA_CATALOGO` exportados de `produtos/produtos-client.tsx` (foto, expansão, status, `PrecoProduto` com preço único/CMV). O cabeçalho do Grupo e o da Categoria concentram status, edição, exclusão e os atalhos "Adicionar categoria"/"Adicionar complemento". Itens da categoria sem cadastro próprio e produtos usados como complemento aparecem somente para leitura. As antigas abas Itens/Complementos, `complementos-client.tsx`, o modo complementos de `ProdutosVenda` e as categorias coloridas de complemento (`tag-categoria.tsx`) saíram da interface; os dados de `CategoriaVenda` com escopo de complemento permanecem no banco, sem uso na tela.
+
+O editor em `catalogo/editor-complemento.tsx` tem nome, foto, preço único e `ComposicaoProduto` sem FM, e a lista **Categorias do complemento** com o tipo de cada uma. Quem tem permissão de Catálogo escolhe a categoria já no cadastro: `novoVinculoComplemento { grupoId, preco, usarPrecoPadrao }` (`dominio.ts`/`persistencia.ts`) cria o vínculo herdando o preço do cadastro. `FotoCampo` reutiliza envio autenticado e X oficial; envio fica no rascunho e bloqueia Salvar enquanto pendente. Complemento pode existir antes de receber uma categoria; preço zero é escolha grátis. Permissões de Produtos governam o cadastro do complemento; grupos e categorias usam Catálogo.
+
+Categorias de Produto pertencem ao cardápio do site. `CategoriaVenda.escopo/cor` e a unicidade por escopo isolam essas finalidades no servidor. A migration manual `20261021210000_categorias_complementos` copia categorias antigas utilizadas por complementos e transfere somente seus vínculos, preservando nome, atividade e ordem; incrementa a revisão dos cadastros afetados. Grupos de categorias ficam em `CategoriaGrupoComplementoVenda`, com criação rápida no editor da categoria (`EditorCategoriaGrupo`) e salvamento explícito.
 
 `EditorGrupo` seleciona Produtos e Complementos pelo MultiselecaoCombobox oficial. Escolhas novas herdam preço/composição do cadastro; edição no grupo cria substituição desse grupo. O produto mantém ordem, limites e substituições locais. A seleção evita a autorreferência direta na UI e o servidor a recusa em transação.
 

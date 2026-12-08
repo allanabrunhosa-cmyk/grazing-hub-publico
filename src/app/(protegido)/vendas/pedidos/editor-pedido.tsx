@@ -569,7 +569,7 @@ export function EditorPedido({ dados, pedido: bruto, capacidades, dataInicial, e
             {antigo?.estadoComposicao === "PENDENTE" && <p className="text-xs text-muted-foreground">Composição/CMV pendentes nesta versão; nenhuma baixa de estoque foi feita.</p>}
           </>}
         </div>; })}
-        {editavel && <p className="text-xs text-muted-foreground">Escolha os complementos dentro dos grupos de cada produto; preço zero indica uma escolha grátis.</p>}
+        {editavel && <p className="text-xs text-muted-foreground">Escolha os complementos dentro das categorias de cada produto; preço zero indica uma escolha grátis.</p>}
 
         <FretePedido
           mostrarConfiguracao={!emDialogo} veiculos={dados.entregas}

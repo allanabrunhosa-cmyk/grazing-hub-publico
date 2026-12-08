@@ -125,14 +125,14 @@ export async function salvarGrupoNaTransacao(tx: Banco, entrada: unknown, autor:
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('vendas-cadastros'))::text`;
     const antes = id ? await tx.grupoComplementoVenda.findUnique({ where: { id }, include: { opcoes: true } }) : null;
     conferirVersao(antes, id, versao);
-    if (dados.categoriaId && !await tx.categoriaGrupoComplementoVenda.count({ where: { id: dados.categoriaId, ativo: true } })) throw new ErroCadastroVenda("Categoria de complementos indisponível.");
-    if (antes?.tipo === "EXTRAS" && dados.tipo !== "EXTRAS") throw new ErroCadastroVenda("O grupo padrão de Extras deve permanecer opcional e ilimitado.");
+    if (dados.categoriaId && !await tx.categoriaGrupoComplementoVenda.count({ where: { id: dados.categoriaId, ativo: true } })) throw new ErroCadastroVenda("Grupo de categorias indisponível.");
+    if (antes?.tipo === "EXTRAS" && dados.tipo !== "EXTRAS") throw new ErroCadastroVenda("A categoria padrão de Extras deve permanecer opcional e ilimitada.");
     const destinos = opcoes.map(o => o.produtoId).filter((v): v is string => !!v);
     const vinculosProprios = id ? await tx.produtoGrupoVenda.findMany({ where: { grupoId: id, produtoId: { in: destinos } } }) : [];
-    if (vinculosProprios.some(v => opcoes.some(o => o.ativo && o.produtoId === v.produtoId && (!o.id || !v.opcoesExcluidas.includes(o.id))))) throw new ErroCadastroVenda("Um produto não pode ser opção de um grupo que ele mesmo contém.");
+    if (vinculosProprios.some(v => opcoes.some(o => o.ativo && o.produtoId === v.produtoId && (!o.id || !v.opcoesExcluidas.includes(o.id))))) throw new ErroCadastroVenda("Um produto não pode ser complemento de uma categoria que ele mesmo contém.");
     const produtos = await tx.produtoVenda.findMany({ where: { id: { in: destinos } }, include: { _count: { select: { grupos: true } } } });
-    if (destinos.some(destino => !produtos.some(p => p.id === destino && (p.ativo || antes?.opcoes.some(o => o.produtoId === destino))))) throw new ErroCadastroVenda("Vincule opções a produtos ativos. Vínculos existentes inativos são preservados para revisão.");
-    if (opcoes.some(o => o.id && !antes?.opcoes.some(a => a.id === o.id))) throw new ErroCadastroVenda("Uma opção não pertence a este grupo.");
+    if (destinos.some(destino => !produtos.some(p => p.id === destino && (p.ativo || antes?.opcoes.some(o => o.produtoId === destino))))) throw new ErroCadastroVenda("Vincule complementos a cadastros ativos. Vínculos existentes inativos são preservados para revisão.");
+    if (opcoes.some(o => o.id && !antes?.opcoes.some(a => a.id === o.id))) throw new ErroCadastroVenda("Um complemento não pertence a esta categoria.");
     const depois = id ? await tx.grupoComplementoVenda.update({ where: { id }, data: { ...dados, versao: { increment: 1 } } }) : await tx.grupoComplementoVenda.create({ data: dados });
     // Opções retiradas ficam inativas, preservando identidade e histórico.
     await tx.opcaoComplementoVenda.updateMany({ where: { grupoId: depois.id, id: { notIn: opcoes.map(o => o.id).filter(Boolean) } }, data: { ativo: false } });
@@ -162,22 +162,22 @@ export async function salvarProduto(entrada: unknown, autor: Autor, dadosFiscais
     if (categoriasAtuais.some(c => c.escopo !== escopo)) throw new ErroCadastroVenda("Escolha categorias da classificação do cadastro.");
     if (categorias.some(c => !categoriasAtuais.some(a => a.id === c && (a.ativo || antes?.categorias.some(v => v.categoriaId === c))))) throw new ErroCadastroVenda("Escolha categorias ativas existentes.");
     const gruposAtuais = await tx.grupoComplementoVenda.findMany({ where: { id: { in: grupos.map(g => g.grupoId) } }, include: { opcoes: true } });
-    if (grupos.some(g => !gruposAtuais.some(a => a.id === g.grupoId && (a.ativo || antes?.grupos.some(v => v.grupoId === g.grupoId))))) throw new ErroCadastroVenda("Escolha grupos ativos existentes.");
-    if (id && grupos.some(v => gruposAtuais.some(g => g.id === v.grupoId && g.opcoes.some(o => o.ativo && o.produtoId === id && !v.opcoesExcluidas?.includes(o.id))))) throw new ErroCadastroVenda("Um produto não pode ser opção de um grupo que ele mesmo contém.");
+    if (grupos.some(g => !gruposAtuais.some(a => a.id === g.grupoId && (a.ativo || antes?.grupos.some(v => v.grupoId === g.grupoId))))) throw new ErroCadastroVenda("Escolha categorias de complementos ativas existentes.");
+    if (id && grupos.some(v => gruposAtuais.some(g => g.id === v.grupoId && g.opcoes.some(o => o.ativo && o.produtoId === id && !v.opcoesExcluidas?.includes(o.id))))) throw new ErroCadastroVenda("Um produto não pode ser complemento de uma categoria que ele mesmo contém.");
     for (const vinculo of grupos) {
       const grupo = gruposAtuais.find(g => g.id === vinculo.grupoId)!;
-      if (vinculo.opcoesExcluidas?.some(id => !grupo.opcoes.some(o => o.id === id))) throw new ErroCadastroVenda("Uma opção desmarcada não pertence ao grupo informado.");
+      if (vinculo.opcoesExcluidas?.some(id => !grupo.opcoes.some(o => o.id === id))) throw new ErroCadastroVenda("Um complemento desmarcado não pertence à categoria informada.");
       const ajustes = vinculo.ajustesOpcoes ?? lerAjustesOpcoes(antes?.grupos.find(g => g.grupoId === vinculo.grupoId)?.ajustesOpcoes);
       vinculo.ajustesOpcoes = ajustes;
-      if (ajustes.some(a => !grupo.opcoes.some(o => o.id === a.opcaoId))) throw new ErroCadastroVenda("Um ajuste não pertence ao grupo informado.");
+      if (ajustes.some(a => !grupo.opcoes.some(o => o.id === a.opcaoId))) throw new ErroCadastroVenda("Um ajuste não pertence à categoria informada.");
       for (const a of ajustes) if (a.composicao) await conferirComposicaoComplemento(tx, a.composicao);
       const disponiveis = opcoesEfetivas(grupo.opcoes.map(o => ({ ...o, preco: o.preco.toString() })), vinculo).filter(o => o.ativo);
       const limites = limitesEfetivos(grupo, vinculo);
       if (limites.minimo > 0 && (!disponiveis.length || (!grupo.repetir && limites.minimo > disponiveis.length))) throw new ErroCadastroVenda(`${grupo.nome}: o mínimo excede as opções disponíveis neste produto.`);
     }
     const grupoDestino = novoVinculoComplemento ? await tx.grupoComplementoVenda.findUnique({ where: { id: novoVinculoComplemento.grupoId }, include: { opcoes: true } }) : null;
-    if (novoVinculoComplemento && (!grupoDestino?.ativo || !dados.classificacoes?.includes("COMPLEMENTO"))) throw new ErroCadastroVenda("Escolha um grupo ativo para o complemento.");
-    if (grupoDestino?.opcoes.some(o => o.nome.toLocaleLowerCase("pt-BR") === dados.nome.toLocaleLowerCase("pt-BR"))) throw new ErroCadastroVenda("Este grupo já contém uma opção com esse nome. Edite o vínculo pelo grupo.");
+    if (novoVinculoComplemento && (!grupoDestino?.ativo || !dados.classificacoes?.includes("COMPLEMENTO"))) throw new ErroCadastroVenda("Escolha uma categoria ativa para o complemento.");
+    if (grupoDestino?.opcoes.some(o => o.nome.toLocaleLowerCase("pt-BR") === dados.nome.toLocaleLowerCase("pt-BR"))) throw new ErroCadastroVenda("Esta categoria já contém um complemento com esse nome. Edite o vínculo pela categoria.");
     const insumos = await tx.insumo.findMany({ where: { id: { in: componentes.map(c => c.insumoId) } }, select: { id: true, ativo: true, unidade: true } });
     for (const c of componentes) {
       const insumo = insumos.find(i => i.id === c.insumoId);
@@ -190,7 +190,7 @@ export async function salvarProduto(entrada: unknown, autor: Autor, dadosFiscais
     const depois = id ? await tx.produtoVenda.update({ where: { id }, data: { ...dadosCompletos, versao: { increment: 1 } } }) : await tx.produtoVenda.create({ data: dadosCompletos });
     if (dadosFiscais) await historicoFiscalJsonb(tx, autor, "FISCAL", depois.id, antes ? { revisado: antes.fiscalRevisado, grupoFiscalId: antes.grupoFiscalId } : null, { revisado: dadosFiscais.revisado, grupoFiscalId: dadosFiscais.grupoFiscalId }, fiscalAntesTexto);
     if (grupoDestino && novoVinculoComplemento) {
-      await tx.opcaoComplementoVenda.create({ data: { grupoId: grupoDestino.id, produtoId: depois.id, nome: dados.nome, preco: novoVinculoComplemento.preco, quantidade: 1, ordem: Math.max(-1, ...grupoDestino.opcoes.map(o => o.ordem)) + 1 } });
+      await tx.opcaoComplementoVenda.create({ data: { grupoId: grupoDestino.id, produtoId: depois.id, nome: dados.nome, preco: novoVinculoComplemento.usarPrecoPadrao ? dados.preco : novoVinculoComplemento.preco, usarPrecoPadrao: novoVinculoComplemento.usarPrecoPadrao, quantidade: 1, ordem: Math.max(-1, ...grupoDestino.opcoes.map(o => o.ordem)) + 1 } });
       await tx.grupoComplementoVenda.update({ where: { id: grupoDestino.id }, data: { versao: { increment: 1 } } });
       await historico(tx, autor, "GRUPO", grupoDestino.id, grupoDestino, await tx.grupoComplementoVenda.findUnique({ where: { id: grupoDestino.id }, include: { opcoes: true } }));
     }
@@ -352,7 +352,7 @@ export async function excluirCadastroVenda(tipo: "PRODUTO" | "CATEGORIA" | "GRUP
     if (tipo === "PRODUTO") {
       const antes = await tx.produtoVenda.findUnique({ where: { id }, include: { categorias: true, grupos: true, componentes: true, comoOpcao: true } });
       conferirVersao(antes, id, versao);
-      if (antes!.comoOpcao.length) throw new ErroCadastroVenda("Este produto participa de grupos de complementos. Retire esses vínculos antes de excluí-lo.");
+      if (antes!.comoOpcao.length) throw new ErroCadastroVenda("Este cadastro participa de categorias de complementos. Retire esses vínculos antes de excluí-lo.");
       if (await tx.itemPedidoVenda.count({ where: { produtoId: id } })) throw new ErroCadastroVenda("Este produto já integra pedidos. Inative-o para preservar o histórico comercial.");
       const usadoEm = await produtosQueUsamNaReceita(tx, id);
       if (usadoEm.length) throw new ErroCadastroVenda(`Este produto faz parte da receita de ${usadoEm.slice(0, 3).join(", ")}${usadoEm.length > 3 ? " e outros" : ""}. Retire-o dessas receitas antes de excluí-lo.`);
@@ -377,7 +377,7 @@ export async function excluirCadastroVenda(tipo: "PRODUTO" | "CATEGORIA" | "GRUP
     } else if (tipo === "GRUPO") {
       const antes = await tx.grupoComplementoVenda.findUnique({ where: { id }, include: { produtos: true, opcoes: true } });
       conferirVersao(antes, id, versao);
-      if (antes!.tipo === "EXTRAS") throw new ErroCadastroVenda("O grupo padrão Extras não pode ser excluído.");
+      if (antes!.tipo === "EXTRAS") throw new ErroCadastroVenda("A categoria padrão Extras não pode ser excluída.");
       await tx.produtoGrupoVenda.deleteMany({ where: { grupoId: id } });
       await tx.opcaoComplementoVenda.deleteMany({ where: { grupoId: id } });
       await tx.identidadeExternaVenda.deleteMany({ where: { entidade: { in: ["GRUPO", "OPCAO"] }, destinoId: { in: [id, ...antes!.opcoes.map(o => o.id)] } } });

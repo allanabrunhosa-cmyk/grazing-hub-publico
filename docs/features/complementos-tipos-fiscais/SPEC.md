@@ -36,8 +36,7 @@ Exemplo de nome: "Torta artesanal grande palmito" = produto + variável + opçã
   também quando o vínculo do produto tem limite próprio. Composição e Opção são escolhas
   internas (`ehEscolhaInterna`) para receita, estoque e fotografia fiscal.
 - Cadastro de complemento (`vendas/catalogo/catalogo-client.tsx`): o **Tipo** é o primeiro campo.
-  A nomenclatura "grupo de complementos" saiu da interface: a aba de grupos chama-se
-  **Complementos** e a de cadastros individuais, **Itens**.
+  Nomes das abas dessa etapa (Itens/Complementos) foram substituídos em 08/12/2026 pela lista única.
 - Cadastro de produto (`vendas/produtos/produtos-client.tsx`): aba **Receita** (antes Composição);
   seção **Complementos** com a seleção separada por tipo e categoria; sem **Classificação**
   (a tela de produto só cria produto; itens nascem em Complementos) e sem **Unidade comercial**
@@ -63,9 +62,10 @@ Exemplo de nome: "Torta artesanal grande palmito" = produto + variável + opçã
   rascunho fiscal aberto, NCM configurado por outra regra de escolhas, código fora da tabela
   oficial, item ativo sem NCM (a nota bloqueia quando esse item é escolhido).
 
-## Como o motor fiscal já atende a regra
+## Como o motor fiscal atende a regra
 
-O motor não mudou nesta etapa; os três tratamentos já existiam e passam a ter nome no cadastro.
+Os três tratamentos já existiam e passaram a ter nome no cadastro. Em 08/12/2026 o motor passou
+a **exigir** a linha própria do Adicional (ver a seção seguinte).
 
 - Composição: NCM do produto (`gruposEquivalentes` ou produto sem configuração), com revisão
   pendente quando aparece sabor novo.
@@ -74,6 +74,22 @@ O motor não mudou nesta etapa; os três tratamentos já existiam e passam a ter
 - Adicional: `ComportamentoFiscal.comportamento = "MERCADORIA"`, linha própria com a
   classificação do item. Em produção (leitura de 25/11/2026) os 38 Extras e os 21 itens de
   Bebidas/Empório já estão assim; 20 dos 21 têm NCM.
+
+## Lista única, grupos de categorias e Adicional obrigatório na nota — 08/12/2026
+
+- Vocabulário e tela: [Vendas](../../modulos/vendas.md#complementos--cadastro-e-substituições-por-vínculo).
+  Grupo (Montagem, Upsell, Opções) › Categoria (Antepastos, Bebidas, Extras…, dona do Tipo) ›
+  Complemento. Uma lista só, com filtro Todos/Composição/Opção/Adicional e coluna Tipo.
+- Extras é Adicional também para o fiscal: a matriz fiscal do catálogo (`tributacao/catalogo.ts`, sugestão de comportamento das escolhas) e
+  `scripts/estrutura-fiscal-implantacao.ts` sugerem `MERCADORIA` para `COMPLEMENTAR` e `EXTRAS`
+  cobrados; a sugestão "integrado a analisar" deixou de existir.
+- O snapshot da escolha leva `grupoTipo` até o motor (`tributacao/pedidos.ts`, `tipos.ts`).
+  Em `tributacao/motor.ts`, escolha **cobrada** de categoria Adicional cujo tratamento fiscal
+  não é `MERCADORIA` gera pendência e bloqueia a emissão, em vez de somar o valor ao produto.
+  Adicional grátis e escolhas de Composição/Opção seguem como antes. Pedido antigo sem
+  `grupoTipo` no snapshot mantém o comportamento anterior.
+- Aceite: `testes/tributacao/motor.test.ts` e `catalogo.test.ts`; contrato visual em
+  `testes/visual/complementos.spec.ts`.
 
 ## Fora desta etapa e decisões abertas
 

@@ -312,11 +312,6 @@
       "regra": "controle-nativo",
       "quantidade": 1
     },
-    "64a38a051ca9ef34ce442abbcbc31f9850f3558ad1e4fbd2cd681d0cf88a590e": {
-      "arquivo": "src/app/(protegido)/vendas/catalogo/catalogo-client.tsx",
-      "regra": "controle-nativo",
-      "quantidade": 1
-    },
     "105cef32218c191bae89a6657257e69295b851bbad17a6a6c01dfae35d942ec8": {
       "arquivo": "src/app/(protegido)/vendas/catalogo/linha-complemento.tsx",
       "regra": "controle-nativo",
@@ -367,7 +362,7 @@
       "regra": "controle-nativo",
       "quantidade": 1
     },
-    "18267f6cbc702b9270a1f9c29de06c24d999f2729e0d64aba5c0357158b13356": {
+    "1e3aa75e2e3c5f3b038fea00db0350cf3a3a381dd80f9ac8024009bec62c139f": {
       "arquivo": "src/app/(protegido)/vendas/produtos/produtos-client.tsx",
       "regra": "controle-nativo",
       "quantidade": 1

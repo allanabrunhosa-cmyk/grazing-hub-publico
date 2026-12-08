@@ -68,7 +68,7 @@ describe("auditoria e cobertura do catálogo fiscal", () => {
       { id: "op2", grupoId: "separado", nome: "extra", produtoId: "extra", ativo: true, preco: "5.00", quantidade: "1" });
     const l = criarMatrizFiscalCatalogo(c)[0];
     expect(l.classificacao.tratamento).toBe("NORMAL");
-    expect(l.escolhas.map(e => e.comportamento)).toEqual(["INTEGRADO_A_ANALISAR", "MERCADORIA"]);
+    expect(l.escolhas.map(e => e.comportamento)).toEqual(["MERCADORIA", "MERCADORIA"]);
   });
   it("não converte ingredientes de cesta em componentes fiscais comerciais", () => {
     const c = base([produto("cesta", { nome: "Cesta de café", componentes: [{ insumoId: "queijo", quantidade: "0.1", unidade: "KG" }] })]);

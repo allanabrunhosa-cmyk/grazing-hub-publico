@@ -75,30 +75,31 @@ describe("interface de cadastros de Vendas", () => {
     expect((screen.getByRole("textbox", { name: "Nome *" }) as HTMLInputElement).checkValidity()).toBe(true);
   });
   it("Extras não apresenta limite máximo editável", async () => {
-    render(<CatalogoVenda dados={{ categorias: [], categoriasGrupos: [], produtos: [{ id: "produto-extra", nome: "Produto sintético", ativo: true, preco: "12", versao: 1, grupos: [] }], grupos: [{ id: "extras", nome: "Extras", tipo: "EXTRAS", categoriaId: null, versao: 1, ativo: true, minimo: 0, maximo: null, repetir: true, produtos: ["p"], opcoes: [] }] }} adicionar editar />);
-    const u = userEvent.setup(); await u.click(screen.getByRole("tab", { name: "Complementos" })); await u.click(screen.getByRole("button", { name: "Editar Extras" }));
+    render(<CatalogoVenda dados={{ ...vazio, produtos: [{ ...catalogo.produtos[0], id: "produto-extra", nome: "Produto sintético", preco: "12", grupos: [] }], grupos: [{ id: "extras", nome: "Extras", tipo: "EXTRAS", categoriaId: null, versao: 1, ativo: true, minimo: 0, maximo: null, repetir: true, produtos: ["p"], opcoes: [] }] }} adicionar editar />);
+    expect(screen.queryByRole("tab")).toBeNull();
+    const u = userEvent.setup(); await u.click(screen.getByRole("button", { name: "Editar Extras" }));
     expect(screen.queryByRole("spinbutton", { name: /Máximo/ })).toBeNull();
     expect(screen.getByText(/Extras é sempre opcional/)).toBeTruthy();
-    await u.click(screen.getByRole("combobox", { name: "Produtos e itens do complemento" }));
+    await u.click(screen.getByRole("combobox", { name: "Produtos e complementos da categoria" }));
     await u.click(await screen.findByRole("option", { name: "Produto sintético" }));
     await u.keyboard("{Escape}");
-    expect(screen.getByRole("textbox", { name: "Nome da opção 1" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Nome do complemento 1" })).toBeTruthy();
   });
   it("inclui opções no topo, mantém o preenchimento e não salva até confirmar", async () => {
     render(<EditorGrupo inicial={{ id: "", versao: 0, nome: "Grupo fictício", tipo: "COMPOSICAO", categoriaId: null, minimo: 0, maximo: 1, repetir: false, ativo: true, opcoes: [] }} afetados={0} produtos={[]} insumos={[]} fechar={vi.fn()} />);
     const u = userEvent.setup();
-    const adicionar = screen.getByRole("button", { name: "Adicionar opção" });
+    const adicionar = screen.getByRole("button", { name: "Adicionar complemento" });
     await u.click(adicionar);
-    await u.type(screen.getByRole("textbox", { name: "Nome da opção 1" }), "Primeira preenchida");
+    await u.type(screen.getByRole("textbox", { name: "Nome do complemento 1" }), "Primeira preenchida");
     await u.click(adicionar);
-    const primeira = screen.getByRole("textbox", { name: "Nome da opção 1" });
+    const primeira = screen.getByRole("textbox", { name: "Nome do complemento 1" });
     expect(primeira).toHaveProperty("value", "");
     expect(document.activeElement).toBe(primeira);
-    expect(screen.getByRole("textbox", { name: "Nome da opção 2" })).toHaveProperty("value", "Primeira preenchida");
+    expect(screen.getByRole("textbox", { name: "Nome do complemento 2" })).toHaveProperty("value", "Primeira preenchida");
     await u.type(primeira, "Segunda preenchida");
     await u.click(adicionar);
-    expect(screen.getAllByRole("textbox", { name: /Nome da opção/ }).map(e => (e as HTMLInputElement).value)).toEqual(["", "Segunda preenchida", "Primeira preenchida"]);
-    expect(adicionar.compareDocumentPosition(screen.getByRole("textbox", { name: "Nome da opção 1" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByRole("textbox", { name: /Nome do complemento/ }).map(e => (e as HTMLInputElement).value)).toEqual(["", "Segunda preenchida", "Primeira preenchida"]);
+    expect(adicionar.compareDocumentPosition(screen.getByRole("textbox", { name: "Nome do complemento 1" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(sim.salvar).not.toHaveBeenCalled();
   });
   it("cria categoria dentro do produto e preserva o preenchimento sem salvar o pai", async () => {
@@ -290,7 +291,7 @@ describe("catálogo expansível e regras próprias",()=>{
     await u.click(screen.getByRole("button",{name:"Exibir Saco para embalar na ficha técnica"}));
     expect(screen.getByRole("button",{name:"Exibir Saco para embalar na ficha técnica"}).getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByRole("heading",{name:"Complementos"})).toBeTruthy();
-    expect(screen.getByRole("combobox",{name:"Complementos"})).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Categorias de complementos" })).toBeTruthy();
     expect(screen.queryByRole("button",{name:"Próximos grupos"})).toBeNull();
     await u.click(screen.getByRole("button",{name:"Salvar"}));
     expect(sim.salvar).toHaveBeenCalledWith(expect.objectContaining({componentes:[
@@ -351,7 +352,7 @@ describe("catálogo expansível e regras próprias",()=>{
     sim.salvar.mockResolvedValue({ok:true});render(<ProdutosVenda dados={catalogo} adicionar editar/>);
     const u=userEvent.setup();await u.click(screen.getByRole("button",{name:"Editar Produto catálogo"}));
     await u.click(screen.getByRole("button",{name:"Receita"}));
-    const resumo = screen.getByRole("button",{name:"Abrir grupo Escolhas de queijo"});
+    const resumo = screen.getByRole("button",{name:"Abrir categoria Escolhas de queijo"});
     expect(resumo.getAttribute("aria-expanded")).toBe("false");
     const obrigatorio = screen.getByRole("checkbox",{name:"Obrigatório"});
     expect((obrigatorio as HTMLInputElement).checked).toBe(true);
@@ -371,7 +372,7 @@ describe("catálogo expansível e regras próprias",()=>{
     const u = userEvent.setup();
     await u.click(screen.getByRole("button", { name: "Editar Produto catálogo" }));
     await u.click(screen.getByRole("button", { name: "Receita" }));
-    const grupo = screen.getByRole("button", { name: "Abrir grupo Escolhas de queijo" });
+    const grupo = screen.getByRole("button", { name: "Abrir categoria Escolhas de queijo" });
     grupo.focus(); await u.keyboard("{Enter}");
     expect(grupo.getAttribute("aria-expanded")).toBe("true");
     const preco = screen.getByRole("textbox", { name: "Preço de Brie" });
@@ -391,9 +392,9 @@ describe("catálogo expansível e regras próprias",()=>{
     const u = userEvent.setup();
     await u.click(screen.getByRole("button", { name: "Editar Produto catálogo" }));
     await u.click(screen.getByRole("button", { name: "Receita" }));
-    await u.click(screen.getByRole("combobox", { name: "Complementos" }));
+    await u.click(screen.getByRole("combobox", { name: "Categorias de complementos" }));
     expect(screen.getByText("Composição · Extras", { exact: true })).toBeTruthy();
-    expect(screen.getByText("Composição · Sem categoria", { exact: true })).toBeTruthy();
+    expect(screen.getByText("Composição · Sem grupo", { exact: true })).toBeTruthy();
     await u.click(await screen.findByRole("option", { name: /Acompanhamentos/ }));
     await u.keyboard("{Escape}");
     await u.click(screen.getByRole("button", { name: "Salvar" }));
@@ -405,8 +406,8 @@ describe("catálogo expansível e regras próprias",()=>{
     const u = userEvent.setup();
     await u.click(screen.getByRole("button", { name: "Editar Produto catálogo" }));
     await u.click(screen.getByRole("button", { name: "Receita" }));
-    await u.click(screen.getByRole("button", { name: "Remover grupo Escolhas de queijo do produto" }));
-    expect(screen.queryByRole("button", { name: "Remover grupo Escolhas de queijo do produto" })).toBeNull();
+    await u.click(screen.getByRole("button", { name: "Remover categoria Escolhas de queijo do produto" }));
+    expect(screen.queryByRole("button", { name: "Remover categoria Escolhas de queijo do produto" })).toBeNull();
     await u.click(screen.getByRole("button", { name: "Salvar" }));
     expect(sim.salvar).toHaveBeenCalledWith(expect.objectContaining({ grupos: [] }));
   });
@@ -464,7 +465,7 @@ describe("catálogo expansível e regras próprias",()=>{
 
 describe("Complementos e escopo da pausa", () => {
   it("retorna à aba do campo obrigatório ao salvar pela disponibilidade", async () => {
-    render(<CatalogoVenda dados={catalogo} dadosComplementos={catalogo} adicionar editar adicionarComplemento editarComplemento />);
+    render(<CatalogoVenda dados={catalogo} adicionar editar adicionarComplemento editarComplemento />);
     const u = userEvent.setup(); await u.click(screen.getByRole("button", { name: "Novo complemento" }));
     await u.click(screen.getByRole("tab", { name: "Disponibilidade" }));
     await u.click(screen.getByRole("button", { name: "Salvar" }));
@@ -475,10 +476,11 @@ describe("Complementos e escopo da pausa", () => {
   it("mostra tags internas e a disponibilidade do complemento sem salvar ao trocar abas", async () => {
     const complemento = { ...catalogo.produtos[0], id: "copa", nome: "Copa sintética", classificacoes: ["COMPLEMENTO" as const], grupos: [], categorias: ["interna"] };
     const dados = { ...catalogo, categorias: [...catalogo.categorias, { id: "interna", nome: "Charcutaria", escopo: "COMPLEMENTO" as const, cor: "verde" as const, versao: 1, ativo: true, ordem: 1, produtos: [] }], produtos: [...catalogo.produtos, complemento], grupos: [{ ...catalogo.grupos[0], opcoes: [{ ...catalogo.grupos[0].opcoes[0], produtoId: "copa" }] }] };
-    render(<CatalogoVenda dados={dados} dadosComplementos={dados} adicionar editar adicionarComplemento editarComplemento />);
-    expect(screen.getByRole("columnheader", { name: "Categoria" })).toBeTruthy();
+    render(<CatalogoVenda dados={dados} adicionar editar adicionarComplemento editarComplemento />);
+    expect(screen.getByRole("columnheader", { name: "Tipo" })).toBeTruthy();
     const linha = screen.getByRole("button", { name: "Editar Copa sintética" }).closest("tr")!;
-    expect(within(linha).getByText("Charcutaria").getAttribute("data-slot")).toBe("badge");
+    expect(within(linha).getByText("Composição").closest("[data-slot]")?.getAttribute("data-slot")).toBe("badge");
+    expect(screen.getByRole("heading", { name: /Escolhas de queijo/ })).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: /Classificação dos/ })).toBeNull();
     const u = userEvent.setup(); await u.click(screen.getByRole("button", { name: "Editar Copa sintética" }));
     await u.click(screen.getByRole("tab", { name: "Disponibilidade" }));
@@ -494,7 +496,7 @@ describe("Complementos e escopo da pausa", () => {
     const principal = { ...catalogo.produtos[0], grupos: [] };
     const complemento = { ...principal, id: "copa", nome: "Copa sintética", classificacoes: ["COMPLEMENTO" as const], classificacao: "COMPLEMENTO" as const };
     render(<EditorGrupo inicial={{ ...catalogo.grupos[0], id: "", versao: 0, opcoes: [] }} produtos={[principal, complemento]} afetados={0} fechar={() => {}} />);
-    const u = userEvent.setup(); await u.click(screen.getByRole("combobox", { name: "Produtos e itens do complemento" }));
+    const u = userEvent.setup(); await u.click(screen.getByRole("combobox", { name: "Produtos e complementos da categoria" }));
     await u.click(await screen.findByRole("option", { name: "Produto catálogo" }));
     await u.click(screen.getByRole("option", { name: "Copa sintética" })); await u.keyboard("{Escape}");
     expect(sim.salvar).not.toHaveBeenCalled();
@@ -505,8 +507,8 @@ describe("Complementos e escopo da pausa", () => {
     const complemento = { ...catalogo.produtos[0], id: "compl", nome: "Salame", classificacoes: ["COMPLEMENTO" as const], grupos: [], preco: "10" };
     const dados = { ...catalogo, produtos: [complemento] };
     sim.salvar.mockResolvedValue({ ok: true, versao: 2 });
-    render(<ProvedorAcesso acesso={{ admin: false, permissoes: { "financeiro.custos": ["visualizar"] }, excecoes: {} }}><CatalogoVenda dados={dados} dadosComplementos={dados} adicionar editar adicionarComplemento editarComplemento /></ProvedorAcesso>);
-    expect(screen.getAllByRole("columnheader").map(v => v.textContent)).toEqual(["Complemento", "Categoria", "Preço", "Status", "Ações"]);
+    render(<ProvedorAcesso acesso={{ admin: false, permissoes: { "financeiro.custos": ["visualizar"] }, excecoes: {} }}><CatalogoVenda dados={dados} adicionar editar adicionarComplemento editarComplemento /></ProvedorAcesso>);
+    expect(screen.getAllByRole("columnheader").slice(-5).map(v => v.textContent)).toEqual(["Complemento", "Tipo", "Preço", "Status", "Ações"]);
     const linha = screen.getByRole("button", { name: "Editar Salame" }).closest("tr")!;
     const celulas = within(linha).getAllByRole("cell");
     expect(within(celulas[3]).getByRole("switch", { name: "Status de Salame" })).toBeTruthy();
@@ -525,7 +527,7 @@ describe("Complementos e escopo da pausa", () => {
   it("omite CMV e bloqueia edição na consulta de complemento sem permissão", () => {
     const complemento = { ...catalogo.produtos[0], id: "compl", nome: "Sem receita", classificacoes: ["COMPLEMENTO" as const], grupos: [], componentes: [] };
     const dados = { ...catalogo, produtos: [complemento] };
-    render(<CatalogoVenda dados={dados} dadosComplementos={dados} adicionar={false} editar={false} />);
+    render(<CatalogoVenda dados={dados} adicionar={false} editar={false} />);
     expect(screen.getAllByText("CMV: não autorizado")).toHaveLength(1);
     expect(screen.getByRole("textbox", { name: "Preço de Sem receita" })).toHaveProperty("disabled", true);
     expect(screen.queryByRole("button", { name: "Editar Sem receita" })).toBeNull();
@@ -534,7 +536,7 @@ describe("Complementos e escopo da pausa", () => {
   it("foto enviada fica no rascunho do complemento e salvar aguarda a conclusão do envio", async () => {
     let concluir!: (resultado: { ok: boolean; url: string }) => void;
     sim.salvar.mockImplementationOnce(() => new Promise(resolve => { concluir = resolve; }));
-    render(<CatalogoVenda dados={catalogo} dadosComplementos={catalogo} adicionar editar adicionarComplemento editarComplemento />);
+    render(<CatalogoVenda dados={catalogo} adicionar editar adicionarComplemento editarComplemento />);
     const u = userEvent.setup(); await u.click(screen.getByRole("button", { name: "Novo complemento" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Nome do complemento *" }), { target: { value: "Salame" } });
     await u.upload(screen.getByLabelText("Escolher foto do complemento"), new File(["imagem sintética"], "foto.png", { type: "image/png" }));
@@ -548,7 +550,7 @@ describe("Complementos e escopo da pausa", () => {
   });
   it("salva o preço único no cadastro do complemento", async () => {
     sim.salvar.mockResolvedValue({ ok: true });
-    render(<CatalogoVenda dados={catalogo} dadosComplementos={catalogo} adicionar editar adicionarComplemento editarComplemento />);
+    render(<CatalogoVenda dados={catalogo} adicionar editar adicionarComplemento editarComplemento />);
     const u = userEvent.setup(); await u.click(screen.getByRole("button", { name: "Novo complemento" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Nome do complemento *" }), { target: { value: "Salame" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Preço do complemento" }), { target: { value: "1000" } });
@@ -562,15 +564,16 @@ describe("Complementos e escopo da pausa", () => {
     const u = userEvent.setup();
     await u.click(screen.getByRole("button", { name: "Abrir composição de Brie" }));
     expect(screen.queryByRole("combobox", { name: /Complemento para composição/ })).toBeNull();
-    expect(screen.getByRole("textbox", { name: "Nome da opção 1" })).toHaveProperty("value", "Brie");
+    expect(screen.getByRole("textbox", { name: "Nome do complemento 1" })).toHaveProperty("value", "Brie");
     expect(screen.getByRole("combobox", { name: "Ingrediente" })).toBeTruthy();
     await u.click(screen.getByRole("button", { name: "Salvar" }));
     expect(sim.salvar).toHaveBeenCalledWith(expect.objectContaining({ opcoes: expect.arrayContaining([expect.objectContaining({ id: "o0", nome: "Brie", produtoId: null })]) }));
   });
   it("abre a primeira aba com lista e salva cadastro simples grátis sem grupo e sem FM", async () => {
     sim.salvar.mockResolvedValue({ ok: true });
-    render(<CatalogoVenda dados={catalogo} dadosComplementos={catalogo} adicionar editar adicionarComplemento editarComplemento />);
-    expect(screen.getByRole("tab", { name: "Itens", selected: true })).toBeTruthy();
+    render(<CatalogoVenda dados={catalogo} adicionar editar adicionarComplemento editarComplemento />);
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.getByRole("group", { name: "Filtrar complementos por tipo" })).toBeTruthy();
     const u = userEvent.setup(); await u.click(screen.getByRole("button", { name: "Novo complemento" }));
     await u.type(screen.getByRole("textbox", { name: "Nome do complemento *" }), "Salame");
     expect(screen.queryByRole("button", { name: /ficha de montagem/i })).toBeNull();
@@ -583,7 +586,7 @@ describe("Complementos e escopo da pausa", () => {
     render(<ProdutosVenda dados={catalogo} adicionar editar editarCatalogo />);
     const u = userEvent.setup(); await u.click(screen.getByRole("button", { name: "Editar Produto catálogo" }));
     await u.click(screen.getByRole("button", { name: "Receita" }));
-    await u.click(screen.getByRole("button", { name: "Abrir grupo Escolhas de queijo" }));
+    await u.click(screen.getByRole("button", { name: "Abrir categoria Escolhas de queijo" }));
     await u.click(screen.getByRole("switch", { name: "Status de Brie" }));
     await u.click(screen.getByRole("button", { name: alcance }));
     expect(sim.salvar).not.toHaveBeenCalled();

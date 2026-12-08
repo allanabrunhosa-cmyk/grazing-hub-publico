@@ -123,6 +123,19 @@ describe("motor tributário com catálogo e regras exclusivamente sintéticos", 
     const r = calcularTributacao(contexto, [item({ total: "115.00", escolhas: [{ opcaoId: "extra", produtoId: "extra-produto", nome: "Extra integrado", quantidade: "1", valor: "15.00" }] })], [...base(), comportamento("extra", { comportamento: "INTEGRADO" })]);
     expect(r.apto).toBe(true); expect(r.linhas).toHaveLength(1); expect(r.linhas[0].valor).toBe("115.00"); expect(r.linhas[0].versoes).toContain("COMPLEMENTO-extra-v1");
   });
+  it.each(["EXTRAS", "COMPLEMENTAR"])("adicional cobrado do tipo %s não é incorporado ao produto: exige linha própria", grupoTipo => {
+    const r = calcularTributacao(contexto, [item({ total: "115.00", escolhas: [{ opcaoId: "extra", grupoTipo, produtoId: "extra-produto", nome: "Extra integrado", quantidade: "1", valor: "15.00" }] })], [...base(), comportamento("extra", { comportamento: "INTEGRADO" })]);
+    expect(r.apto).toBe(false); expect(r.pendencias.join(" ")).toContain("adicional cobrado sai em linha própria");
+  });
+  it("adicional do tipo Extras cadastrado como mercadoria sai em linha própria", () => {
+    const vs = [...base(), v("CLASSIFICACAO", "vinho", classificacao("vinho", { grupo: "GF10", natureza: "REVENDA", ncm: "22042100" })), comportamento("garrafa", { comportamento: "MERCADORIA", produtoId: "vinho" }), v("REGRA", "regra-vinho", regra({ produtoId: "vinho", cfop: "5102" }))];
+    const r = calcularTributacao(contexto, [item({ total: "140.00", escolhas: [{ opcaoId: "garrafa", grupoTipo: "EXTRAS", produtoId: "vinho", nome: "Vinho sintético", quantidade: "1", unidade: "UN", valor: "40.00" }] })], vs);
+    expect(r.apto).toBe(true); expect(r.linhas.map(x => [x.produtoId, x.valor])).toEqual([["produto", "100.00"], ["vinho", "40.00"]]);
+  });
+  it("escolha de Composição cobrada e integrada continua no produto", () => {
+    const r = calcularTributacao(contexto, [item({ total: "115.00", escolhas: [{ opcaoId: "extra", grupoTipo: "COMPOSICAO", produtoId: "extra-produto", nome: "Queijo a mais", quantidade: "1", valor: "15.00" }] })], [...base(), comportamento("extra", { comportamento: "INTEGRADO" })]);
+    expect(r.apto).toBe(true); expect(r.linhas).toHaveLength(1);
+  });
   it("mercadoria adicional usa total cobrado pela escolha, inclusive quantidade do item principal", () => {
     const vs = [...base(), v("CLASSIFICACAO", "vinho", classificacao("vinho", { grupo: "GF10", natureza: "REVENDA", ncm: "22042100" })), comportamento("garrafa", { comportamento: "MERCADORIA", produtoId: "vinho" }), v("REGRA", "regra-vinho", regra({ produtoId: "vinho", cfop: "5102" }))];
     const r = calcularTributacao(contexto, [item({ quantidade: "2", total: "240.00", escolhas: [{ opcaoId: "garrafa", produtoId: "vinho", nome: "Vinho sintético", quantidade: "1", unidade: "UN", valor: "40.00" }] })], vs);

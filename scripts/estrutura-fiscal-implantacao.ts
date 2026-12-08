@@ -117,7 +117,7 @@ async function executar() {
       const complemento: ComportamentoFiscal = { opcaoId: o.id, comportamento: "INCLUIDO", produtoId: null,
         justificativa: "Escolha interna gratuita de grupo de composição: integra a preparação/estoque sem linha fiscal independente. Cobrança futura exige revisão do tratamento." };
       adicionar("COMPLEMENTO", o.id, complemento, complemento.justificativa, [`catalogo-grupo:${g.id}:tipo=COMPOSICAO:preco=0`], true);
-    } else if (g.tipo === "COMPLEMENTAR" && !gratis) {
+    } else if ((g.tipo === "COMPLEMENTAR" || g.tipo === "EXTRAS") && !gratis) {
       const complemento: ComportamentoFiscal = { opcaoId: o.id, comportamento: "MERCADORIA", produtoId: o.produtoId,
         justificativa: "Mercadoria adicional de grupo complementar, com vínculo a produto e preço individual no catálogo. Mantida em rascunho para conferir total, descontos e classificação individual antes de ativar." };
       adicionar("COMPLEMENTO", o.id, complemento, complemento.justificativa, [`catalogo-opcao:${o.id}:grupo=${g.id}:preco-individual-existente`], false);

@@ -375,7 +375,7 @@ export async function calcularPedido(tx: Tx, d: PedidoEntrada, pagamentoAnterior
       if (!principal?.ativo || !principal.classificacoes.includes("PRINCIPAL") || !vinculo || !grupo?.ativo || !permiteOpcaoAvulsa(grupo, vinculo) || !opcao?.ativo || opcao.produtoId !== produto.id || vinculo.opcoesExcluidas.includes(opcao.id)) throw new ErroPedidoVenda("Complemento opcional indisponível. Atualize a seleção do item.");
       const precoOrigem = principal.preco;
       const gruposOrigem = principal.grupos.map(v => ({ ...v.grupo, opcoes: v.grupo.opcoes.map(o => ({ ...o, preco: o.preco.toString() })) }));
-      if ((!precoOrigem.gt(0) && !precoObrigatorioNaConfiguracao(gruposOrigem, principal.grupos.map(v => ({ ...v, ajustesOpcoes: lerAjustesOpcoes(v.ajustesOpcoes) }))))) throw new ErroPedidoVenda("Grupo de complementos indisponível.");
+      if ((!precoOrigem.gt(0) && !precoObrigatorioNaConfiguracao(gruposOrigem, principal.grupos.map(v => ({ ...v, ajustesOpcoes: lerAjustesOpcoes(v.ajustesOpcoes) }))))) throw new ErroPedidoVenda("Categoria de complementos indisponível.");
       if (!opcao.preco.gt(0) || !opcao.quantidade.gt(0)) throw new ErroPedidoVenda("O complemento avulso precisa de preço e quantidade de composição positivos.");
       if (Object.values(entrada.escolhas).some(q => q !== 0)) throw new ErroPedidoVenda("Complemento avulso não recebe outras escolhas.");
       complementoAvulso = { ...origem, grupoNome: grupo.nome, opcaoNome: opcao.nome, multiplicador: opcao.quantidade.toString(), unidadeProduto: produto.unidade, preco: opcao.preco.toFixed(2) };

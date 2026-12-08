@@ -25,6 +25,14 @@ Contrato: [SPEC](SPEC.md).
 - [x] Torta artesanal e Suco integral como Opção (26/11/2026, operação autorizada).
 - [x] Sabor novo em Opção sem NCM: aviso ao salvar e nota bloqueada para esse item.
 
+## Etapa 2b — Lista única e Adicional na nota (08/12/2026)
+
+- [x] Lista única de Complementos com filtro por tipo, coluna Tipo e separação Grupo › Categoria.
+- [x] Grupos de categorias (Montagem, Upsell, Opções) criados e editados na própria lista.
+- [x] Extras tratado como Adicional na sugestão fiscal e no motor; Adicional cobrado sem
+  tratamento de mercadoria bloqueia a nota com pendência.
+- [ ] Conferir em produção, na ficha fiscal, os Adicionais ainda sem tratamento "mercadoria".
+
 ## Etapa 3 — Variável
 
 - [ ] Entidade Variável (escolha única, sem NCM, altera preço, entra no nome da nota).

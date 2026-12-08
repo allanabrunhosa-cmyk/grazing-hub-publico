@@ -143,7 +143,7 @@ export type ComprovacaoFisicaFiscal = { baseSemIngredientes: boolean; opcaoIdsCo
 export type ReceitaFiscalDocumentadaSnapshot = { classificacaoVersaoId: string; receita: NonNullable<ItemComercialFiscal["receitaFotografada"]> };
 export type ItemComercialFiscal = {
   id: string; produtoId: string; nome: string; quantidade: string; unidade: string; total: string;
-  escolhas: { opcaoId: string; grupoId?: string | null; produtoId: string | null; nome: string; quantidade: string; quantidadeEscolhida?: string; valor: string; unidade?: string; receitaFotografada?: ItemComercialFiscal["receitaFotografada"] }[];
+  escolhas: { opcaoId: string; grupoId?: string | null; /** Tipo do grupo fotografado no pedido; Adicional cobrado exige linha própria. */ grupoTipo?: string | null; produtoId: string | null; nome: string; quantidade: string; quantidadeEscolhida?: string; valor: string; unidade?: string; receitaFotografada?: ItemComercialFiscal["receitaFotografada"] }[];
   receitaFotografada?: { principalHash: string; opcaoHashes: { opcaoId: string; hash: string }[]; materiais?: MateriaisReceitaFiscal; comprovacaoParcial?: ComprovacaoFisicaFiscal; documentacaoHash?: string };
   fotografiaKitFiscal?: FotografiaKitFiscal;
 };

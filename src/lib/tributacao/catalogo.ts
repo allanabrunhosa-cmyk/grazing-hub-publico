@@ -1,5 +1,7 @@
 /** Auditoria do catálogo: sugere organização e conserva pendências por mercadoria.
  * NCM de um ingrediente nunca é convertido em NCM de uma preparação ou cesta. */
+import { tipoComplemento } from "@/lib/vendas/tipos-complemento";
+
 export type CodigoGrupoFiscal = `GF${"01" | "02" | "03" | "04" | "05" | "06" | "07" | "08" | "09" | "10" | "11" | "12"}`;
 export type ClassificacaoCatalogoFiscal = {
   produtoId: string; grupo: CodigoGrupoFiscal | null;
@@ -60,7 +62,7 @@ export type LinhaMatrizFiscal = {
   classificacao: ClassificacaoCatalogoFiscal;
   referenciasNcm: ReferenciaNcmAuditoria[];
   escolhas: { opcaoId: string; grupoId: string; grupo: string;
-    comportamento: "INCLUIDO" | "INTEGRADO_A_ANALISAR" | "MERCADORIA" | "APRESENTACAO_A_ANALISAR";
+    comportamento: "INCLUIDO" | "MERCADORIA" | "APRESENTACAO_A_ANALISAR";
     preco: string }[];
 };
 
@@ -122,8 +124,7 @@ function escolhasProduto(p: ProdutoAuditoriaFiscal, catalogo: CatalogoAuditoriaF
     const apresentacao = /embalagem|pote|tabua|bandeja/.test(normalizar(g.nome));
     return [{ opcaoId: o.id, grupoId: g.id, grupo: g.nome, preco: o.preco,
       comportamento: apresentacao ? "APRESENTACAO_A_ANALISAR" as const :
-        g.tipo === "COMPLEMENTAR" ? "MERCADORIA" as const :
-          g.tipo === "EXTRAS" ? "INTEGRADO_A_ANALISAR" as const : "INCLUIDO" as const }];
+        tipoComplemento(g.tipo) === "ADICIONAL" ? "MERCADORIA" as const : "INCLUIDO" as const }];
   });
 }
 
@@ -180,7 +181,6 @@ export function criarMatrizFiscalCatalogo(catalogo: CatalogoAuditoriaFiscal, tab
     if (grupo === "GF01") pendencias.push(declaracao ? "Preparação pronta para consumo comprovada por declaração operacional; obter formulação quantitativa e características determinantes para aplicar RGI/notas legais/NESH ao produto final." :
       "Distinguir preparação alimentar final de conjunto de mercadorias: confirmar cortes, mistura/preparo, proporções e apresentação para classificação legal da tábua.");
     if (grupo === "GF12") pendencias.push("Definir serviço efetivamente prestado, município e código de serviço; separar alimentos e verificar emissor NFS-e real.");
-    if (escolhas.some(e => e.comportamento === "INTEGRADO_A_ANALISAR")) pendencias.push("Definir por vínculo se extra cobrado integra a preparação ou constitui mercadoria vendida separadamente.");
     if (escolhas.some(e => e.comportamento === "APRESENTACAO_A_ANALISAR")) pendencias.push("Definir se apresentação/embalagem é acessória ao produto ou mercadoria separada, com valor correspondente.");
     if (simples && candidatos.includes("22041010")) pendencias.push("Entrada registra 22041010: comprovar método de produção e características de tipo champanha (champagne) versus outros vinhos espumantes; nome comercial e nacionalidade não resolvem o desdobramento.");
     if (composicao.some(c => c.tipo === "PRODUTO_INTERMEDIARIO")) {
