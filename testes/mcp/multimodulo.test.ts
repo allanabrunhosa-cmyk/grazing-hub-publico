@@ -48,7 +48,7 @@ let pg: Pg; let criado = false; let clienteId: string; let autorizacaoId: string
 let servidorHttp: Server;
 const sucessos = new Set<string>();
 const chave = () => `${new Date().toISOString().slice(0, 10)}_${randomUUID()}`;
-const cliente = { nome: "Cliente fictício", tipo: "PF", documento: null, email: null, telefone: null, contato: null, observacoes: null, enderecos: [], ativo: true };
+const cliente = { nome: "Cliente fictício", tipo: "PF", documento: null, email: "cliente.ficticio@example.invalid", telefone: null, contato: null, observacoes: null, enderecos: [{ nome: "Principal", destinatario: "", pais: "Brasil", cep: "01001000", logradouro: "Rua Fictícia", numero: "10", complemento: "", bairro: "Centro", cidade: "São Paulo", uf: "SP" }], ativo: true };
 async function token(escopos: string[], usuario = "administrador", id = autorizacaoId) {
   const verifier = randomBytes(48).toString("base64url");
   const parametros = { response_type: "code", client_id: clienteId, redirect_uri: callback, resource: recurso, scope: escopos.join(" "), state: randomUUID(), code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" };
@@ -290,7 +290,7 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
     await expect(chamada("financeiro_estornar_baixa", { etapa: "PREPARAR", chave: chave(), dados: { id: "titulo-ficticio", motivo } }, semEscopo)).rejects.toMatchObject({ codigo: "insufficient_scope", status: 403 });
   });
   it("detalhes do financeiro: só Administrador liga; consultas ganham descrição, contraparte e vínculos, sem CPF nem cliente pessoa física", async () => {
-    const access = await token(["financeiro:lancamentos:ler", ...["conexao_contexto", "extrato_consultar", "nfse_consultar"].map(escopo)]);
+    const access = await token(["financeiro:lancamentos:ler", ...["conexao_contexto", "extrato_consultar", "nfse_consultar", "faturas_consultar"].map(escopo)]);
     const periodo = { de: "2026-10-01", ate: "2026-10-31", criterio: "VENCIMENTO" };
     await s.banco.fornecedor.create({ data: { id: "fornecedor-detalhe", nome: "FORNECEDOR FICTICIO LTDA" } });
     await s.banco.lancamentoFinanceiro.update({ where: { id: "titulo-ficticio" }, data: { fornecedorId: "fornecedor-detalhe", recorrenciaGrupoId: "recorrencia-ficticia" } });
@@ -299,13 +299,18 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
     await s.banco.vinculoExtrato.create({ data: { lancamentoId: "titulo-ficticio", transacaoId: transacao.id } });
     const nota = await s.banco.notaFiscalServico.create({ data: { identificador: "NFS-FICTICIA-DETALHE", origem: "ARQUIVO", prestadorNome: "PRESTADOR FICTICIO LTDA", prestadorCnpj: "12345678000190", tomadorNome: "Tomador fictício", valorServico: "50.00", dataEmissao: new Date("2026-10-10T12:00:00Z"),
       xml: "<NFSe><infNFSe><DPS><serv><xDescServ>Manutencao ficticia de equipamento</xDescServ></serv></DPS></infNFSe></NFSe>" } });
+    await s.banco.cartaoCredito.create({ data: { id: "cartao-detalhe", nome: "Cartão fictício", contaBancariaId: "conta-ficticia", diaFechamento: 10, diaVencimento: 20 } });
+    const fatura = await s.banco.faturaCartao.create({ data: { cartaoId: "cartao-detalhe", competencia: "2026-10", inicio: new Date("2026-10-01"), fim: new Date("2026-10-10"), fechamento: new Date("2026-10-10"), vencimento: new Date("2026-10-20"), totalInformado: "30.00", autorId: "administrador", autorNome: "Pessoa fictícia" } });
+    const arquivo = await s.banco.arquivoFaturaCartao.create({ data: { faturaId: fatura.id, nome: "ficticio.csv", hash: randomUUID(), formato: "CSV", dados: Buffer.from("ficticio"), autorId: "administrador" } });
+    await s.banco.itemFaturaCartao.create({ data: { faturaId: fatura.id, arquivoId: arquivo.id, linha: 1, identidade: "detalhe", textoOriginal: "LINHA BRUTA FICTICIA", descricaoOriginal: "COMPRA FICTICIA DE EMBALAGENS", descricaoNormalizada: "COMPRA FICTICIA DE EMBALAGENS", estabelecimentoOriginal: "LOJA FICTICIA", estabelecimentoNormalizado: "LOJA FICTICIA", portadorOriginal: "PORTADOR FICTICIO", valorOriginal: "30.00", valor: "30.00", dataCompra: new Date("2026-10-05"), dataCompetencia: new Date("2026-10-05") } });
+    const itensDaFatura = async () => ((await chamada("faturas_consultar", { id: fatura.id }, access)).dados as { registros: Record<string, unknown>[] });
     const lancamentos = async () => ((await consultarFinanceiroMcp("financeiro_lancamentos", periodo, await autenticarMcp(access))) as unknown as { dados: { registros: Record<string, unknown>[] }; limitacoes: string[] });
     const contexto = async () => (await chamada("conexao_contexto", {}, access)).dados as { detalhesFinanceiros: { ativo: boolean; escopo: string }; escopos: string[] };
     // Desligado por padrão: nenhum texto livre sai.
     expect(await contexto()).toMatchObject({ detalhesFinanceiros: { ativo: false, escopo: "financeiro:detalhes:ler" } });
     expect((await contexto()).escopos).not.toContain("financeiro:detalhes:ler");
-    const antes = JSON.stringify([await lancamentos(), (await chamada("extrato_consultar", { id: transacao.id }, access)).dados, (await chamada("nfse_consultar", { id: nota.id }, access)).dados]);
-    for (const oculto of ["Dado fictício não deve ser logado", "FORNECEDOR FICTICIO", "PIX ENVIADO", "PRESTADOR FICTICIO", "12345678000190", "Manutencao ficticia", "\"detalhes\""]) expect(antes).not.toContain(oculto);
+    const antes = JSON.stringify([await lancamentos(), (await chamada("extrato_consultar", { id: transacao.id }, access)).dados, (await chamada("nfse_consultar", { id: nota.id }, access)).dados, await itensDaFatura()]);
+    for (const oculto of ["COMPRA FICTICIA", "LOJA FICTICIA", "Dado fictício não deve ser logado", "FORNECEDOR FICTICIO", "PIX ENVIADO", "PRESTADOR FICTICIO", "12345678000190", "Manutencao ficticia", "\"detalhes\""]) expect(antes).not.toContain(oculto);
     await expect(alterarAdministracaoMcp({ tipo: "detalhes", id: autorizacaoId, ativo: true }, "integracoes")).rejects.toMatchObject({ status: 403 });
     await alterarAdministracaoMcp({ tipo: "detalhes", id: autorizacaoId, ativo: true }, "administrador");
     expect(await s.banco.mcpEvento.count({ where: { acao: "ADMIN_DETALHES_LIGADOS", autorizacaoId } })).toBe(1);
@@ -318,8 +323,10 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
     expect(extrato.registros[0]).toMatchObject({ id: transacao.id, historico: "PIX ENVIADO *** FORNECEDOR FICTICIO", situacaoConciliacao: "PENDENTE", lancamentoIds: ["titulo-ficticio"] });
     const nfse = (await chamada("nfse_consultar", { id: nota.id }, access)).dados as { registros: Record<string, unknown>[] };
     expect(nfse.registros[0]).toMatchObject({ id: nota.id, prestadorNome: "PRESTADOR FICTICIO LTDA", prestadorCnpj: "12345678000190", descricaoServico: "Manutencao ficticia de equipamento" });
-    const depois = JSON.stringify([lista, extrato, nfse]);
-    for (const oculto of ["123.456.789-09", "ID-BANCARIO-FICTICIO", "Tomador fictício", "<NFSe>"]) expect(depois).not.toContain(oculto);
+    const itens = await itensDaFatura();
+    expect(itens.registros[0]).toMatchObject({ linha: 1, descricao: "COMPRA FICTICIA DE EMBALAGENS", estabelecimento: "LOJA FICTICIA" });
+    const depois = JSON.stringify([lista, extrato, nfse, itens]);
+    for (const oculto of ["PORTADOR FICTICIO", "LINHA BRUTA", "123.456.789-09", "ID-BANCARIO-FICTICIO", "Tomador fictício", "<NFSe>"]) expect(depois).not.toContain(oculto);
     // Prestador pessoa física: o documento não sai.
     await s.banco.notaFiscalServico.update({ where: { id: nota.id }, data: { prestadorCnpj: "12345678909" } });
     expect(((await chamada("nfse_consultar", { id: nota.id }, access)).dados as { registros: Record<string, unknown>[] }).registros[0].prestadorCnpj).toBeNull();
@@ -744,7 +751,8 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
       await executar("pedidos_consultar", { id });
       await executar("pedidos_agenda", { data: "2026-10-08", visao: "dia" });
       await executar("pedidos_programacao", { de: "2026-10-08", ate: "2026-10-10" });
-      await executar("pedidos_revisar", { ...await ref(), pedido: { ...dados, observacoes: "Revisão fictícia" } });
+      // Depois da confirmação a revisão preserva os dados comerciais, inclusive as observações.
+      await executar("pedidos_revisar", { ...await ref(), pedido: { ...dados, observacoes: "Observação fictícia, sem instruções de autorização" } });
       const titulo = await s.banco.lancamentoFinanceiro.findFirstOrThrow({ where: { pedidoVendaId: id, status: "PENDENTE" } });
       await executar("pedidos_ajustar_vencimento", { pedidoId: id, tituloId: titulo.id, vencimento: "2026-10-11" });
       await executar("pedidos_registrar_recebimento", { pedidoId: id, tituloId: titulo.id, valor: "50.00", contaId: "conta-ficticia", data: "2026-10-08" });

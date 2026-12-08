@@ -26,6 +26,17 @@ describe("Assinatura da prévia humana",()=>{
     expect(a.assinatura).toBe(b.assinatura);
     expect(a.operacoes.map(o=>o.registro)).toEqual(["lancamentoFinanceiro"]);
   });
+  it("número de sequência do banco não muda a assinatura; número informado continua contando",async()=>{
+    const simular=async(numero:number,informado?:number)=>{
+      const banco={entradaAvulsaRegistro:{create:async(a:{data:object})=>({id:`entrada-${numero}`,numero,...a.data}),update:async(a:{where:{id:string};data:object})=>({id:a.where.id,numero,...a.data})}} as unknown as Prisma.TransactionClient;
+      const p=transacaoDePrevia(banco); const t=p.tx as unknown as {entradaAvulsaRegistro:{create(a:{data:object}):Promise<{id:string}>;update(a:{where:{id:string};data:object}):Promise<unknown>}};
+      const criada=await t.entradaAvulsaRegistro.create({data:{tipo:"OUTRO_MOTIVO",...(informado===undefined?{}:{numero:informado})}});
+      await t.entradaAvulsaRegistro.update({where:{id:criada.id},data:{tipo:"OUTRO_MOTIVO"}});
+      return p.resumo().assinatura;
+    };
+    expect(await simular(2)).toBe(await simular(4));
+    expect(await simular(2,2)).not.toBe(await simular(4,4));
+  });
   it("aceita apenas a variação de IDs novos e relógios técnicos da mesma operação",async()=>{
     expect((await fotografar()).assinatura).toBe((await fotografar({novoId:"novo-2",instante:"2026-10-08T10:01:00Z"})).assinatura);
   });

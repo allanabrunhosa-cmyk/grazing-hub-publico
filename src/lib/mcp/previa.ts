@@ -18,7 +18,10 @@ export function transacaoDePrevia(banco: Prisma.TransactionClient, mostrarFinanc
   const eventos: { modelo: string; operacao: string; entrada: unknown; saida: unknown }[] = [];
   const novos = new Map<string, string>();
   const versoesGeradas = new Set<string>();
-  const instantesDaOperacao = new Set(["createdAt", "updatedAt", "atualizadoEm", "criadoEm", "emitidoEm", "confirmadoEm", "aprovadaEm", "entregueEm", "canceladoEm", "canceladaEm", "excluidoEm", "excluidaEm", "estornadoEm", "revertidoEm", "reabertoEm", "conciliadaEm", "conciliadoEm", "conferidoEm", "finalizadaEm", "finalizadoEm", "corrigidoEm", "concluidoEm", "observadoEm", "desvinculadoEm", "usadoEm", "ignoradoEm", "calculadoEm", "proximaTentativa"]);
+  // Número vindo de sequência do banco (autoincrement): a sequência não volta no savepoint,
+  // então cada simulação recebe outro número. Vale só para o registro criado aqui.
+  const numerosGerados = new Map<string, number>();
+  const instantesDaOperacao = new Set(["createdAt", "updatedAt", "atualizadoEm", "criadoEm", "emitidoEm", "confirmadoEm", "aprovadaEm", "entregueEm", "canceladoEm", "canceladaEm", "excluidoEm", "excluidaEm", "estornadoEm", "revertidoEm", "reabertoEm", "conciliadaEm", "conciliadoEm", "conferidoEm", "finalizadaEm", "finalizadoEm", "corrigidoEm", "concluidoEm", "observadoEm", "desvinculadoEm", "usadoEm", "ignoradoEm", "calculadoEm", "proximaTentativa", "custoUltimoEm"]);
   const modelos = new Map<PropertyKey, unknown>();
   const capturarIds = (valor: unknown) => {
     if (Array.isArray(valor)) { valor.forEach(capturarIds); return; }
@@ -46,7 +49,8 @@ export function transacaoDePrevia(banco: Prisma.TransactionClient, mostrarFinanc
     if (Array.isArray(v)) return v.map(x => normalizar(x, campo));
     if (v && typeof v === "object") {
       if ("toJSON" in v && typeof v.toJSON === "function") return normalizar(v.toJSON(), campo);
-      return Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, normalizar(x, k)]));
+      const gerado = "id" in v && typeof v.id === "string" && "numero" in v && numerosGerados.get(v.id) === v.numero;
+      return Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, gerado && k === "numero" ? "numero-gerado-na-operacao" : normalizar(x, k)]));
     }
     return v;
   };
@@ -80,6 +84,8 @@ export function transacaoDePrevia(banco: Prisma.TransactionClient, mostrarFinanc
         const saida = await fn.call(delegate, entrada);
         if (saida && typeof saida === "object" && "updatedAt" in saida && saida.updatedAt instanceof Date) versoesGeradas.add(saida.updatedAt.toISOString());
         if (metodo.startsWith("create") || criarViaUpsert) capturarIds(saida);
+        if (metodo === "create" && saida && typeof saida === "object" && "id" in saida && typeof saida.id === "string" && "numero" in saida && typeof saida.numero === "number"
+          && !(entrada && typeof entrada === "object" && "data" in entrada && entrada.data && typeof entrada.data === "object" && "numero" in entrada.data)) numerosGerados.set(saida.id, saida.numero);
         eventos.push({ modelo: propriedade, operacao: metodo, entrada, saida }); return saida;
       };
     } }));
