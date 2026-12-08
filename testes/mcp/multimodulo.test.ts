@@ -29,7 +29,7 @@ import { autenticarMcp, escoposParaConsentimento, revisaoConsentimento, INCLUIR_
 import { consentirOAuth, trocarCodigoOAuth } from "@/lib/mcp/oauth";
 import { FUNCOES_NEGOCIO_MCP } from "@/lib/mcp/registro-negocio";
 import { ESCOPOS_FINANCEIROS_V1 } from "@/lib/mcp/catalogo";
-import { alterarAdministracaoMcp } from "@/lib/mcp/administracao";
+import { alterarAdministracaoMcp, consultarAutoaprovacoesMcp } from "@/lib/mcp/administracao";
 import { atenderMcp } from "@/lib/mcp/http";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -287,6 +287,91 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
     // Sem o escopo da função, a recusa é de permissão.
     const semEscopo = await token([escopo("financeiro_baixar_lancamento")]);
     await expect(chamada("financeiro_estornar_baixa", { etapa: "PREPARAR", chave: chave(), dados: { id: "titulo-ficticio", motivo } }, semEscopo)).rejects.toMatchObject({ codigo: "insufficient_scope", status: 403 });
+  });
+  it("autoaprovação do financeiro: só Administrador liga, lista fixa, motivo, limite e registro", async () => {
+    const nomes = ["financeiro_baixar_lancamento", "financeiro_estornar_baixa", "financeiro_saldo_inicial", "conexao_contexto", "extrato_conciliar", "extrato_desconciliar"] as const;
+    const access = await token(nomes.map(escopo));
+    const baixa = { id: "titulo-ficticio", contaId: "conta-ficticia", data: "2026-10-15" };
+    const capacidade = async (nome: string, credencial = access) => ((await chamada("conexao_contexto", {}, credencial)).dados as { capacidades: { nome: string; confirmacaoHumanaDispensada: boolean }[] }).capacidades.find(c => c.nome === nome)?.confirmacaoHumanaDispensada;
+    expect(await capacidade("financeiro_estornar_baixa")).toBe(false);
+    // Gestão do MCP sem perfil Administrador não liga a opção.
+    await expect(alterarAdministracaoMcp({ tipo: "autoaprovacao", id: autorizacaoId, ativa: true, limite: "5000.00" }, "integracoes")).rejects.toMatchObject({ status: 403 });
+    await expect(alterarAdministracaoMcp({ tipo: "autoaprovacao", id: autorizacaoId, ativa: true, limite: "0" }, "administrador")).rejects.toMatchObject({ status: 400 });
+    expect((await s.banco.mcpAutorizacao.findUniqueOrThrow({ where: { id: autorizacaoId } })).autoaprovacaoFinanceiro).toBe(false);
+    await alterarAdministracaoMcp({ tipo: "autoaprovacao", id: autorizacaoId, ativa: true, limite: "5000.00" }, "administrador");
+    // Vale de imediato para a credencial já emitida, sem novo consentimento.
+    expect(await capacidade("financeiro_estornar_baixa")).toBe(true);
+    expect(await capacidade("financeiro_saldo_inicial")).toBe(false);
+    expect(((await chamada("conexao_contexto", {}, access)).dados as { autoaprovacaoFinanceiro: unknown }).autoaprovacaoFinanceiro).toMatchObject({ ativa: true, limitePorOperacao: "5000.00", motivoObrigatorio: true });
+    // Motivo obrigatório: sem ele nada é executado nem proposto.
+    await expect(chamada("financeiro_baixar_lancamento", { etapa: "PREPARAR", chave: chave(), dados: baixa }, access)).rejects.toMatchObject({ codigo: "invalid_request", status: 400 });
+    expect(await s.banco.mcpOperacao.count()).toBe(0);
+    const key = chave();
+    const pedido = { etapa: "PREPARAR", chave: key, dados: baixa, motivo: "Pagamento confirmado no extrato de outubro" };
+    const direto = await chamada("financeiro_baixar_lancamento", pedido, access);
+    expect(direto.estado).toBe("OK");
+    expect(direto.dados).toMatchObject({ id: "titulo-ficticio", estado: "BAIXADO", autoaprovacao: { executada: true, valor: "12.34", limite: "5000.00", motivo: "Pagamento confirmado no extrato de outubro" } });
+    expect((await s.banco.lancamentoFinanceiro.findUniqueOrThrow({ where: { id: "titulo-ficticio" } })).status).toBe("BAIXADO");
+    expect(await s.banco.mcpOperacao.count({ where: { estado: { not: "EXECUTADA" } } })).toBe(0);
+    // Repetição com a mesma chave não executa de novo, em PREPARAR ou EXECUTAR.
+    const propostaId = (direto.dados as { autoaprovacao: { propostaId: string } }).autoaprovacao.propostaId;
+    expect(await chamada("financeiro_baixar_lancamento", pedido, access)).toEqual(direto);
+    expect(await chamada("financeiro_baixar_lancamento", { etapa: "EXECUTAR", chave: key, propostaId }, access)).toEqual(direto);
+    expect(await s.banco.movimentacaoBancaria.count({ where: { lancamentoId: "titulo-ficticio" } })).toBe(1);
+    const registro = await s.banco.mcpAutoaprovacao.findMany();
+    expect(registro).toHaveLength(1);
+    expect(registro[0]).toMatchObject({ operacaoId: propostaId, autorizacaoId, conexaoNome: "Conexão fictícia", usuarioId: "administrador", ferramenta: "financeiro_baixar_lancamento", lancamentoIds: ["titulo-ficticio"], motivo: "Pagamento confirmado no extrato de outubro",
+      antes: { lancamentos: [{ id: "titulo-ficticio", status: "PENDENTE", pagamento: null }] }, depois: { lancamentos: [{ id: "titulo-ficticio", status: "BAIXADO", pagamento: "2026-10-15", contaBancariaId: "conta-ficticia" }] } });
+    expect(registro[0].valor.toFixed(2)).toBe("12.34");
+    expect(JSON.stringify(registro[0])).not.toContain("Dado fictício não deve ser logado");
+    expect(await s.banco.mcpEvento.count({ where: { acao: "NEGOCIO_AUTOAPROVADO", ferramenta: "financeiro_baixar_lancamento", autorizacaoId } })).toBe(1);
+    // Reversível pela ação inversa, também sem revisão, com o motivo do próprio contrato.
+    const estorno = await chamada("financeiro_estornar_baixa", { etapa: "PREPARAR", chave: chave(), dados: { id: "titulo-ficticio", motivo: "Baixa na conta errada" } }, access);
+    expect(estorno.dados).toMatchObject({ estado: "PENDENTE", autoaprovacao: { executada: true, motivo: "Baixa na conta errada" } });
+    expect(await s.banco.movimentacaoBancaria.count()).toBe(0);
+    // Fora da lista: sempre revisão humana.
+    const saldo = await chamada("financeiro_saldo_inicial", { etapa: "PREPARAR", chave: chave(), dados: { id: "conta-ficticia", saldoInicial: "10.00", dataSaldoInicial: "2026-10-01" } }, access);
+    expect(saldo.estado).toBe("AGUARDANDO_APROVACAO");
+    expect(FUNCOES_NEGOCIO_MCP.find(f => f.nome === "financeiro_saldo_inicial")!.entrada.safeParse({ etapa: "PREPARAR", chave: chave(), dados: { id: "conta-ficticia", saldoInicial: "10.00", dataSaldoInicial: "2026-10-01" }, motivo: "Motivo fictício" }).success).toBe(false);
+    // Acima do limite: volta a pedir aprovação e nada é executado.
+    await alterarAdministracaoMcp({ tipo: "autoaprovacao", id: autorizacaoId, ativa: true, limite: "10.00" }, "administrador");
+    const acima = await chamada("financeiro_baixar_lancamento", { etapa: "PREPARAR", chave: chave(), dados: baixa, motivo: "Acima do limite configurado" }, access);
+    expect(acima.estado).toBe("AGUARDANDO_APROVACAO");
+    expect(acima.dados).toMatchObject({ autoaprovacao: { executada: false } });
+    expect((await s.banco.lancamentoFinanceiro.findUniqueOrThrow({ where: { id: "titulo-ficticio" } })).status).toBe("PENDENTE");
+    // Outra conexão do mesmo responsável continua com revisão humana.
+    await alterarAdministracaoMcp({ tipo: "autoaprovacao", id: autorizacaoId, ativa: true, limite: "5000.00" }, "administrador");
+    const outroCliente = await s.banco.mcpCliente.create({ data: { nome: "Outro cliente fictício", redirectUris: [callback] } });
+    const outra = await s.banco.mcpAutorizacao.create({ data: { nome: "Outra conexão fictícia", usuarioId: "administrador", clienteId: outroCliente.id, escopos: [], restricoes: { contas: null, lancamentos: null } } });
+    const anterior = clienteId; clienteId = outroCliente.id;
+    const accessOutra = await token(nomes.map(escopo), "administrador", outra.id); clienteId = anterior;
+    expect(await capacidade("financeiro_baixar_lancamento", accessOutra)).toBe(false);
+    expect((await chamada("financeiro_baixar_lancamento", { etapa: "PREPARAR", chave: chave(), dados: baixa, motivo: "Conexão sem autoaprovação" }, accessOutra)).estado).toBe("AGUARDANDO_APROVACAO");
+    expect(await s.banco.mcpAutoaprovacao.count()).toBe(2);
+    // Consulta do registro, com filtro por conexão e período.
+    const hoje = new Date().toISOString().slice(0, 10);
+    const consulta = await consultarAutoaprovacoesMcp({ aconexao: autorizacaoId, ade: hoje, aate: hoje });
+    expect(consulta.total).toBe(2);
+    expect(consulta.registros.map(r => r.ferramenta).sort()).toEqual(["financeiro_baixar_lancamento", "financeiro_estornar_baixa"]);
+    expect(consulta.registros.find(r => r.ferramenta === "financeiro_baixar_lancamento")).toMatchObject({ valor: "12.34", antes: "Lançamento pendente", depois: "Lançamento baixado em 15/10/2026" });
+    expect((await consultarAutoaprovacoesMcp({ aconexao: outra.id })).total).toBe(0);
+    expect((await consultarAutoaprovacoesMcp({ aate: "2026-01-01" })).total).toBe(0);
+    // Conciliação e desconciliação do extrato: valor pela transação, estado dos dois lados no registro.
+    const lote = await s.banco.importacaoExtrato.create({ data: { contaBancariaId: "conta-ficticia", nomeArquivo: "ficticio.csv", hashArquivo: randomUUID(), formato: "CSV", autorId: "administrador", autorNome: "Fixture" } });
+    const transacao = await s.banco.transacaoExtrato.create({ data: { contaBancariaId: "conta-ficticia", importacaoId: lote.id, chave: randomUUID(), impressao: randomUUID(), data: new Date("2026-10-15T12:00:00Z"), descricao: "Transação fictícia", valor: "-12.34" } });
+    const versao = (await s.banco.lancamentoFinanceiro.findUniqueOrThrow({ where: { id: "titulo-ficticio" } })).updatedAt.toISOString();
+    const conciliada = await chamada("extrato_conciliar", { etapa: "PREPARAR", chave: chave(), dados: { transacaoId: transacao.id, lancamentos: [{ id: "titulo-ficticio", versao }] }, motivo: "Débito do extrato confere com o título" }, access);
+    expect(conciliada.dados).toMatchObject({ autoaprovacao: { executada: true, valor: "12.34" } });
+    expect(await s.banco.mcpAutoaprovacao.findFirstOrThrow({ where: { ferramenta: "extrato_conciliar" } })).toMatchObject({ lancamentoIds: ["titulo-ficticio"],
+      antes: { lancamentos: [{ status: "PENDENTE", transacaoExtratoId: null }], transacoesExtrato: [{ id: transacao.id, conciliada: false, lancamentoIds: [] }] },
+      depois: { lancamentos: [{ status: "BAIXADO", transacaoExtratoId: transacao.id }], transacoesExtrato: [{ id: transacao.id, conciliada: true, lancamentoIds: ["titulo-ficticio"] }] } });
+    const desfeita = await chamada("extrato_desconciliar", { etapa: "PREPARAR", chave: chave(), dados: { transacaoId: transacao.id, motivo: "Conciliada com o título errado" } }, access);
+    expect(desfeita.dados).toMatchObject({ autoaprovacao: { executada: true, valor: "12.34" } });
+    expect((await s.banco.transacaoExtrato.findUniqueOrThrow({ where: { id: transacao.id } })).conciliadaEm).toBeNull();
+    await chamada("financeiro_estornar_baixa", { etapa: "PREPARAR", chave: chave(), dados: { id: "titulo-ficticio", motivo: "Volta ao estado inicial" } }, access);
+    // Desligada, volta ao fluxo de proposta.
+    await alterarAdministracaoMcp({ tipo: "autoaprovacao", id: autorizacaoId, ativa: false, limite: "5000.00" }, "administrador");
+    expect((await chamada("financeiro_baixar_lancamento", { etapa: "PREPARAR", chave: chave(), dados: baixa, motivo: "Opção desligada" }, access)).estado).toBe("AGUARDANDO_APROVACAO");
   });
   it("preview usa a validação real e reverte toda alteração financeira", async () => {
     const access = await token([escopo("financeiro_baixar_lancamento")]);

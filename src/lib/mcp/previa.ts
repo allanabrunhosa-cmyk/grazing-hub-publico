@@ -108,7 +108,9 @@ export function transacaoDePrevia(banco: Prisma.TransactionClient, mostrarFinanc
     if (!v || typeof v !== "object") return {};
     return Object.fromEntries(Object.entries(v).filter(([k]) => referencias.has(k) || estados.has(k) || mostrarFinanceiro && valores.has(k) || mostrarCustos && custos.has(k)).map(([k, valor]) => [k, normalizar(valor, k)]));
   };
-  return { tx, resumo: () => ({ assinatura: hashCredencial(JSON.stringify(normalizar(eventos.map(eventoAssinavel)))), operacoes: eventos.map(e => ({ registro: e.modelo, operacao: e.operacao,
+  // Montantes dos registros que a operação criaria, por modelo. Uso interno (limite da autoaprovação).
+  const criados = () => { const r: Record<string, string[]> = {}; for (const e of eventos) { if (!e.operacao.startsWith("create") || !e.entrada || typeof e.entrada !== "object" || !("data" in e.entrada)) continue; for (const d of Array.isArray(e.entrada.data) ? e.entrada.data : [e.entrada.data]) if (d && typeof d === "object" && "valor" in d && d.valor != null) (r[e.modelo] ??= []).push(String(d.valor)); } return r; };
+  return { tx, resumo: () => ({ criados: criados(), assinatura: hashCredencial(JSON.stringify(normalizar(eventos.map(eventoAssinavel)))), operacoes: eventos.map(e => ({ registro: e.modelo, operacao: e.operacao,
     referencia: projetar(e.entrada && typeof e.entrada === "object" && "where" in e.entrada ? e.entrada.where : {}),
     alteracoes: projetar(e.entrada && typeof e.entrada === "object" && "data" in e.entrada ? e.entrada.data : {}), resultado: projetar(e.saida) })) }) };
 }

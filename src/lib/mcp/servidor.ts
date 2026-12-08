@@ -64,6 +64,10 @@ export function credencialVigente(a: AutorizacaoMcp, emitida: { versao: number; 
     a.usuario.ativo && !a.usuario.excluidoEm && a.versao === emitida.versao && a.usuario.sessaoVersao === emitida.sessaoVersao;
 }
 
+/** Opções ligadas por Administrador na conexão; valem de imediato, sem novo consentimento. */
+export function opcoesDaConexao(a: Pick<AutorizacaoMcp, "nome" | "autoaprovacaoFinanceiro" | "autoaprovacaoLimite">) {
+  return { conexaoNome: a.nome, autoaprovacao: { ativa: a.autoaprovacaoFinanceiro, limite: a.autoaprovacaoLimite.toFixed(2) } };
+}
 export async function autenticarMcp(credencial: string) {
   await exigirMcpAtivo();
   const { emissor, recurso } = enderecosMcp();
@@ -73,7 +77,7 @@ export async function autenticarMcp(credencial: string) {
   const a = token.autorizacao;
   if (!credencialVigente(a, token)) throw new ErroMcp("invalid_token", 401, "Autorização indisponível. Autorize novamente no HUB.");
   const escopos = intersectarEscopos(token.escopos, escoposDaAutorizacao(a));
-  return { autorizacaoId: a.id, usuarioId: a.usuarioId, clienteId: a.clienteId, lojaId: a.lojaId, versao: a.versao, sessaoVersao: a.usuario.sessaoVersao, escopos,
+  return { autorizacaoId: a.id, usuarioId: a.usuarioId, clienteId: a.clienteId, lojaId: a.lojaId, versao: a.versao, sessaoVersao: a.usuario.sessaoVersao, escopos, ...opcoesDaConexao(a),
     restricoes: intersectarRestricoes(RestricoesSchema.parse(a.restricoes), RestricoesSchema.parse(token.restricoes)) };
 }
 export type ContextoMcp = Awaited<ReturnType<typeof autenticarMcp>>;

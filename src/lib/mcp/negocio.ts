@@ -16,6 +16,7 @@ import { ADAPTADORES_FINANCEIRO_ACOES } from "./financeiro-acoes";
 import { ADAPTADORES_PEDIDOS } from "./pedidos-acoes";
 import { CondicaoFinanceiraMcp } from "./registro-pedidos";
 import { ADAPTADORES_PRODUCAO } from "./producao";
+import { ehAutoaprovavel } from "./autoaprovacao-lista";
 import { erroEspecificoMcp, MODULOS_COM_RECUSA_DETALHADA, recusaDeRegra } from "./erros-negocio";
 import type { Prisma } from "@/generated/prisma/client";
 import { ADAPTADORES_CADASTROS } from "./cadastros";
@@ -65,7 +66,9 @@ export const ADAPTADORES_MCP: Record<NomeNegocioMcp, AdaptadorMcp> = {
   ...ADAPTADORES_NOTAS,
   ...ADAPTADORES_RH,
   conexao_contexto: async (_, { sessao, acesso }) => ({ usuario: { id: sessao.userId, nome: sessao.nome, perfil: sessao.perfilNome }, empresaId: acesso.lojaId, conexaoId: acesso.autorizacaoId,
-    capacidades: [...FUNCOES_FINANCEIRAS_MCP.map(f=>({ ...f, modulo: "Financeiro", escrita: false, confirmacao: false })), ...FUNCOES_NEGOCIO_MCP].filter(f => acesso.escopos.includes(f.escopo)).map(f => ({ nome: f.nome, modulo: f.modulo, escrita: f.escrita, confirmacao: f.confirmacao })), escopos: acesso.escopos }),
+    // `confirmacaoHumanaDispensada`: a etapa PREPARAR executa direto nesta conexão, até o limite e com motivo.
+    autoaprovacaoFinanceiro: { ativa: acesso.autoaprovacao.ativa, limitePorOperacao: acesso.autoaprovacao.limite, motivoObrigatorio: true, acimaDoLimite: "Revisão humana no HUB" },
+    capacidades: [...FUNCOES_FINANCEIRAS_MCP.map(f=>({ ...f, modulo: "Financeiro", escrita: false, confirmacao: false })), ...FUNCOES_NEGOCIO_MCP].filter(f => acesso.escopos.includes(f.escopo)).map(f => ({ nome: f.nome, modulo: f.modulo, escrita: f.escrita, confirmacao: f.confirmacao, confirmacaoHumanaDispensada: f.escrita && (!f.confirmacao || (acesso.autoaprovacao.ativa && ehAutoaprovavel(f.nome))) })), escopos: acesso.escopos }),
   clientes_consultar: async dados => {
     const d = ConsultaMcp.parse(dados);
     const where: Prisma.ClienteVendaWhereInput = { unificadoEmId: null, ...(d.id ? { id: d.id } : {}), ...(d.busca ? { nome: { contains: d.busca, mode: "insensitive" } } : {}), ...(d.ativo === undefined ? {} : { ativo: d.ativo }) };
