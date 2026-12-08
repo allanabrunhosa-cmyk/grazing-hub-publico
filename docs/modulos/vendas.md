@@ -130,21 +130,31 @@ Base: `src/app/(protegido)/vendas`. Nomes relativos abaixo pertencem a essa base
   qualquer aba. `PreviaFichaProduto` reutiliza o gerador A4/PDF com os dados atuais
   do rascunho, sem salvar o cadastro. É um diálogo descendente: a Central suspende
   o editor enquanto a prévia está aberta e devolve rascunho/foco ao fechar. O foco
-  inicial fica em Imprimir / salvar PDF para que Escape funcione sem entrar no iframe.
+  inicial fica em Imprimir para que Escape funcione sem entrar no iframe.
+- Impressão em dois passos: o ícone abre a prévia e Imprimir chama `print()` do próprio
+  iframe (sandbox `allow-same-origin allow-modals`, sem scripts), sem janela intermediária.
+  O título do documento segue `nomeArquivoGrazing` para o PDF salvo pelo navegador.
 - A ficha-mestre contém composição, porções, quantidades e referências de montagem,
   tempo de preparo e observações. Grupos e alternativas comerciais não aparecem na
   prévia nem na impressão/PDF. A ficha de configuração conserva somente as escolhas
   efetivas e sua composição resolvida; o cadastro comercial dos grupos é preservado.
-- Na coluna da foto, a ordem é imagem, categorias do produto, tempo de preparo e
-  observações. Foto ampliada para coluna de 90 mm, mantendo referência 4:5.
-  Ingredientes têm nome em 13 pt e especificação abaixo; categoria ocupa coluna
-  própria entre nome e porção, em 8 pt/cor secundária. Não há alteração cadastral.
-- Todas as fichas de produtos, inclusive de configuração, usam uma folha A4 paisagem
-  com margens de 8 mm. `ficha-a4.ts` mede o conteúdo completo e reduz a escala para
-  encaixar largura/altura, sem cortar ingredientes ou observações. Recalcula após
-  carregar foto/fontes e antes de imprimir. A prévia aplica o mesmo ajuste no iframe,
-  mantendo scripts bloqueados pelo sandbox. Conteúdo muito extenso reduz a fonte;
-  papel/orientação/escala escolhidos manualmente no driver podem sobrepor o formato.
+- Layout fixo em A4 paisagem (margens de 8 mm, área de 281 × 193 mm): foto de
+  106 × 132,5 mm (4:5) e, abaixo dela, categorias, tempo de preparo e observações.
+  A tabela divide a altura útil por `LINHAS_FICHA` (22; a maior receita do catálogo
+  tinha 21 itens em 08/12/2026): linha de 6,75 mm, nome em 13 pt e porção em 12 pt,
+  iguais em todas as fichas. Só acima de 22 linhas a linha e o texto encolhem na
+  proporção. Colunas: Ingrediente, Categoria (uma linha, com reticências), Porção de
+  montagem e Qtd.
+- Observações operacionais do produto: até 3 linhas e 160 caracteres
+  (`observacoes-produto.ts`), aplicados na digitação/colagem, no servidor e, para
+  cadastros antigos, somente no texto impresso. A importação de catálogo não grava
+  mais avisos nas observações; as pendências ficam em `IdentidadeExternaVenda.dadosOrigem`.
+  A migration `20261208140000_remove_observacoes_importacao` limpa os textos antigos
+  e guarda os valores anteriores em `ApoioObservacoesImportacao20261208`.
+- `ficha-a4.ts`: `ajustarPreviaFicha` aplica zoom de tela para a folha caber na largura
+  da prévia (ignorado na impressão) e `ajustarFichaA4` reduz a escala só quando o
+  conteúdo excede a folha (nomes que quebram linha, ficha de configuração). Papel,
+  orientação ou escala escolhidos manualmente no driver podem sobrepor o formato.
 
 ## Serviços
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { ajustarFichaA4, scriptAjusteFichaA4 } from "@/lib/vendas/ficha-a4";
+import { ajustarFichaA4, ajustarPreviaFicha } from "@/lib/vendas/ficha-a4";
 
 function documento(largura: number, altura: number) {
   document.body.innerHTML = '<div class="pagina-ficha"><div class="ficha-produto">Último ingrediente e rodapé</div></div>';
@@ -23,14 +23,11 @@ describe("uma folha A4 paisagem", () => {
     expect(Number(pagina.style.getPropertyValue("--escala-ficha"))).toBe(escala);
     expect(ajustarFichaA4(document)).toBe(escala);
   });
-  it("recalcula antes de imprimir quando o conteúdo muda", () => {
-    const { pagina, ficha } = documento(1062, 600);
-    const primeira = ajustarFichaA4(document);
-    const script = scriptAjusteFichaA4().replace(/^<script>|<\/script>$/g, "");
-    new window.Function("window", "document", script)(window, document);
-    Object.defineProperty(ficha, "scrollHeight", { value: 3000, configurable: true });
-    window.dispatchEvent(new window.Event("beforeprint"));
-    expect(Number(pagina.style.getPropertyValue("--escala-ficha"))).toBeLessThan(primeira);
-    expect(3000 * Number(pagina.style.getPropertyValue("--escala-ficha"))).toBeLessThanOrEqual(728);
+  it("reduz a folha inteira para caber na largura da prévia, sem ampliar", () => {
+    Object.defineProperty(document.documentElement, "clientWidth", { value: 561, configurable: true });
+    expect(ajustarPreviaFicha(document)).toBeCloseTo(0.5, 2);
+    expect(Number(document.documentElement.style.getPropertyValue("--zoom-previa"))).toBeCloseTo(0.5, 2);
+    Object.defineProperty(document.documentElement, "clientWidth", { value: 2000, configurable: true });
+    expect(ajustarPreviaFicha(document)).toBe(1);
   });
 });

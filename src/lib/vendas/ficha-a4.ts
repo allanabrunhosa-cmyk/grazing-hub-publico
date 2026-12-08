@@ -12,17 +12,13 @@ export function ajustarFichaA4(documento: Document) {
   return escala;
 }
 
-/** Função autocontida, também executada pela janela independente de impressão. */
-export function scriptAjusteFichaA4() {
-  return `<script>(function () {
-    function ajustar() { (${ajustarFichaA4.toString()})(document); }
-    ajustar();
-    window.addEventListener("load", ajustar);
-    window.addEventListener("beforeprint", ajustar);
-    if (document.fonts) document.fonts.ready.then(ajustar);
-    Array.from(document.images).forEach(function (imagem) {
-      imagem.addEventListener("load", ajustar);
-      imagem.addEventListener("error", ajustar);
-    });
-  }());</script>`;
+/** Largura da folha A4 paisagem em px CSS (297 mm). */
+const LARGURA_FOLHA_PX = 297 * 96 / 25.4;
+
+/** Na prévia em tela, reduz a folha inteira para caber na largura disponível; a impressão ignora esse zoom. */
+export function ajustarPreviaFicha(documento: Document) {
+  const largura = documento.documentElement.clientWidth;
+  const zoom = largura > 0 ? Math.min(1, largura / LARGURA_FOLHA_PX) : 1;
+  documento.documentElement.style.setProperty("--zoom-previa", String(zoom));
+  return zoom;
 }

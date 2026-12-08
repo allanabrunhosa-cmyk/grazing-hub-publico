@@ -239,7 +239,13 @@ describe("catálogo expansível e regras próprias",()=>{
     expect(html).toContain("Queijo");
     for (const texto of ["Grupos e alternativas", "Escolhas de queijo", "Brie", "Gouda"]) expect(html).not.toContain(texto);
     expect(within(ficha).getByText("Ficha-mestre: ingredientes, porções e informações de montagem. Nenhum estoque é movimentado.")).toBeTruthy();
-    expect(within(ficha).getByRole("button", { name: "Imprimir / salvar PDF" })).toBeTruthy();
+    // Dois passos: o botão da prévia imprime o próprio documento, sem abrir outra janela.
+    const quadro = within(ficha).getByTitle("Ficha técnica de Produto em edição") as HTMLIFrameElement;
+    expect(quadro.getAttribute("sandbox")).toBe("allow-same-origin allow-modals");
+    const imprimirQuadro = vi.fn(); const abrir = vi.spyOn(window, "open");
+    Object.defineProperty(quadro.contentWindow, "print", { value: imprimirQuadro, configurable: true });
+    await usuario.click(within(ficha).getByRole("button", { name: "Imprimir" }));
+    expect(imprimirQuadro).toHaveBeenCalledTimes(1); expect(abrir).not.toHaveBeenCalled(); abrir.mockRestore();
     await usuario.keyboard("{Escape}");
     await screen.findByRole("dialog", { name: "Editar produto" });
     await waitFor(() => expect(editor.hasAttribute("inert")).toBe(false));

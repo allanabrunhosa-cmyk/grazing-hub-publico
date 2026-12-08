@@ -29,6 +29,16 @@ test("código curto permanece legível na lista, no editor e na ficha técnica",
   await expect(ficha.frameLocator("iframe").getByText(/^Código P0100001/)).toBeVisible();
   expect(await ficha.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("ficha.png"), fullPage: true });
+  // A folha inteira cabe na largura da prévia e o botão imprime a própria ficha, sem janela intermediária.
+  const quadro = ficha.locator("iframe");
+  expect(await quadro.evaluate((q: HTMLIFrameElement) => { const d = q.contentDocument!; return d.documentElement.scrollWidth <= d.documentElement.clientWidth + 1; })).toBe(true);
+  const avisos: string[] = []; page.on("console", m => avisos.push(m.text()));
+  let janelas = 0; page.on("popup", () => { janelas += 1; });
+  await quadro.evaluate((q: HTMLIFrameElement) => { q.contentWindow!.addEventListener("beforeprint", () => { document.body.dataset.fichaImpressa = "sim"; }); });
+  await ficha.getByRole("button", { name: "Imprimir", exact: true }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-ficha-impressa", "sim");
+  expect(janelas).toBe(0);
+  expect(avisos.filter(a => a.includes("Ignored call to"))).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(codigo).toHaveValue("P0100001");
 });

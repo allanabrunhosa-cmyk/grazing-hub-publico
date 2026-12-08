@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from "vitest";
 import { mimeFotoVenda } from "@/lib/vendas/foto";
-import { gerarFichaProduto } from "@/lib/vendas/ficha";
-import type { ProdutoEntrada } from "@/lib/vendas/dominio";
+import { gerarFichaProduto, LINHAS_FICHA } from "@/lib/vendas/ficha";
+import { validarProduto, type ProdutoEntrada } from "@/lib/vendas/dominio";
+import { LIMITE_OBSERVACOES_PRODUTO, limitarObservacoesProduto, observacoesDaFicha } from "@/lib/vendas/observacoes-produto";
 import { produtoTeste } from "./dominio.test";
 describe("foto e ficha de produto", () => {
   it("imprime o código comercial no cabeçalho sem substituir pelo identificador interno", () => {
@@ -47,7 +48,7 @@ describe("foto e ficha de produto", () => {
     expect(html).toContain('class="pagina-ficha"');
     expect(html).toContain('class="ficha-produto"');
     expect(html).toContain("height:193mm");
-    expect(html).toContain('window.addEventListener("beforeprint", ajustar)');
+    expect(html).not.toContain("<script");
   });
   it("organiza informações de produção sob a foto e separa categoria da porção", () => {
     const p: ProdutoEntrada = { id: "p", versao: 1, nome: "Produto", tipo: "PADRAO", especificacao: null, descricao: null, codigo: null, unidade: "UN", fotoUrl: "/foto.png", observacoes: "Manter refrigerado.", tempoPreparoMinutos: 15, modoPreparo: null, ativo: true, categorias: ["c"], grupos: [], preco: "0", componentes: [{ insumoId: "i", quantidade: "0.05", unidade: "KG", observacaoPorcao: "2 fatias" }] };
@@ -62,11 +63,28 @@ describe("foto e ficha de produto", () => {
     expect(aside.textContent!.indexOf("Tábuas")).toBeLessThan(aside.textContent!.indexOf("Tempo de preparo"));
     expect(doc.querySelector("article")?.textContent).not.toContain("Tempo de preparo");
     expect(doc.querySelector("article")?.textContent).not.toContain("Manter refrigerado.");
-    expect(Array.from(doc.querySelectorAll(".ingredientes th")).map(h => h.textContent)).toEqual(["Ingrediente", "Categoria", "Porção de montagem", "Qtd. estoque"]);
+    expect(Array.from(doc.querySelectorAll(".ingredientes th")).map(h => h.textContent)).toEqual(["Ingrediente", "Categoria", "Porção de montagem", "Qtd."]);
     expect(Array.from(doc.querySelectorAll(".ingredientes tbody td")).map(c => c.textContent)).toEqual(["Queijo <especial>", "Queijos & laticínios", "2 fatias", "0,05 KG"]);
     expect(doc.querySelector(".ingredientes")?.textContent).not.toContain("Fatiado");
     expect(doc.querySelector(".nome-ingrediente")?.querySelector("especial")).toBeNull();
     const vazia = new DOMParser().parseFromString(gerarFichaProduto({ ...p, componentes: [] }, { categorias: [], grupos: [], insumos: [] }), "text/html");
     expect(vazia.querySelector(".ingredientes tbody td")?.getAttribute("colspan")).toBe("4");
+  });
+  it("mantém foto e texto fixos até o limite de linhas e limita observações a três linhas", () => {
+    const base: ProdutoEntrada = { id: "p", versao: 1, nome: "Produto", tipo: "PADRAO", especificacao: null, descricao: null, codigo: "P0100001", unidade: "UN", fotoUrl: null, observacoes: "Linha 1\nLinha 2\nLinha 3\nLinha 4", modoPreparo: null, ativo: true, categorias: [], grupos: [], preco: "0", componentes: [] };
+    const insumos = Array.from({ length: 30 }, (_, i) => ({ id: "i" + i, nome: "Ingrediente " + i, especificacao: null, categoriaNome: "Frios", unidade: "KG" as const, tipo: "INSUMO" as const, ativo: true, custo: 1 }));
+    const com = (n: number) => gerarFichaProduto({ ...base, componentes: insumos.slice(0, n).map(i => ({ insumoId: i.id, quantidade: "1", unidade: "KG" })) }, { categorias: [], grupos: [], insumos });
+    for (const n of [1, 9, LINHAS_FICHA]) { expect(com(n)).toContain(".nome-ingrediente{font-size:13.00pt}"); expect(com(n)).toContain(".ingredientes td{height:6.75mm"); }
+    expect(com(30)).not.toContain(".nome-ingrediente{font-size:13.00pt}");
+    for (const n of [1, 30]) { expect(com(n)).toContain(".foto{width:106mm;height:132.5mm"); expect(com(n)).toContain("-webkit-line-clamp:3"); }
+    const doc = new DOMParser().parseFromString(com(1), "text/html");
+    expect(doc.querySelector(".observacoes p")?.textContent).toBe("Linha 1\nLinha 2\nLinha 3 Linha 4");
+    expect(doc.title).toBe("Grazing - Ficha técnica P0100001 Produto");
+    expect(com(1)).not.toContain("window.print()");
+    expect(observacoesDaFicha("x".repeat(500))).toHaveLength(LIMITE_OBSERVACOES_PRODUTO);
+    expect(limitarObservacoesProduto("a\r\nb\nc\nd")).toBe("a\nb\nc d");
+    expect(() => validarProduto({ ...produtoTeste, observacoes: "x".repeat(LIMITE_OBSERVACOES_PRODUTO + 1) })).toThrow("até 160 caracteres");
+    expect(() => validarProduto({ ...produtoTeste, observacoes: "a\nb\nc\nd" })).toThrow("até 3 linhas");
+    expect(validarProduto({ ...produtoTeste, observacoes: "a\nb\nc" }).observacoes).toBe("a\nb\nc");
   });
 });

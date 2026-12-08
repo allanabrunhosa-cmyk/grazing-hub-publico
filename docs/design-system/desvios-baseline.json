@@ -372,11 +372,6 @@
       "regra": "controle-nativo",
       "quantidade": 1
     },
-    "279d53016c313fe7af0728abf5be5f90ca712bea61bfc22ff6a4d5154093a377": {
-      "arquivo": "src/app/(protegido)/vendas/produtos/produtos-client.tsx",
-      "regra": "controle-nativo",
-      "quantidade": 1
-    },
     "49e54d13aa35c32725418f55968d11f57ed7378e9ca22ec2e8199235a8b666c0": {
       "arquivo": "src/components/cadastro-rapido-insumo-dialog.tsx",
       "regra": "controle-nativo",

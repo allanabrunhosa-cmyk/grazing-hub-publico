@@ -67,7 +67,7 @@ describe("configuração comercial e ficha resolvida", () => {
     const html = gerarFichaConfiguracao(p, d, { "40": 1 });
     expect(html).toContain("Laticínios");
     expect(html).toContain("1 fatia + 40 × (2 fatias)");
-    expect(html.indexOf("Porção de montagem")).toBeLessThan(html.indexOf("Qtd. estoque"));
+    expect(html.indexOf("Porção de montagem")).toBeLessThan(html.indexOf("<th>Qtd.</th>"));
   });
   it("usa o preço consolidado e não resolve a composição de opção excluída", () => {
     const p = {...base,preco: "80",grupos:[{...base.grupos[0],opcoesExcluidas:["80"]}]};

@@ -18,6 +18,8 @@ import { limitesEfetivos, opcoesEfetivas, precoObrigatorioNaConfiguracao, type P
 import { MultiselecaoCombobox } from "@/components/multiselecao-combobox";
 import type { DadosProdutos } from "@/lib/vendas/consultas";
 import { PreviaFichaProduto } from "./previa-ficha";
+import { Textarea } from "@/components/ui/textarea";
+import { LIMITE_OBSERVACOES_PRODUTO, LINHAS_OBSERVACOES_PRODUTO, limitarObservacoesProduto } from "@/lib/vendas/observacoes-produto";
 import { EditorCategoria, EditorGrupo } from "../catalogo/catalogo-client";
 import { OrdemProdutos } from "../catalogo/ordem-produtos";
 import { OrdemCategorias } from "../catalogo/ordem-categorias";
@@ -210,7 +212,8 @@ function EditorProduto({ inicial, dados: dadosOriginais, fechar, adicionarCatalo
       <Texto nome="Tempo de preparo (minutos)" type="number" min={0} step={1} value={d.tempoPreparoMinutos ?? ""} onChange={e => campo("tempoPreparoMinutos",e.target.value === "" ? null : Number(e.target.value))} />
       <div className="max-w-40"><Campo nome="Slots de entrega"><Input inputMode="numeric" restricao="inteiro" maxLength={6} value={d.slotsEntrega ?? ""} onChange={e => campo("slotsEntrega", e.target.value === "" ? null : Number(e.target.value))} /></Campo></div>
       <p className="text-xs text-muted-foreground">Slot de entrega é o espaço que uma unidade do produto ocupa no veículo: cada slot corresponde a 1/4 de uma caixa M. Zero indica que o produto não ocupa slots; vazio mantém o cálculo de veículo pendente.</p>
-      <Campo nome="Observações operacionais"><textarea className={classeSelecao + " h-20 py-2"} maxLength={3000} value={d.observacoes ?? ""} onChange={e => campo("observacoes",e.target.value)} /></Campo>
+      <Campo nome="Observações operacionais"><Textarea rows={LINHAS_OBSERVACOES_PRODUTO} maxLength={Math.max(LIMITE_OBSERVACOES_PRODUTO, (d.observacoes ?? "").length)} value={d.observacoes ?? ""} onChange={e => campo("observacoes", limitarObservacoesProduto(e.target.value))} /></Campo>
+      <p className="text-xs text-muted-foreground">Aparecem na ficha técnica: até {LINHAS_OBSERVACOES_PRODUTO} linhas e {LIMITE_OBSERVACOES_PRODUTO} caracteres ({(d.observacoes ?? "").length}/{LIMITE_OBSERVACOES_PRODUTO}).</p>
     </div>
     <div hidden={aba !== "disponibilidade"} data-secao="disponibilidade"><DisponibilidadeCadastro produto={d} dados={dados} /></div>
 
