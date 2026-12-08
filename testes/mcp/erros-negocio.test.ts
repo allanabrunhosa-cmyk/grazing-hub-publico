@@ -5,6 +5,8 @@ import { ErroCaixaFechado } from "@/lib/financeiro/fechamento-caixa";
 import { ErroRegraFinanceira } from "@/lib/financeiro/erro-regra";
 import { ErroFatura } from "@/lib/financeiro/faturas/erros";
 import { ErroPermissao } from "@/lib/permissoes/servidor";
+import { ErroCadastroVenda } from "@/lib/vendas/dominio";
+import { ErroPedidoVenda } from "@/lib/vendas/pedidos-dominio";
 import { diagnosticoDeFalha, erroEspecificoMcp, recusaDeRegra } from "@/lib/mcp/erros-negocio";
 import { ErroMcp } from "@/lib/mcp/politica";
 
@@ -17,6 +19,11 @@ describe("Erros específicos das ações MCP", () => {
     expect(erroEspecificoMcp(new Prisma.PrismaClientKnownRequestError("consulta com dados fictícios", { code: "P2025", clientVersion: "teste" }))).toMatchObject({ codigo: "nao_encontrado", status: 404 });
     const proprio = new ErroMcp("invalid_request", 409, "Proposta expirada.");
     expect(erroEspecificoMcp(proprio)).toBe(proprio);
+  });
+  it("recusa de cadastro e de pedido de Vendas devolve o motivo em vez de erro interno", () => {
+    expect(erroEspecificoMcp(new ErroCadastroVenda("Ingrediente indisponível ou unidade alterada. Confira a composição; quantidades usam a unidade de controle do insumo."))).toMatchObject({ codigo: "estado_invalido", status: 422, message: "Ingrediente indisponível ou unidade alterada. Confira a composição; quantidades usam a unidade de controle do insumo." });
+    expect(erroEspecificoMcp(new ErroCadastroVenda("Foto não encontrada. Envie a imagem novamente."))).toMatchObject({ codigo: "nao_encontrado", status: 404 });
+    expect(erroEspecificoMcp(new ErroPedidoVenda("O pedido foi alterado por outra pessoa."))).toMatchObject({ codigo: "estado_invalido", status: 422, message: "O pedido foi alterado por outra pessoa." });
   });
   it("recusa de ação do HUB é classificada pelo texto fixo da regra", () => {
     expect(recusaDeRegra("O fluxo de caixa está fechado até 30/11/2026. Peça a um administrador para reabrir o mês.").codigo).toBe("periodo_fechado");

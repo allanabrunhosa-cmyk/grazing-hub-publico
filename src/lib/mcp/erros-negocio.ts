@@ -6,6 +6,8 @@ import { ErroRegraFinanceira } from "@/lib/financeiro/erro-regra";
 import { ErroExtrato } from "@/lib/financeiro/conciliacao/arquivo";
 import { ErroFatura } from "@/lib/financeiro/faturas/erros";
 import { ErroPermissao } from "@/lib/permissoes/servidor";
+import { ErroCadastroVenda } from "@/lib/vendas/dominio";
+import { ErroPedidoVenda } from "@/lib/vendas/pedidos-dominio";
 import { ErroMcp } from "./politica";
 
 // Módulos cujas ações devolvem recusas com texto fixo de regra, já exibido na tela do HUB.
@@ -34,6 +36,8 @@ export function erroEspecificoMcp(erro: unknown): ErroMcp | null {
   if (erro instanceof ErroPermissao) return new ErroMcp("insufficient_scope", 403, mensagemDeRegra(erro.message));
   if (erro instanceof ErroCaixaFechado) return new ErroMcp("periodo_fechado", 409, mensagemDeRegra(erro.message));
   if (erro instanceof ErroRegraFinanceira || erro instanceof ErroExtrato || erro instanceof ErroFatura) return recusaDeRegra(erro.message);
+  // Vendas: as mesmas recusas de regra que a tela mostra ao salvar cadastro ou pedido.
+  if (erro instanceof ErroCadastroVenda || erro instanceof ErroPedidoVenda) return recusaDeRegra(erro.message);
   if (erro instanceof z.ZodError) return new ErroMcp("invalid_request", 400, "Confira os campos e limites desta função.");
   if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2002") return new ErroMcp("invalid_request", 409, "Já existe um cadastro que impede esta operação. Consulte os registros e as regras do módulo antes de repetir.");
   if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2025") return new ErroMcp("nao_encontrado", 404, "Identificador não encontrado ou registro indisponível para a operação.");
