@@ -411,6 +411,9 @@ Erros de regra das ações financeiras saem com código próprio (`nao_encontrad
 `estado_invalido`, `periodo_fechado`, `insufficient_scope`) por
 `src/lib/mcp/erros-negocio.ts`; falha inesperada segue `indisponivel`, agora com
 `console.error` de correlação, ferramenta e tipo do erro, sem mensagem nem argumentos.
+Desde 08/12/2026 as recusas de Vendas (`ErroCadastroVenda` e `ErroPedidoVenda`) seguem o mesmo
+caminho: o cliente recebe o motivo que a tela mostraria, não mais `indisponivel`. Caso que
+motivou: composição com unidade diferente da do insumo ao salvar um complemento.
 A assinatura da prévia ignora `AtividadeUsuario` e serializa `BigInt` (`previa.ts`).
 
 Revisão de lançamento — desde 08/12/2026: `financeiro_atualizar_lancamento`,
