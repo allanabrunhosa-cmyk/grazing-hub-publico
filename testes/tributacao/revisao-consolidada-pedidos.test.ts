@@ -7,7 +7,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/tributacao/servico", () => ({ consultarVersoesFiscais: async () => s.versoes, conferirAutorFiscal: vi.fn() }));
 vi.mock("@/lib/tributacao/motor", async original => ({ ...await original<typeof import("@/lib/tributacao/motor")>(), calcularTributacao: s.calcular }));
 vi.mock("@/lib/tributacao/validacao", async original => ({ ...await original<typeof import("@/lib/tributacao/validacao")>(), hojeFiscal: () => "2026-10-15" }));
-import { calcularPreviaPedido, calcularPreviaPedidoComRevisaoConsolidada } from "@/lib/tributacao/pedidos";
+import { calcularPreviaPedido, calcularPreviaPedidoComRevisaoConsolidada, descontosDasLinhasFiscais } from "@/lib/tributacao/pedidos";
 import { hashDeclaracaoFci } from "@/lib/tributacao/declaracao-fci";
 import { prepararPayloadLocalBrasilNfe, prepararPayloadSnapshotBrasilNfeLocal, serializarPayloadLocalBrasilNfe } from "@/lib/fiscal-saida/brasilnfe/payload-local";
 import { massaPayloadLocal } from "../fiscal-saida/brasilnfe-payload-local-fixtures";
@@ -15,7 +15,7 @@ function massa() {
   const decimal = (v: string) => new Prisma.Decimal(v);
   return { id: "pedido-exclusivamente-sintetico", atendimento: "ENTREGA", subtotal: decimal("139"), total: decimal("165"), desconto: decimal("0"), frete: decimal("26"), outrosCustos: decimal("0"), formaPagamentoInformada: "PIX", pagamentoInformadoSnapshot: { tipo: "PIX" },
     compradorSnapshot: { nome: "Comprador exclusivamente sintético", documento: "52998224725", tipo: "PF" }, cobrancaSnapshot: { cep: "01001000", logradouro: "Logradouro sintético", numero: "1", bairro: "Bairro sintético", cidade: "São Paulo", uf: "SP", pais: "BRASIL", codigoMunicipio: "3550308" }, enderecoSnapshot: { uf: "SP" },
-    itens: [{ id: "item-ficticio", produtoId: classificacaoFicticia().produtoId!, produtoSnapshot: { nome: "Produto exclusivamente sintético" }, quantidade: decimal("1"), unidadeSnapshot: "UN", precoAplicado: decimal("139"), totalLinha: decimal("139"), composicaoSnapshot: [], escolhasSnapshot: [], estadoComposicao: "CONHECIDA" }] } as unknown as Parameters<typeof calcularPreviaPedido>[1];
+    itens: [{ id: "item-ficticio", produtoId: classificacaoFicticia().produtoId!, produtoSnapshot: { nome: "Produto exclusivamente sintético" }, quantidade: decimal("1"), unidadeSnapshot: "UN", precoAplicado: decimal("139"), desconto: decimal("0"), totalLinha: decimal("139"), composicaoSnapshot: [], escolhasSnapshot: [], estadoComposicao: "CONHECIDA" }] } as unknown as Parameters<typeof calcularPreviaPedido>[1];
 }
 function linhaComercialFicticia(p: ReturnType<typeof massa>): LinhaFiscalCalculada {
   const imposto = { cst: "49", base: "139.00", aliquota: null, valor: "0.00" };
@@ -180,5 +180,43 @@ describe("Cartão no snapshot fiscal v2 por modelo e ambiente", () => {
     const divergente = { ...fotografia, payload: { ...fotografia.payload, tributacao: { ...fotografia.payload.tributacao,
       documento: { ...fotografia.payload.tributacao.documento, Pagamentos: [{ FormaPagamento: codigo, VlPago: "24.52" }] } } } };
     expect(() => prepararPayloadSnapshotBrasilNfeLocal(divergente, 55, { cnpj: m.cadastro.cnpj, ambiente })).toThrow("Pagamentos fiscais não fecham com o documento.");
+  });
+});
+
+describe("Desconto do pedido no campo de desconto da nota", () => {
+  const previaCom = (linhas: LinhaFiscalCalculada[], total: string) => s.calcular.mockImplementation(contexto => ({ apto: true, pendencias: [], contexto, perfilId: "perfil-ficticio", regime: "SIMPLES_NACIONAL", linhas, totalMercadorias: total, justificativas: [] }));
+  beforeEach(() => { s.catalogo = [{ id: classificacaoFicticia().produtoId!, nome: "Produto exclusivamente sintético", unidade: "UN", codigo: "P0000001" }]; });
+  it("desconto lançado no fechamento sai no campo próprio e o item conserva o preço cheio", async () => {
+    const p = massa(), d = (v: string) => new Prisma.Decimal(v);
+    Object.assign(p, { subtotal: d("40"), desconto: d("3.37"), frete: d("0"), total: d("36.63") });
+    Object.assign(p.itens[0], { quantidade: d("2"), precoAplicado: d("20"), desconto: d("3.37"), totalLinha: d("36.63") });
+    previaCom([{ ...linhaComercialFicticia(p), quantidade: "2.000000", valor: "36.63" }], "36.63");
+    const r = await calcularPreviaPedido(tx, p, "55", { ambiente: "HOMOLOGACAO", consumidorFinal: true, indicadorIe: 9, indicadorPresenca: 2 });
+    expect(r.pendencias).toEqual([]);
+    expect(r.documento.Produtos[0]).toMatchObject({ ValorUnitario: "20.0000000000", ValorUnitarioTributavel: "20.0000000000", ValorTotal: "40.00", ValorDesconto: "3.37" });
+    expect(r.documento.ValorTotal).toBe("36.63");
+  });
+  it("preço manual do produto continua no preço do item, sem campo de desconto", async () => {
+    const p = massa(), d = (v: string) => new Prisma.Decimal(v);
+    Object.assign(p, { subtotal: d("120"), frete: d("0"), total: d("120") });
+    Object.assign(p.itens[0], { precoOriginal: d("139"), precoAplicado: d("120"), totalLinha: d("120") });
+    previaCom([{ ...linhaComercialFicticia(p), valor: "120.00" }], "120.00");
+    const r = await calcularPreviaPedido(tx, p, "55", { ambiente: "HOMOLOGACAO", consumidorFinal: true, indicadorIe: 9, indicadorPresenca: 2 });
+    expect(r.pendencias).toEqual([]);
+    expect(r.documento.Produtos[0]).toMatchObject({ ValorUnitario: "120.0000000000", ValorTotal: "120.00" });
+    expect(r.documento.Produtos[0]).not.toHaveProperty("ValorDesconto");
+  });
+  it("linhas derivadas do mesmo item dividem o desconto em centavos e outros itens não recebem parcela", () => {
+    const r = descontosDasLinhasFiscais([{ id: "a", desconto: "10.00" }, { id: "b", desconto: "0.00" }, { id: "ab", desconto: "1.00" }],
+      [{ id: "a", valor: "60.00" }, { id: "a:opcao", valor: "30.00" }, { id: "a:opcao:kit:0", valor: "0.00" }, { id: "b", valor: "50.00" }, { id: "ab", valor: "9.00" }]);
+    expect(r).toEqual(["6.67", "3.33", "0.00", "0.00", "1.00"]);
+  });
+  it("desconto de item sem linha fiscal vira pendência, não some da nota", async () => {
+    const p = massa(), d = (v: string) => new Prisma.Decimal(v);
+    Object.assign(p, { subtotal: d("139"), desconto: d("9"), frete: d("0"), total: d("130") });
+    Object.assign(p.itens[0], { desconto: d("9"), totalLinha: d("130") });
+    previaCom([{ ...linhaComercialFicticia(p), id: "outra-linha", valor: "130.00" }], "130.00");
+    const r = await calcularPreviaPedido(tx, p, "55", { ambiente: "HOMOLOGACAO", consumidorFinal: true, indicadorIe: 9, indicadorPresenca: 2 });
+    expect(r.apto).toBe(false); expect(r.pendencias).toContain("Desconto do pedido não foi integralmente distribuído nas linhas fiscais.");
   });
 });
