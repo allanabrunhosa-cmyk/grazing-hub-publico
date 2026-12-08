@@ -11,13 +11,13 @@ import { FUNCOES_NEGOCIO_MCP, type NomeNegocioMcp } from "./registro-negocio";
 import { ClienteMcp, ConsultaMcp, ProdutoMcp } from "./contratos-negocio";
 import { ErroMcp, registroPermitido } from "./politica";
 import type { ContextoMcp } from "./servidor";
-import { Prisma } from "@/generated/prisma/client";
 import { ADAPTADORES_SUPRIMENTOS } from "./suprimentos";
 import { ADAPTADORES_FINANCEIRO_ACOES } from "./financeiro-acoes";
 import { ADAPTADORES_PEDIDOS } from "./pedidos-acoes";
 import { CondicaoFinanceiraMcp } from "./registro-pedidos";
 import { ADAPTADORES_PRODUCAO } from "./producao";
-import { ErroPermissao } from "@/lib/permissoes/servidor";
+import { erroEspecificoMcp, MODULOS_COM_RECUSA_DETALHADA, recusaDeRegra } from "./erros-negocio";
+import type { Prisma } from "@/generated/prisma/client";
 import { ADAPTADORES_CADASTROS } from "./cadastros";
 import { ADAPTADORES_CANAIS_FISCAL } from "./canais-fiscal";
 import { ADAPTADORES_COMPLEMENTARES } from "./complementar";
@@ -47,6 +47,8 @@ function conferirResultado(r: unknown) {
 async function conferirLancamento(d: Record<string, unknown>, a: ContextoMcp) {
   const id = string(d, "id") || string(d, "tituloId");
   const l = await prisma.lancamentoFinanceiro.findUnique({ where: { id } });
+  // Conexão restrita não descobre se um identificador fora do seu alcance existe.
+  if (!l && a.restricoes.contas === null && a.restricoes.lancamentos === null) throw new ErroMcp("nao_encontrado", 404, "Lançamento não encontrado. Confira o identificador.");
   if (!l || !registroPermitido(a.restricoes, l.id, l.contaBancariaId)) throw new ErroMcp("insufficient_scope", 403, "Registro não disponível para esta conexão.");
   if (d.contaId && a.restricoes.contas !== null && !a.restricoes.contas.includes(string(d, "contaId"))) throw new ErroMcp("insufficient_scope", 403, "Conta não disponível para esta conexão.");
   return l;
@@ -140,11 +142,12 @@ export async function identidadeNegocio() {
   return s;
 }
 export async function executarAdaptadorMcp(nome: NomeNegocioMcp, d: Record<string, unknown>, a: Ambiente) {
-  try { return conferirResultado(await ADAPTADORES_MCP[nome](d, a)); }
-  catch (erro) {
-    if (erro instanceof ErroPermissao) throw new ErroMcp("insufficient_scope", 403, erro.message);
-    if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2002") throw new ErroMcp("invalid_request", 409, "Já existe um cadastro que impede esta operação. Consulte os registros e as regras do módulo antes de repetir.");
-    if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2025") throw new ErroMcp("invalid_request", 404, "Registro inexistente ou indisponível para a operação.");
-    throw erro;
+  try {
+    const r = await ADAPTADORES_MCP[nome](d, a);
+    // No financeiro, a recusa da ação já é um texto fixo de regra: devolve o motivo real.
+    const recusa = r && typeof r === "object" && "erro" in r && typeof r.erro === "string" && r.erro ? r.erro : null;
+    if (recusa && MODULOS_COM_RECUSA_DETALHADA.has(FUNCOES_NEGOCIO_MCP.find(f => f.nome === nome)?.modulo ?? "")) throw recusaDeRegra(recusa);
+    return conferirResultado(r);
   }
+  catch (erro) { throw erroEspecificoMcp(erro) ?? erro; }
 }

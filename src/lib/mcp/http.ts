@@ -12,6 +12,7 @@ import { auditarMcp, autenticarMcp, enderecosMcp, hashCredencial, lerCorpoLimita
 import { prisma } from "@/lib/prisma";
 import { FUNCOES_NEGOCIO_MCP, SAIDA_NEGOCIO_MCP } from "./registro-negocio";
 import { executarNegocioMcp } from "./operacoes";
+import { diagnosticoDeFalha } from "./erros-negocio";
 import type { NomeFinanceiroMcp } from "./catalogo";
 
 export async function atenderMcp(request: Request) {
@@ -51,8 +52,11 @@ export async function atenderMcp(request: Request) {
           return { content: [{ type: "text" as const, text: serializado }], structuredContent: resultado };
         } catch (error) {
           const codigo = error instanceof ErroMcp ? error.codigo : "indisponivel";
-          await auditarMcp({ correlacao, usuarioId: acesso.usuarioId, clienteId: acesso.clienteId, autorizacaoId: acesso.autorizacaoId, acao: "CONSULTA", ferramenta: ferramenta.nome, resultado: codigo, duracaoMs: Date.now() - inicio });
-          return { isError: true, content: [{ type: "text" as const, text: JSON.stringify({ erro: codigo, mensagem: error instanceof ErroMcp ? error.message : "Consulta indisponível. Nenhum total foi produzido.", correlacao }) }] };
+          // Falha inesperada: o log do servidor guarda tipo e origem no código, pela correlação.
+          if (!(error instanceof ErroMcp)) console.error("Falha inesperada no MCP:", JSON.stringify({ correlacao, ferramenta: ferramenta.nome, ...diagnosticoDeFalha(error) }));
+          await auditarMcp({ correlacao, usuarioId: acesso.usuarioId, clienteId: acesso.clienteId, autorizacaoId: acesso.autorizacaoId, acao: ferramenta.escrita ? "ACAO" : "CONSULTA", ferramenta: ferramenta.nome, resultado: codigo, duracaoMs: Date.now() - inicio });
+          const generica = ferramenta.escrita ? "Operação não concluída por erro interno do HUB. Nenhuma alteração foi gravada. Informe a correlação ao responsável pelo sistema." : "Consulta indisponível. Nenhum total foi produzido.";
+          return { isError: true, content: [{ type: "text" as const, text: JSON.stringify({ erro: codigo, mensagem: error instanceof ErroMcp ? error.message : generica, correlacao }) }] };
         }
       });
     }

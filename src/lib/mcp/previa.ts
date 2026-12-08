@@ -8,7 +8,9 @@ const ESCRITAS = new Set(["create", "createMany", "createManyAndReturn", "update
 // Lotes dos serviços expostos cujo schema possui id String gerado.
 // Vínculos com chaves compostas/naturais não recebem um ID artificial.
 const LOTES_COM_ID = new Set(["itemPedidoVenda", "conversaoInsumo", "composicaoInsumo", "insumoFornecedor", "recebimentoDivergencia", "historicoConciliacao", "transacaoExtrato", "liquidacaoCartao"]);
-const TECNICOS = new Set(["mcpEvento", "mcpOperacao", "mcpLimite", "mcpConfiguracao", "mcpAutorizacao", "mcpToken", "mcpRefreshToken", "mcpEfeitoExterno"]);
+// A trilha de atividades é evidência da operação, não efeito de negócio: sua sequência
+// e seu instante mudam a cada simulação e não entram na assinatura nem na proposta.
+const TECNICOS = new Set(["mcpEvento", "mcpOperacao", "mcpLimite", "mcpConfiguracao", "mcpAutorizacao", "mcpToken", "mcpRefreshToken", "mcpEfeitoExterno", "atividadeUsuario"]);
 // Captura apenas dentro da transação isolada de prévia. Não é um dispatcher
 // público nem registro de parâmetros em logs. IDs criados são normalizados para
 // que duas simulações da mesma operação possam ser comparadas sem ignorar valores.
@@ -26,6 +28,8 @@ export function transacaoDePrevia(banco: Prisma.TransactionClient, mostrarFinanc
   };
   const normalizar = (v: unknown, campo = ""): unknown => {
     if (campo === "corpoCifrado" && typeof v === "string") return normalizar(decifrarIfood(v));
+    // JSON não serializa BigInt (contadores e sequências do banco).
+    if (typeof v === "bigint") return v.toString();
     if (v instanceof Date) return instantesDaOperacao.has(campo) ? "instante-da-operacao" : v.toISOString();
     if (instantesDaOperacao.has(campo) && typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v)) return "instante-da-operacao";
     if (typeof v === "string") {

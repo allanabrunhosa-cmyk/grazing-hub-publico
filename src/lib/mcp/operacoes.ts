@@ -134,7 +134,7 @@ async function fotografar(f: Funcao, dados: Record<string, unknown>, acesso: Con
   if (unicos.length > 200) throw new ErroMcp("volume_excedido", 422, "Delimite a operação a até 200 referências.");
   const registros = await Promise.all(unicos.map(async r => {
     const registro = await lerReferencia(r.modelo, r.id);
-    if (!registro) throw new ErroMcp("invalid_request", 409, "Um registro não está disponível. Consulte novamente.");
+    if (!registro) throw new ErroMcp("nao_encontrado", 404, "Identificador não encontrado. Consulte novamente e confira o identificador informado.");
     return { ...r, hash: hashCredencial(jsonCanonicoMcp(registro)) };
   }));
   return { versaoOAuth: acesso.versao, sessaoVersao: acesso.sessaoVersao, registros };

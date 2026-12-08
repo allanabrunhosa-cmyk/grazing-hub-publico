@@ -252,6 +252,42 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
     expect(r.some(x => x.status === "fulfilled")).toBe(true); expect(await s.banco.clienteVenda.count()).toBe(1);
     expect((await chamada("clientes_criar", pedido, access)).estado).toBe("OK");
   });
+  it("estorno de baixa avulsa: PREPARAR, aprovação e EXECUTAR, com erros específicos", async () => {
+    const access = await token([escopo("financeiro_baixar_lancamento"), escopo("financeiro_estornar_baixa")]);
+    const aprovar = async (nome: "financeiro_baixar_lancamento" | "financeiro_estornar_baixa", dados: Record<string, unknown>) => {
+      const key = chave();
+      const p = await chamada(nome, { etapa: "PREPARAR", chave: key, dados }, access);
+      expect(p.estado).toBe("AGUARDANDO_APROVACAO");
+      const id = (p.dados as { propostaId: string }).propostaId;
+      await sessao(); const revisao = await carregarRevisaoMcp(id); await aprovarRevisaoMcp(id, revisao!.conteudoHash);
+      return chamada(nome, { etapa: "EXECUTAR", chave: key, propostaId: id }, access);
+    };
+    const motivo = "Baixa lançada na conta errada";
+    // Estado inválido: o título ainda não foi baixado.
+    await expect(chamada("financeiro_estornar_baixa", { etapa: "PREPARAR", chave: chave(), dados: { id: "titulo-ficticio", motivo } }, access)).rejects.toMatchObject({ codigo: "estado_invalido", message: "Este lançamento não está baixado." });
+    await expect(chamada("financeiro_estornar_baixa", { etapa: "PREPARAR", chave: chave(), dados: { id: "titulo-inexistente", motivo } }, access)).rejects.toMatchObject({ codigo: "nao_encontrado", status: 404 });
+    expect((await aprovar("financeiro_baixar_lancamento", { id: "titulo-ficticio", contaId: "conta-ficticia", data: "2026-10-15" })).estado).toBe("OK");
+    expect(await s.banco.movimentacaoBancaria.count({ where: { lancamentoId: "titulo-ficticio" } })).toBe(1);
+    // Baixa avulsa, sem fatura e sem vínculo com o extrato: o caso que falhava na prévia.
+    const key = chave();
+    const proposta = await chamada("financeiro_estornar_baixa", { etapa: "PREPARAR", chave: key, dados: { id: "titulo-ficticio", motivo } }, access);
+    expect(proposta.estado).toBe("AGUARDANDO_APROVACAO");
+    expect(proposta.dados).toMatchObject({ impactos: { "Variação de registros bancários internos": -1 } });
+    expect((await s.banco.lancamentoFinanceiro.findUniqueOrThrow({ where: { id: "titulo-ficticio" } })).status).toBe("BAIXADO");
+    const atividades = await s.banco.atividadeUsuario.count({ where: { acao: "ESTORNO_BAIXA" } });
+    expect(atividades).toBe(0);
+    // Período fechado: o mês da baixa foi fechado depois da proposta.
+    const fechamento = await s.banco.fechamentoCaixa.create({ data: { mes: "2026-10", fechadoPorId: "administrador", fechadoPorNome: "Administrador fictício" } });
+    await expect(chamada("financeiro_estornar_baixa", { etapa: "PREPARAR", chave: chave(), dados: { id: "titulo-ficticio", motivo } }, access)).rejects.toMatchObject({ codigo: "periodo_fechado", status: 409 });
+    await s.banco.fechamentoCaixa.delete({ where: { id: fechamento.id } });
+    expect((await aprovar("financeiro_estornar_baixa", { id: "titulo-ficticio", motivo: "Segunda proposta, aprovada" })).dados).toMatchObject({ id: "titulo-ficticio", estado: "PENDENTE", transferenciaBancariaExecutada: false });
+    expect(await s.banco.lancamentoFinanceiro.findUniqueOrThrow({ where: { id: "titulo-ficticio" } })).toMatchObject({ status: "PENDENTE", dataPagamento: null, contaBancariaId: null });
+    expect(await s.banco.movimentacaoBancaria.count({ where: { lancamentoId: "titulo-ficticio" } })).toBe(0);
+    expect(await s.banco.atividadeUsuario.count({ where: { acao: "ESTORNO_BAIXA", entidadeId: "titulo-ficticio" } })).toBe(1);
+    // Sem o escopo da função, a recusa é de permissão.
+    const semEscopo = await token([escopo("financeiro_baixar_lancamento")]);
+    await expect(chamada("financeiro_estornar_baixa", { etapa: "PREPARAR", chave: chave(), dados: { id: "titulo-ficticio", motivo } }, semEscopo)).rejects.toMatchObject({ codigo: "insufficient_scope", status: 403 });
+  });
   it("preview usa a validação real e reverte toda alteração financeira", async () => {
     const access = await token([escopo("financeiro_baixar_lancamento")]);
     const proposta = await chamada("financeiro_baixar_lancamento", { etapa: "PREPARAR", chave: chave(), dados: { id: "titulo-ficticio", contaId: "conta-ficticia", data: "2026-10-07" } }, access);

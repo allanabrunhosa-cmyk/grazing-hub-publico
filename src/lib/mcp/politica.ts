@@ -53,5 +53,5 @@ export function registroPermitido(r: RestricoesMcp, id: string, contaId: string 
 }
 
 export class ErroMcp extends Error {
-  constructor(public codigo: "invalid_token" | "insufficient_scope" | "invalid_request" | "temporarily_unavailable" | "rate_limit" | "volume_excedido", public status: number, mensagem: string) { super(mensagem); }
+  constructor(public codigo: "invalid_token" | "insufficient_scope" | "invalid_request" | "temporarily_unavailable" | "rate_limit" | "volume_excedido" | "nao_encontrado" | "estado_invalido" | "periodo_fechado", public status: number, mensagem: string) { super(mensagem); }
 }
