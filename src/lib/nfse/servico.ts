@@ -380,6 +380,28 @@ export async function lancarNfse(input: {
       data: { status: "LANCADA" },
     });
     if (reservada.count !== 1) return { erro: "A situação da nota mudou. Atualize a página antes de lançar." };
+    // Nota mensal de serviço já previsto: usa a despesa recorrente pendente do mesmo mês e
+    // valor em vez de criar outra. Só vincula quando há exatamente uma candidata.
+    if (valores.length === 1 && valores[0].formaPagamento !== "CARTAO") {
+      const [ano, mes] = valores[0].dataVencimento.split("-").map(Number);
+      const candidatas = await tx.lancamentoFinanceiro.findMany({ where: {
+        tipo: "DESPESA", status: "PENDENTE", recorrenciaGrupoId: { not: null }, valor: valores[0].valor.toFixed(2),
+        dataVencimento: { gte: new Date(Date.UTC(ano, mes - 1, 1)), lt: new Date(Date.UTC(ano, mes, 1)) },
+        itemFaturaId: null, pedidoVendaId: null, cartaoCreditoId: null, notaFiscalServicoLancamento: null, notaFiscalItemLancamento: null,
+        vinculoExtrato: null, movimentacaoBancaria: null,
+        OR: nota.fornecedorId ? [{ fornecedorId: null }, { fornecedorId: nota.fornecedorId }] : [{ fornecedorId: null }],
+      }, select: { id: true, fornecedorId: true }, orderBy: { id: "asc" }, take: 2 });
+      if (candidatas.length === 1) {
+        const recorrente = candidatas[0];
+        const reservado = await tx.lancamentoFinanceiro.updateMany({
+          where: { id: recorrente.id, status: "PENDENTE", itemFaturaId: null, notaFiscalServicoLancamento: null },
+          data: recorrente.fornecedorId || !nota.fornecedorId ? { updatedAt: new Date() } : { fornecedorId: nota.fornecedorId },
+        });
+        if (reservado.count !== 1) return { erro: "A despesa recorrente mudou. Atualize a página antes de lançar." };
+        await tx.notaFiscalServicoLancamento.create({ data: { notaFiscalServicoId: nota.id, lancamentoFinanceiroId: recorrente.id, criadoPorId: input.autorId, criadoPorNome: input.autorNome } });
+        return { ok: true as const, vinculadaARecorrenteId: recorrente.id };
+      }
+    }
     const grupo = valores.length > 1 ? randomUUID() : null;
     for (const parcela of valores) {
       const nomeForma = parcela.formaPagamento === "CARTAO" ? "Cartão de crédito" : parcela.formaPagamento === "PIX" ? "Pix" : "Boleto";

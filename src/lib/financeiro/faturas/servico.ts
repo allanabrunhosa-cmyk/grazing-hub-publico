@@ -13,6 +13,7 @@ import { itensCompensados, parCompensavel } from "./compensacao";
 import { agruparLancamentosInteirosFatura, validarSelecaoIntegralDeNotasFatura, type CandidatoFaturaBase } from "./lancamentos-inteiros";
 import { descricaoTituloEntradaAvulsa, incluirTituloEntradaAvulsa } from "../titulo-entrada-avulsa";
 import { exigirCaixaAberto } from "../fechamento-caixa";
+import { registrarAtividade } from "@/lib/atividades/registro";
 
 const opcoes = { timeout: 60000, maxWait: 15000 };
 const centavos = (d: Prisma.Decimal) => dinheiro(d.toFixed(2));
@@ -338,6 +339,31 @@ async function corrigirPagamentoNoVinculo(tx:Prisma.TransactionClient,f:FaturaCo
   }
 }
 
+// Valida, trava e corrige o pagamento das despesas pendentes que entram em um item.
+// idsExtras: lançamentos já ligados ao item, travados na mesma ordem.
+async function prepararDespesasParaVinculo(tx:Prisma.TransactionClient,f:FaturaCompleta,item:FaturaCompleta["itens"][number],autor:Awaited<ReturnType<typeof autorFatura>>,escolhidos:{id:string;versao:string}[],idsExtras:string[],somaEsperada:number,motivo?:string) {
+  if(escolhidos.length>20000||escolhidos.some(l=>typeof l?.id!=="string"||!l.id||l.id.length>100||typeof l.versao!=="string"||l.versao.length>40)||new Set(escolhidos.map(l=>l.id)).size!==escolhidos.length)throw new ErroFatura("Seleção de despesas inválida.");
+  const vinculosNota=await tx.notaFiscalItemLancamento.findMany({where:{lancamentoFinanceiroId:{in:escolhidos.map(l=>l.id)}},select:{notaFiscalDuplicataId:true,notaFiscalDuplicata:{select:{notaFiscalId:true}}}});
+  const notasTravadas=[...new Set(vinculosNota.map(v=>v.notaFiscalDuplicata.notaFiscalId))].sort();
+  const parcelasNota=[...new Set(vinculosNota.map(v=>v.notaFiscalDuplicataId))];
+  // A origem trava a nota antes de seus lançamentos. Mantemos a mesma ordem e
+  // travamos a parcela completa, inclusive componentes omitidos pelo cliente.
+  await travarCustosEntrega(tx);
+  if(notasTravadas.length)await tx.$queryRaw(Prisma.sql`SELECT id FROM "NotaFiscalRecebida" WHERE id IN (${Prisma.join(notasTravadas)}) ORDER BY id FOR UPDATE`);
+  const componentesParaTravar=parcelasNota.length?await tx.notaFiscalItemLancamento.findMany({where:{notaFiscalDuplicataId:{in:parcelasNota},lancamentoFinanceiro:{status:{not:"CANCELADO"}}},select:{lancamentoFinanceiroId:true}}):[];
+  const idsTravados=[...new Set([...escolhidos.map(l=>l.id),...idsExtras,...componentesParaTravar.map(c=>c.lancamentoFinanceiroId)])].sort();
+  await tx.$queryRaw(Prisma.sql`SELECT id FROM "LancamentoFinanceiro" WHERE id IN (${Prisma.join(idsTravados)}) ORDER BY id FOR UPDATE`);
+  const despesas=await tx.lancamentoFinanceiro.findMany({where:{id:{in:escolhidos.map(l=>l.id)}},include:{movimentacaoBancaria:true,vinculoExtrato:true,liquidacoesCartao:{where:{pagamento:{revertidoEm:null}}},notaFiscalItemLancamento:{include:{notaFiscalDuplicata:{select:{id:true,valor:true,notaFiscalId:true}}}}}});
+  const valorItem=item.valor;
+  if(despesas.length!==escolhidos.length||despesas.some(l=>l.status!=="PENDENTE"||(valorItem.isNegative()?valorNaFatura(l)>=0:l.tipo!=="DESPESA"||!l.valor.isPositive())||l.pedidoVendaId||l.itemFaturaId||l.dataPagamento||l.movimentacaoBancaria||l.vinculoExtrato||l.liquidacoesCartao.length||escolhidos.find(e=>e.id===l.id)?.versao!==l.updatedAt.toISOString()))throw new ErroFatura("Despesa alterada, já paga ou vinculada. Atualize e confira.");
+  if(despesas.some(l=>l.notaFiscalItemLancamento&&!notasTravadas.includes(l.notaFiscalItemLancamento.notaFiscalDuplicata.notaFiscalId)))throw new ErroFatura("A origem da despesa mudou. Atualize e confira a parcela inteira.");
+  const componentesAtivos=parcelasNota.length?await tx.notaFiscalItemLancamento.findMany({where:{notaFiscalDuplicataId:{in:parcelasNota},lancamentoFinanceiro:{status:{not:"CANCELADO"}}},select:{notaFiscalDuplicataId:true,lancamentoFinanceiroId:true,valor:true}}):[];
+  validarSelecaoIntegralDeNotasFatura(despesas.map(l=>({id:l.id,notaGrupo:l.notaFiscalItemLancamento?.notaFiscalDuplicata.id??null,valor:centavos(l.valor),valorParcela:l.notaFiscalItemLancamento?centavos(l.notaFiscalItemLancamento.notaFiscalDuplicata.valor):undefined})),componentesAtivos.map(c=>({id:c.lancamentoFinanceiroId,notaGrupo:c.notaFiscalDuplicataId,valor:centavos(c.valor)})));
+  if(despesas.reduce((s,l)=>s+valorNaFatura(l),0)!==somaEsperada)throw new ErroFatura("A soma das despesas deve ser igual ao valor do item.");
+  await corrigirPagamentoNoVinculo(tx,f,item,despesas.map(l=>l.id),parcelasNota,autor,motivo);
+  return despesas;
+}
+
 export async function vincularItem(faturaId:string,versao:number,itemId:string,entrada:{lancamentos?:{id:string;versao:string}[];substituir?:boolean;motivo?:string;criar?:boolean;motivoDuplicidade?:string;novo?:Omit<ClassificacaoFatura,"ids"|"memorizar"> & {descricao:string;dataCompetencia:string;dataVencimento:string}},sessao:SessaoAtual) {
   return prisma.$transaction(async tx=>{
     const autor=await autorFatura(tx,sessao,"financeiro.faturas","editar"),f=await faturaAtual(tx,faturaId,versao);
@@ -365,26 +391,7 @@ export async function vincularItem(faturaId:string,versao:number,itemId:string,e
 
       await criarDespesaItem(tx,f,item,autor.id,entrada.novo,entrada.motivoDuplicidade);
     } else {
-      const escolhidos=entrada.lancamentos!;
-      if(escolhidos.length>20000||escolhidos.some(l=>typeof l?.id!=="string"||!l.id||l.id.length>100||typeof l.versao!=="string"||l.versao.length>40)||new Set(escolhidos.map(l=>l.id)).size!==escolhidos.length)throw new ErroFatura("Seleção de despesas inválida.");
-      const vinculosNota=await tx.notaFiscalItemLancamento.findMany({where:{lancamentoFinanceiroId:{in:escolhidos.map(l=>l.id)}},select:{notaFiscalDuplicataId:true,notaFiscalDuplicata:{select:{notaFiscalId:true}}}});
-      const notasTravadas=[...new Set(vinculosNota.map(v=>v.notaFiscalDuplicata.notaFiscalId))].sort();
-      const parcelasNota=[...new Set(vinculosNota.map(v=>v.notaFiscalDuplicataId))];
-      // A origem trava a nota antes de seus lançamentos. Mantemos a mesma ordem e
-      // travamos a parcela completa, inclusive componentes omitidos pelo cliente.
-      await travarCustosEntrega(tx);
-      if(notasTravadas.length)await tx.$queryRaw(Prisma.sql`SELECT id FROM "NotaFiscalRecebida" WHERE id IN (${Prisma.join(notasTravadas)}) ORDER BY id FOR UPDATE`);
-      const componentesParaTravar=parcelasNota.length?await tx.notaFiscalItemLancamento.findMany({where:{notaFiscalDuplicataId:{in:parcelasNota},lancamentoFinanceiro:{status:{not:"CANCELADO"}}},select:{lancamentoFinanceiroId:true}}):[];
-      const idsTravados=[...new Set([...escolhidos.map(l=>l.id),...anteriores.map(l=>l.id),...componentesParaTravar.map(c=>c.lancamentoFinanceiroId)])].sort();
-      await tx.$queryRaw(Prisma.sql`SELECT id FROM "LancamentoFinanceiro" WHERE id IN (${Prisma.join(idsTravados)}) ORDER BY id FOR UPDATE`);
-      const despesas=await tx.lancamentoFinanceiro.findMany({where:{id:{in:escolhidos.map(l=>l.id)}},include:{movimentacaoBancaria:true,vinculoExtrato:true,liquidacoesCartao:{where:{pagamento:{revertidoEm:null}}},notaFiscalItemLancamento:{include:{notaFiscalDuplicata:{select:{id:true,valor:true,notaFiscalId:true}}}}}});
-      const valorItem=item.valor;
-      if(despesas.length!==escolhidos.length||despesas.some(l=>l.status!=="PENDENTE"||(valorItem.isNegative()?valorNaFatura(l)>=0:l.tipo!=="DESPESA"||!l.valor.isPositive())||l.pedidoVendaId||l.itemFaturaId||l.dataPagamento||l.movimentacaoBancaria||l.vinculoExtrato||l.liquidacoesCartao.length||escolhidos.find(e=>e.id===l.id)?.versao!==l.updatedAt.toISOString()))throw new ErroFatura("Despesa alterada, já paga ou vinculada. Atualize e confira.");
-      if(despesas.some(l=>l.notaFiscalItemLancamento&&!notasTravadas.includes(l.notaFiscalItemLancamento.notaFiscalDuplicata.notaFiscalId)))throw new ErroFatura("A origem da despesa mudou. Atualize e confira a parcela inteira.");
-      const componentesAtivos=parcelasNota.length?await tx.notaFiscalItemLancamento.findMany({where:{notaFiscalDuplicataId:{in:parcelasNota},lancamentoFinanceiro:{status:{not:"CANCELADO"}}},select:{notaFiscalDuplicataId:true,lancamentoFinanceiroId:true,valor:true}}):[];
-      validarSelecaoIntegralDeNotasFatura(despesas.map(l=>({id:l.id,notaGrupo:l.notaFiscalItemLancamento?.notaFiscalDuplicata.id??null,valor:centavos(l.valor),valorParcela:l.notaFiscalItemLancamento?centavos(l.notaFiscalItemLancamento.notaFiscalDuplicata.valor):undefined})),componentesAtivos.map(c=>({id:c.lancamentoFinanceiroId,notaGrupo:c.notaFiscalDuplicataId,valor:centavos(c.valor)})));
-      if(despesas.reduce((s,l)=>s+valorNaFatura(l),0)!==centavos(item.valor))throw new ErroFatura("A soma das despesas deve ser igual ao valor do item.");
-      await corrigirPagamentoNoVinculo(tx,f,item,despesas.map(l=>l.id),parcelasNota,autor,entrada.motivo);
+      const despesas=await prepararDespesasParaVinculo(tx,f,item,autor,entrada.lancamentos!,anteriores.map(l=>l.id),centavos(item.valor),entrada.motivo);
       if(entrada.substituir){
         const idItem=item.id;
         const antigos=await tx.lancamentoFinanceiro.findMany({where:{id:{in:anteriores.map(l=>l.id)}},include:{movimentacaoBancaria:true,vinculoExtrato:true}});
@@ -397,6 +404,57 @@ export async function vincularItem(faturaId:string,versao:number,itemId:string,e
     await liquidar(tx,faturaId);await atualizarResumo(tx,faturaId);
     await auditarFatura(tx,autor,entrada.substituir?"VINCULO_SUBSTITUIDO":entrada.criar?"DESPESA_CRIADA":"VINCULACAO",item.id,faturaId,entrada.substituir?anteriores:null,entrada,entrada.substituir?entrada.motivo:entrada.motivoDuplicidade);
     return {ok:true as const};
+  },opcoes);
+}
+
+// Recompõe as despesas de um item já vinculado, inclusive em fatura paga: mantém parte das
+// atuais (podendo redimensionar despesa sem origem), solta as demais e inclui pendentes.
+// O total do item e os pagamentos não mudam; as liquidações são refeitas.
+export async function recomporItem(faturaId:string,versao:number,itemId:string,entrada:{manter:{id:string;versao:string;valor?:string}[];incluir?:{id:string;versao:string}[];motivo:string},sessao:SessaoAtual) {
+  return prisma.$transaction(async tx=>{
+    const autor=await autorFatura(tx,sessao,"financeiro.faturas","editar"),f=await faturaAtual(tx,faturaId,versao);
+    if(!autor.pode("financeiro.movimentacoes","visualizar")||!autor.pode("financeiro.movimentacoes","editar")||(f.pagamentos.length&&!autor.pode("financeiro.baixas","editar")))throw new ErroFatura("Sem permissão para alterar os lançamentos e suas baixas.");
+    const motivo=justificar(entrada?.motivo);
+    const item=f.itens.find(i=>i.id===itemId);
+    if(!item||item.ignoradoEm||item.compensadoComId)throw new ErroFatura("Item indisponível.");
+    const anteriores=item.lancamentos.filter(l=>l.status!=="CANCELADO");
+    if(!anteriores.length)throw new ErroFatura("O item ainda não tem despesas vinculadas. Use o vínculo comum.");
+    if(f.pagamentos.length&&(resumir(f).pendencias||resumir(f).diferenca))throw new ErroFatura("Conclua a revisão da fatura antes de recompor itens com pagamento.");
+    const manter=entrada.manter, incluir=entrada.incluir??[];
+    const referencia=(l:unknown):l is {id:string;versao:string;valor?:string}=>!!l&&typeof l==="object"&&typeof (l as {id:unknown}).id==="string"&&!!(l as {id:string}).id&&(l as {id:string}).id.length<=100&&typeof (l as {versao:unknown}).versao==="string"&&(l as {versao:string}).versao.length<=40;
+    if(!Array.isArray(manter)||!Array.isArray(incluir)||manter.length>200||incluir.length>200||![...manter,...incluir].every(referencia)||new Set([...manter,...incluir].map(l=>l.id)).size!==manter.length+incluir.length||!manter.length&&!incluir.length)throw new ErroFatura("Seleção de despesas inválida.");
+    if(manter.some(m=>m.valor!==undefined&&(typeof m.valor!=="string"||!/^\d{1,12}\.\d{2}$/.test(m.valor)||dinheiro(m.valor)<=0)))throw new ErroFatura("Informe o novo valor com duas casas decimais, maior que zero.");
+    if(manter.some(m=>!anteriores.some(l=>l.id===m.id)))throw new ErroFatura("Só é possível manter despesas que já estão neste item.");
+    await exigirCaixaAberto(tx,f.pagamentos.map(p=>p.data),ErroFatura);
+    const idsAnteriores=anteriores.map(l=>l.id).sort();
+    const alvoIncluir=centavos(item.valor)-manter.reduce((s,m)=>{const l=anteriores.find(a=>a.id===m.id)!;return s+(m.valor!==undefined?dinheiro(m.valor):valorNaFatura(l));},0);
+    let incluidas:string[]=[];
+    if(incluir.length) incluidas=(await prepararDespesasParaVinculo(tx,f,item,autor,incluir,idsAnteriores,alvoIncluir,motivo)).map(l=>l.id);
+    else {
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM "LancamentoFinanceiro" WHERE id IN (${Prisma.join(idsAnteriores)}) ORDER BY id FOR UPDATE`);
+      if(alvoIncluir!==0)throw new ErroFatura("A soma das despesas deve ser igual ao valor do item.");
+    }
+    const atuais=await tx.lancamentoFinanceiro.findMany({where:{id:{in:idsAnteriores}},include:{movimentacaoBancaria:true,vinculoExtrato:true,notaFiscalItemLancamento:true,notaFiscalServicoLancamento:true}});
+    if(atuais.length!==idsAnteriores.length||atuais.some(l=>l.itemFaturaId!==item.id||l.status==="CANCELADO"||l.pedidoVendaId||l.movimentacaoBancaria||l.vinculoExtrato)||manter.some(m=>atuais.find(l=>l.id===m.id)?.updatedAt.toISOString()!==m.versao))throw new ErroFatura("Despesa do item alterada ou com baixa independente. Atualize e confira.");
+    const redimensionadas=manter.flatMap(m=>{const l=atuais.find(a=>a.id===m.id)!;return m.valor!==undefined&&dinheiro(m.valor)!==centavos(l.valor)?[{l,valor:m.valor}]:[];});
+    if(redimensionadas.some(({l})=>l.tipo!=="DESPESA"||l.notaFiscalItemLancamento||l.notaFiscalServicoLancamento||l.origemMovimentacaoEstoqueId||l.origemEntradaAvulsaCompraId||l.recorrenciaGrupoId))throw new ErroFatura("Só é possível alterar o valor de despesa sem nota, estoque ou recorrência de origem.");
+    if(redimensionadas.length)await exigirDespesaSemCustoEntrega(tx,{id:{in:redimensionadas.map(r=>r.l.id)}});
+    const soltas=atuais.filter(l=>!manter.some(m=>m.id===l.id));
+    if(!soltas.length&&!incluidas.length&&!redimensionadas.length)throw new ErroFatura("Nada a recompor: a composição informada é a atual.");
+    if(soltas.length)await tx.lancamentoFinanceiro.updateMany({where:{id:{in:soltas.map(l=>l.id)}},data:{itemFaturaId:null,status:"PENDENTE",dataPagamento:null}});
+    for(const r of redimensionadas)await tx.lancamentoFinanceiro.update({where:{id:r.l.id},data:{valor:decimal(dinheiro(r.valor))}});
+    if(incluidas.length){
+      const vinculadas=await tx.lancamentoFinanceiro.updateMany({where:{id:{in:incluidas},itemFaturaId:null,status:"PENDENTE"},data:{itemFaturaId:item.id,cartaoCreditoId:f.cartaoId}});
+      if(vinculadas.count!==incluidas.length)throw new ErroFatura("Despesa alterada, já paga ou vinculada. Atualize e confira.");
+    }
+    await tx.itemFaturaCartao.update({where:{id:item.id},data:{revisado:true,estado:"VINCULADO"}});
+    await liquidar(tx,faturaId);
+    const resumo=await atualizarResumo(tx,faturaId);
+    if(resumo.diferenca||resumo.pendencias)throw new ErroFatura("A recomposição deixaria a fatura com diferença ou pendência.");
+    const depois={mantidas:manter.map(m=>m.id),soltas:soltas.map(l=>l.id),incluidas,redimensionadas:redimensionadas.map(r=>({id:r.l.id,de:r.l.valor.toFixed(2),para:r.valor}))};
+    await auditarFatura(tx,autor,"ITEM_RECOMPOSTO",item.id,faturaId,atuais.map(l=>({id:l.id,valor:l.valor.toFixed(2),status:l.status})),depois,motivo);
+    for(const r of redimensionadas)await registrarAtividade(tx,{userId:autor.id,nome:autor.nome},{modulo:"financeiro",recurso:"financeiro.movimentacoes",acao:"EDICAO",entidade:"LancamentoFinanceiro",entidadeId:r.l.id,resumo:"Valor de despesa ajustado na recomposição de item de fatura.",categoria:"CRITICA",antes:{valor:r.l.valor.toFixed(2)},depois:{valor:r.valor,motivo}});
+    return {ok:true as const, ...depois};
   },opcoes);
 }
 

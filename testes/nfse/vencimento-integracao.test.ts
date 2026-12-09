@@ -100,6 +100,28 @@ describe.skipIf(process.env.NFSE_VENCIMENTO_BANCO_TESTE !== "1")("vencimento NFS
     expect(await estado.prisma.notaFiscalServicoLancamento.count({ where: { notaFiscalServicoId: notaLegadaId } })).toBe(0);
   });
 
+  it("lançar a nota mensal vincula a despesa recorrente pendente do mês em vez de criar outra", async () => {
+    const recorrente = (mes: string, valor = "100.00") => estado.prisma.lancamentoFinanceiro.create({ data: { tipo: "DESPESA", descricao: "Serviço recorrente sintético", valor, categoriaId: "despesa-nfse-teste", dataCompetencia: new Date(mes + "-03T12:00:00.000Z"), dataVencimento: new Date(mes + "-15T12:00:00.000Z"), recorrenciaGrupoId: "grupo-recorrente-sintetico" } });
+    const [novembro, dezembro] = [await recorrente("2031-11"), await recorrente("2031-12")];
+    const aceitar = async () => { const nota = await criarNota(); expect(await decidirNfse({ nfseId: nota.id, decisao: "ACEITAR", autorNome: "Operador sintético" })).toEqual({ ok: true }); return nota; };
+    const primeira = await aceitar();
+    const antes = await estado.prisma.lancamentoFinanceiro.count();
+    expect(await lancarNfse({ ...lancamentoTeste(primeira.id), dataVencimento: "2031-11-20" })).toEqual({ ok: true, vinculadaARecorrenteId: novembro.id });
+    expect(await estado.prisma.lancamentoFinanceiro.count()).toBe(antes);
+    expect(await estado.prisma.notaFiscalServicoLancamento.findMany({ where: { notaFiscalServicoId: primeira.id }, select: { lancamentoFinanceiroId: true } })).toEqual([{ lancamentoFinanceiroId: novembro.id }]);
+    expect((await estado.prisma.notaFiscalServico.findUniqueOrThrow({ where: { id: primeira.id } })).status).toBe("LANCADA");
+    expect(await estado.prisma.lancamentoFinanceiro.findUniqueOrThrow({ where: { id: novembro.id }, select: { descricao: true, status: true, recorrenciaGrupoId: true } })).toEqual({ descricao: "Serviço recorrente sintético", status: "PENDENTE", recorrenciaGrupoId: "grupo-recorrente-sintetico" });
+    // Segunda nota no mesmo mês: a recorrente já tem nota, então cria despesa própria.
+    const segunda = await aceitar();
+    expect(await lancarNfse({ ...lancamentoTeste(segunda.id), dataVencimento: "2031-11-25" })).toEqual({ ok: true });
+    expect(await estado.prisma.lancamentoFinanceiro.count()).toBe(antes + 1);
+    // Duas candidatas no mês: não escolhe sozinha.
+    await recorrente("2031-12");
+    const terceira = await aceitar();
+    expect(await lancarNfse({ ...lancamentoTeste(terceira.id), dataVencimento: "2031-12-10" })).toEqual({ ok: true });
+    expect(await estado.prisma.notaFiscalServicoLancamento.count({ where: { lancamentoFinanceiroId: dezembro.id } })).toBe(0);
+  });
+
   it("persiste o dia civil inclusive em ano bissexto, sem financeiro ou mudança da competência", async () => {
     const nota = await criarNota();
     const lancamentosAntes = await estado.prisma.lancamentoFinanceiro.count();

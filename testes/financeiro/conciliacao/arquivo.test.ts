@@ -33,6 +33,11 @@ describe("leitura de OFX e CSV", () => {
   it("explica quando o arquivo contém apenas Saldo do dia", () => {
     expect(() => lerArquivoExtrato('Data;Descrição;Valor\n11/09/2026;Saldo do dia;1.000,00', "banco.csv", mapaCsvTeste)).toThrow(/apenas linhas informativas/);
   });
+  it("ignora Saldo total disponível do Itaú mesmo sem a palavra dia", () => {
+    const r = lerArquivoExtrato('Data;Descrição;Valor\n11/09/2026;SALDO TOTAL DISPONÍVEL;1.000,00\n11/09/2026;SALDO TOTAL DISPON;1.000,00\n11/09/2026;PIX;-10,00', "banco.csv", mapaCsvTeste);
+    expect(r.linhasSaldoIgnoradas).toBe(2);
+    expect(r.linhas).toHaveLength(1);
+  });
   it("não confunde outras descrições que apenas mencionam saldo", () => {
     expect(lerArquivoExtrato('Data;Descrição;Valor\n11/09/2026;Transferência para recompor saldo;-10,00', "banco.csv", mapaCsvTeste).linhas).toHaveLength(1);
   });
