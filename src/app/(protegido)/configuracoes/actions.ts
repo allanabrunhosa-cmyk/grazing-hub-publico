@@ -13,6 +13,8 @@ import { normalizarEnderecoEmpresa } from "@/lib/configuracao-loja-endereco";
 import { autorEntregas } from "@/lib/vendas/entregas";
 import { historico } from "@/lib/vendas/persistencia";
 import { Prisma } from "@/generated/prisma/client";
+import { ErroPedidoVenda } from "@/lib/vendas/pedidos-dominio";
+import { salvarReceitaPedidos } from "@/lib/vendas/pedidos-receita";
 
 export async function buscarCepLojaAction(cep: string) {
   await exigirPermissao("configuracoes.loja");
@@ -56,6 +58,20 @@ export async function salvarConfiguracaoLojaAction(_prevState: unknown, formData
   revalidatePath("/configuracoes/empresa");
   revalidatePath("/vendas/area-entrega");
   return { ok: true };
+}
+
+/** Liga/desliga a receita dos pedidos. O serviço exige Administrador e audita a troca. */
+export async function salvarReceitaPedidosAction(gerarReceita: boolean, cancelarPendentes: boolean, versao: number, chave: string) {
+  const sessao = await exigirPermissao("configuracoes.loja", "editar");
+  try {
+    const salvo = await salvarReceitaPedidos(gerarReceita, cancelarPendentes, versao, chave, sessao);
+    revalidatePath("/configuracoes/empresa");
+    revalidatePath("/vendas/pedidos", "layout");
+    revalidatePath("/financeiro", "layout");
+    return { ok: true as const, ...salvo };
+  } catch (erro) {
+    return { erro: erro instanceof ErroPedidoVenda ? erro.message : "Não foi possível salvar a configuração. Atualize a página antes de tentar novamente." };
+  }
 }
 
 export type ResultadoCertificado =

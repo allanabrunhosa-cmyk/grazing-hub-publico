@@ -44,6 +44,7 @@ import { condicaoDoPagamento } from "./pedidos-condicao";
 import { taxaRecebimentoPix } from "./pedidos-taxa-recebimento";
 import { ehPedidoHistorico, ORIGEM_HISTORICA } from "./historico-dominio";
 import { revisarObrigacoesPedido } from "./pedidos-revisao-financeira";
+import { marcarPedidoSemReceita, pedidosGeramReceita } from "./pedidos-receita";
 import { mensagemAlteracaoComercialPedido, validarInformacoesPedido, type InformacoesPedidoEntrada } from "./pedidos-edicao";
 import { validarMotivoCancelamento, validarResponsavelCancelamento } from "./cancelamento-pedido-dominio";
 import { ajusteDevolucaoExecucao, materialDestinado, quantidadeExecucao } from "./pedidos-execucao-dominio";
@@ -549,9 +550,12 @@ export async function confirmarPedido(pedidoId: unknown, versaoAtual: unknown, o
     const entrega = await validarFretePedido(tx, d, dinheiro(calculado.subtotal).minus(calculado.desconto).toFixed(2), sessao, undefined, embalagensDosItens(calculado.itens), slotsDosItens(calculado.itens));
     calculado.frete = entrega.frete; calculado.total = limite(dinheiro(calculado.subtotal).minus(calculado.desconto).plus(entrega.frete).plus(calculado.outrosCustos), "Total do pedido").toFixed(2);
     if (pedido.modoFinanceiro === "EXTERNO" && condicao) throw new ErroPedidoVenda("Financeiro controlado externamente. Confirme sem condição financeira no HUB.");
-    let condicaoEfetiva = condicao && dataCompra ? { ...condicao, dataCompetencia: dataCompra } : condicao;
+    // Chave "Pedidos geram receita" desligada: confirma sem título, crédito ou cobrança no HUB.
+    const semReceita = pedido.modoFinanceiro === "HUB" && !await pedidosGeramReceita(tx);
+    if (semReceita && Number(condicao?.creditoUtilizado ?? 0) > 0) throw new ErroPedidoVenda("Crédito do cliente não pode ser usado enquanto pedidos não geram receita no financeiro.");
+    let condicaoEfetiva = semReceita ? undefined : condicao && dataCompra ? { ...condicao, dataCompetencia: dataCompra } : condicao;
     const confirmadoEm = new Date();
-    if (pedido.versaoFinanceiro === 1) {
+    if (!semReceita && pedido.versaoFinanceiro === 1) {
       // A categoria de receita é a do canal de venda; a interface não a escolhe por pedido.
       const canal = await tx.canalVenda.findUnique({ where: { id: calculado.canalId }, select: { nome: true, categoriaReceitaId: true } });
       if (!canal?.categoriaReceitaId) throw new ErroPedidoVenda(`Defina a categoria de receita do canal ${canal?.nome ?? "do pedido"} em Canais de venda antes de confirmar.`);
@@ -572,7 +576,7 @@ export async function confirmarPedido(pedidoId: unknown, versaoAtual: unknown, o
         if (parcela.forma.tipo === "BOLETO") exigirVencimentoBoletoCliente(regras, { ...pedido, previsaoData: calculado.previsaoData }, parcela.vencimento);
       }
       if (regras.limiteCreditoAberto !== null) exigirLimiteCreditoCliente(regras.limiteCreditoAberto, await saldoAbertoCliente(tx, calculado.clienteId), dinheiro(calculado.total).minus(financeira.credito));
-    } else if (pedido.modoFinanceiro === "HUB") {
+    } else if (pedido.modoFinanceiro === "HUB" && !semReceita) {
       const regras = await regrasClientePedido(tx, calculado.clienteId);
       if (regras.limiteCreditoAberto !== null || regras.formasPagamentoHabilitadas !== null || regras.boletoDiasAposEntrega !== null) throw new ErroPedidoVenda("Defina a condição financeira para conferir as regras de pagamento deste cliente.");
     }
@@ -584,6 +588,7 @@ export async function confirmarPedido(pedidoId: unknown, versaoAtual: unknown, o
     const atualizado = await tx.pedidoVenda.updateMany({ where: { id, versao: versaoPedido, status: "RASCUNHO" }, data: { ...Object.fromEntries(Object.entries(calculado).filter(([k]) => k !== "itens")), entregaSnapshot: entrega.snapshot, status: "CONFIRMADO", confirmadoEm, rascunho: Prisma.DbNull, versao: { increment: 1 } } });
     exigirAtualizado(atualizado.count);
     await tx.itemPedidoVenda.createMany({ data: calculado.itens.map(i => ({ ...i, pedidoId: id, versaoPedido: versaoPedido + 1 })) });
+    if (semReceita) await marcarPedidoSemReceita(tx, id, resumo, autor, { total: calculado.total, origem: "CONFIRMACAO" });
     if (financeira) {
       const comprador = calculado.compradorSnapshot as { nome: string };
       for (const [indice, parcela] of financeira.parcelas.entries()) await tx.lancamentoFinanceiro.create({ data: {

@@ -50,4 +50,6 @@ Validar proporcionalmente pelos [níveis A/B/C](../contexto/testes.md).
 
 ## Endereço da empresa como origem de Entregas — 03/10/2026
 
+Dados da empresa também exibe o cartão Receita dos pedidos (`configuracoes/receita-pedidos-card.tsx`), com edição explícita em diálogo no padrão de `ConfigurarEstoqueGestor`; regras em [Financeiro](financeiro.md#chave-pedidos-geram-receita--08122026).
+
 Dados da empresa reutiliza `CamposEnderecoPedido` com país oculto e complemento opcional; CEP preenche os campos postais e não grava ao perder foco. `ConfiguracaoLoja.enderecoEstruturado` é JSON aditivo validado no servidor; o texto legado permanece disponível até completar o endereço. Salvar exige `configuracoes.loja`, revalidação transacional de sessão/perfil, trava `entregas-config` e auditoria `LOJA`; uma mudança no endereço estruturado incrementa `versaoEntregas` para invalidar recibos. Não alterar certificado ou endereços reais para testar.

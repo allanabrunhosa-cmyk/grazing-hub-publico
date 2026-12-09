@@ -512,6 +512,7 @@ Configuração e simulador somente em Vendas & Pedidos → Configurações → E
 ## Pedidos, produção e agenda
 
 - [Execução](../features/pedidos/EXECUCAO.md) e [contratos](../features/pedidos/ARQUITETURA.md) registram evidências e limites. Novos pedidos operacionais usam modo imutável `EXTERNO`: sem título, cobrança, caixa, crédito, devolução ou emissão no HUB. Pedidos anteriores permanecem `HUB`; M2 conserva suas validações e restrições de ativação.
+- A chave "Pedidos geram receita" (Configurações › Dados da empresa, só Administrador) decide na confirmação se o pedido `HUB` cria títulos; desligada, o pedido fica marcado `RECEITA_NAO_GERADA` e mostra o aviso em Pagamento e no editor. Regras e caminhos em [Financeiro](financeiro.md#chave-pedidos-geram-receita--08122026).
 - `src/lib/vendas/pedidos.ts` calcula valores no servidor e fotografa comprador, destinatário, itens e escolhas; revisão explícita preserva antes/depois. Produto usado não pode ser excluído fisicamente. Referência externa usa origem + estabelecimento + pedido, com unicidade no banco.
 - Revisões após preparo usam `pedidos-revisao-operacional.ts`: preservam o ID da
   execução compatível e registram `OPERACAO_REVISAO` quando quantidade executada

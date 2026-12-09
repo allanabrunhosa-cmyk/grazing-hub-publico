@@ -4,11 +4,14 @@ import { prisma } from "@/lib/prisma";
 
 import { DadosLojaForm } from "@/app/(protegido)/configuracoes/dados-loja-form";
 import { validarEnderecoEntrega } from "@/lib/vendas/entregas-dominio";
+import { ReceitaPedidosCard } from "@/app/(protegido)/configuracoes/receita-pedidos-card";
+import { consultarReceitaPedidos } from "@/lib/vendas/pedidos-receita";
 
 export default async function ConfiguracoesPage() {
-  await exigirPermissao("configuracoes.loja");
+  const sessao = await exigirPermissao("configuracoes.loja");
 
   const config = await prisma.configuracaoLoja.findUnique({ where: { id: "singleton" } });
+  const receitaPedidos = await consultarReceitaPedidos(sessao);
 
   return (
     <div className="mx-auto max-w-4xl space-y-1">
@@ -24,6 +27,7 @@ export default async function ConfiguracoesPage() {
             emailContato: config?.emailContato ?? "",
           }}
         />
+        <ReceitaPedidosCard configuracao={receitaPedidos} />
       </div>
     </div>
   );

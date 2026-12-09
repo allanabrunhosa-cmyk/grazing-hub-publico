@@ -55,6 +55,33 @@ tabela fica fixo: a rolagem vertical é interna ao contêiner, limitado pela alt
 Regressão: `fechamento-caixa-interface.test.tsx` e `fechamento-caixa-banco.test.ts`
 (`FECHAMENTO_BANCO_TESTE`); prévia `testes/visual/fluxo-mensal.html?fechado`.
 
+## Chave "Pedidos geram receita" — 08/12/2026
+
+Enquanto a receita é lançada manualmente em Movimentações, o Administrador pode desligar
+a geração de receita por pedidos em Configurações › Dados da empresa (cartão Receita dos
+pedidos). A chave fica em `ConfiguracaoLoja.pedidosLiberacao` (`gerarReceita`,
+`versaoGerarReceita`), sem migration; ausente significa ligada. Leitura e troca estão em
+`src/lib/vendas/pedidos-receita.ts`; política pura em `pedidos-receita-dominio.ts`.
+
+- Desligada, `confirmarPedido` (interface e MCP `pedidos_confirmar`) não cria título, não
+  aplica crédito do cliente nem exige categoria de receita do canal; `projetarFinanceiro` e
+  `gerarTitulosIfood` não projetam títulos do iFood. Como não existe `LancamentoFinanceiro`,
+  DRE, Fluxo de Caixa, Movimentações, conciliação e consultas MCP não precisam de filtro.
+- O pedido recebe `HistoricoFinanceiroPedido` do tipo `RECEITA_NAO_GERADA`. A marca é
+  definitiva: religar vale só para confirmações seguintes, sem receita retroativa, para
+  não duplicar o lançamento manual. Orçamento confirmado após religar gera receita.
+- Recebimento, boleto, captura/repasse, crédito e devolução financeira dependem de título
+  e ficam indisponíveis nesses pedidos; preparo, estoque, entrega, cancelamento e nota
+  fiscal não mudam. Pedidos `EXTERNO` continuam com seu contrato próprio.
+- Ao desligar, o Administrador pode escolher cancelar as receitas **pendentes** de pedidos
+  já confirmados. Baixadas nunca mudam; pendentes com cartão capturado ou boleto emitido
+  são preservadas e informadas. Cada pedido recebe `RECEITA_CANCELADA_CONFIGURACAO`.
+- A troca exige perfil de sistema Administrador no servidor (além de `configuracoes.loja`
+  editar na action), versão otimista, chave idempotente e auditoria em
+  `HistoricoCadastroVenda` (entidade `PEDIDOS_RECEITA`, com os títulos cancelados).
+- Testes: `testes/vendas/pedidos-receita-integracao.test.ts` (`PEDIDOS_BANCO_TESTE`),
+  `pedidos-receita-interface.test.tsx` e `testes/ifood/receita-desligada.test.ts`.
+
 ## Títulos e taxas de Pedidos em Movimentações — 24/11/2026
 
 Esta seção substitui as regras anteriores deste guia sobre baixa de títulos de Pedido.

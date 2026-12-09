@@ -6,6 +6,7 @@ import { ErroIfood, objeto } from "./dominio";
 import type { PedidoAdaptado } from "./adaptador";
 import { validarFinanceiroConfigIfood, vencimentoPrevistoIfood } from "./financeiro-config";
 import { diaNoFuso } from "@/lib/vendas/pedidos-agenda-dominio";
+import { marcarPedidoSemReceita, pedidoMarcadoSemReceita, pedidosGeramReceita } from "@/lib/vendas/pedidos-receita";
 
 export function obrigacoesFinanceirasIfood(remoto: PedidoAdaptado) {
   const v = remoto.valores;
@@ -44,6 +45,15 @@ export async function projetarFinanceiro(tx: Prisma.TransactionClient, pedidoId:
     return null;
   }
   if (!p.confirmadoEm) return "Aguardando confirmação comercial do iFood";
+  // Chave "Pedidos geram receita" desligada: o pedido fica marcado e nunca é projetado depois.
+  if (await pedidoMarcadoSemReceita(tx, pedidoId)) return null;
+  if (!await pedidosGeramReceita(tx)) {
+    const responsavel = await tx.pedidoIfood.findUnique({ where: { pedidoId }, select: { loja: { select: { integracao: { select: { criadoPorId: true } } } } } });
+    const autor = responsavel ? await tx.usuario.findUnique({ where: { id: responsavel.loja.integracao.criadoPorId }, select: { id: true } }) : null;
+    if (!autor) return "Responsável pela integração indisponível no cadastro";
+    await marcarPedidoSemReceita(tx, pedidoId, p.hashCriacao, { userId: autor.id, nome: "Integração iFood" }, { total: p.total.toFixed(2), origem: "IFOOD" });
+    return null;
+  }
   if (remoto.pendencias.length) return "Conferir divergências do pedido antes da projeção financeira";
   const composicao = obrigacoesFinanceirasIfood(remoto);
   if (composicao.pendencia) return composicao.pendencia;
@@ -70,6 +80,7 @@ export async function projetarFinanceiro(tx: Prisma.TransactionClient, pedidoId:
 
 export async function gerarTitulosIfood(tx: Prisma.TransactionClient, pedidoId: string, remoto: PedidoAdaptado, vencimento: Date, autor: { id: string; nome: string }, formas: Record<string, string>, vencimentoPrevisto = false) {
   await exigirEfeitoOperacional(tx, pedidoId);
+  if (await pedidoMarcadoSemReceita(tx, pedidoId) || !await pedidosGeramReceita(tx)) throw new ErroIfood("Pedidos não geram receita no financeiro: a opção está desligada ou estava desligada na confirmação deste pedido.");
   if (process.env.NODE_ENV === "production") {
     const vinculo = await tx.pedidoIfood.findUnique({ where: { pedidoId }, select: { loja: { select: { ambiente: true } } } });
     if (vinculo?.loja.ambiente === "TESTE") throw new ErroIfood("Pedido de teste não gera lançamentos na carteira operacional.");

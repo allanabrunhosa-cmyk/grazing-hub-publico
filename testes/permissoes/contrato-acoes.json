@@ -318,6 +318,13 @@
   },
   {
     "arquivo": "src/app/(protegido)/configuracoes/actions.ts",
+    "funcao": "salvarReceitaPedidosAction",
+    "recurso": "configuracoes.loja",
+    "acao": "editar",
+    "argumentos": [false, false, 0, "chave-ficticia"]
+  },
+  {
+    "arquivo": "src/app/(protegido)/configuracoes/actions.ts",
     "funcao": "uploadCertificadoAction",
     "recurso": "configuracoes.certificado",
     "acao": "editar"
