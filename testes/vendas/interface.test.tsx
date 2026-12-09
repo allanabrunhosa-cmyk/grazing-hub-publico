@@ -483,10 +483,11 @@ describe("Complementos e escopo da pausa", () => {
     const complemento = { ...catalogo.produtos[0], id: "copa", nome: "Copa sintética", classificacoes: ["COMPLEMENTO" as const], grupos: [], categorias: ["interna"] };
     const dados = { ...catalogo, categorias: [...catalogo.categorias, { id: "interna", nome: "Charcutaria", escopo: "COMPLEMENTO" as const, cor: "verde" as const, versao: 1, ativo: true, ordem: 1, produtos: [] }], produtos: [...catalogo.produtos, complemento], grupos: [{ ...catalogo.grupos[0], opcoes: [{ ...catalogo.grupos[0].opcoes[0], produtoId: "copa" }] }] };
     render(<CatalogoVenda dados={dados} adicionar editar adicionarComplemento editarComplemento />);
-    expect(screen.getByRole("columnheader", { name: "Tipo" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Nesta categoria" })).toBeTruthy();
     const linha = screen.getByRole("button", { name: "Editar Copa sintética" }).closest("tr")!;
-    expect(within(linha).getByText("Composição").closest("[data-slot]")?.getAttribute("data-slot")).toBe("badge");
-    expect(screen.getByRole("heading", { name: /Escolhas de queijo/ })).toBeTruthy();
+    expect(within(linha).queryByText("Composição")).toBeNull();
+    const tituloCategoria = screen.getByRole("heading", { name: /Escolhas de queijo/ });
+    expect(within(tituloCategoria).getByText("Composição").closest("[data-slot]")?.getAttribute("data-slot")).toBe("badge");
     expect(screen.queryByRole("combobox", { name: /Classificação dos/ })).toBeNull();
     const u = userEvent.setup(); await u.click(screen.getByRole("button", { name: "Editar Copa sintética" }));
     await u.click(screen.getByRole("tab", { name: "Disponibilidade" }));
@@ -514,7 +515,7 @@ describe("Complementos e escopo da pausa", () => {
     const dados = { ...catalogo, produtos: [complemento] };
     sim.salvar.mockResolvedValue({ ok: true, versao: 2 });
     render(<ProvedorAcesso acesso={{ admin: false, permissoes: { "financeiro.custos": ["visualizar"] }, excecoes: {} }}><CatalogoVenda dados={dados} adicionar editar adicionarComplemento editarComplemento /></ProvedorAcesso>);
-    expect(screen.getAllByRole("columnheader").slice(-5).map(v => v.textContent)).toEqual(["Complemento", "Tipo", "Preço", "Status", "Ações"]);
+    expect(screen.getAllByRole("columnheader").slice(-5).map(v => v.textContent)).toEqual(["Complemento", "Nesta categoria", "Preço", "Status", "Ações"]);
     const linha = screen.getByRole("button", { name: "Editar Salame" }).closest("tr")!;
     const celulas = within(linha).getAllByRole("cell");
     expect(within(celulas[3]).getByRole("switch", { name: "Status de Salame" })).toBeTruthy();
