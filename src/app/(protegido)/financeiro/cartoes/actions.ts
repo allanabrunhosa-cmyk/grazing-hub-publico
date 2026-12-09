@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { exigirPermissao } from "@/lib/permissoes/servidor";
-import { compensarItensFatura,desfazerCompensacaoFatura,concluirDespesasFatura,corrigirCartaoDespesa,ajustarItem, cancelarFatura, classificarItens, selecionarExtratoFatura, conciliarFatura, consultarCorrespondencias, desconciliarFatura, identificarDadosFatura, importarFatura, prepararImportacao, vincularItem, type ClassificacaoFatura } from "@/lib/financeiro/faturas/servico";
+import { compensarItensFatura,desfazerCompensacaoFatura,concluirDespesasFatura,corrigirCartaoDespesa,ajustarItem, cancelarFatura, classificarItens, selecionarExtratoFatura, conciliarFatura, consultarCorrespondencias, desconciliarFatura, identificarDadosFatura, importarFatura, prepararImportacao, vincularItem, recomporItem, type ClassificacaoFatura } from "@/lib/financeiro/faturas/servico";
 import { salvarRegra, type EntradaRegra } from "@/lib/financeiro/faturas/regras";
 import { ErroFatura } from "@/lib/financeiro/faturas/dominio";
 import { SenhaPdfNecessaria } from "@/lib/financeiro/faturas/arquivo";
@@ -38,6 +38,11 @@ export async function vincularFaturaAction(id:string,versao:number,item:string,e
   const sessao=await exigirPermissao("financeiro.faturas","editar");
   await exigirPermissao("financeiro.movimentacoes","visualizar");
   return executar("vinculo",()=>vincularItem(id,versao,item,entrada,sessao));
+}
+export async function recomporItemFaturaAction(id:string,versao:number,item:string,entrada:Parameters<typeof recomporItem>[3]){
+  const sessao=await exigirPermissao("financeiro.faturas","editar");
+  await exigirPermissao("financeiro.movimentacoes","editar");
+  return executar("recomposicao",()=>recomporItem(id,versao,item,entrada,sessao));
 }
 export async function concluirDespesasFaturaAction(id:string,versao:number){
   const sessao=await exigirPermissao("financeiro.faturas","editar");

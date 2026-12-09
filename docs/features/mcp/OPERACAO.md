@@ -416,6 +416,14 @@ caminho: o cliente recebe o motivo que a tela mostraria, não mais `indisponivel
 motivou: composição com unidade diferente da do insumo ao salvar um complemento.
 A assinatura da prévia ignora `AtividadeUsuario` e serializa `BigInt` (`previa.ts`).
 
+Recompor item de fatura — desde 08/12/2026: `faturas_recompor_item` recebe `id`/`versao` da
+fatura, `itemId`, `manter` (despesas atuais do item, com `versao` = `revisao` e `valor`
+opcional para redimensionar despesa sem origem), `incluir` (despesas pendentes) e `motivo`.
+Serve para item já vinculado, inclusive em fatura paga; `faturas_vincular` com `substituir`
+continua exigindo que todas as despesas enviadas estejam pendentes. Escopo próprio
+(`hub:v2:faturas_recompor_item`): conexões existentes precisam ser reautorizadas. Fora da
+autoaprovação. `extrato_consultar` omite linhas informativas de saldo não conciliadas.
+
 Revisão de lançamento — desde 08/12/2026: `financeiro_atualizar_lancamento`,
 `financeiro_excluir_lancamento`, `extrato_conciliar` (`lancamentos[].versao`),
 `faturas_vincular`, `faturas_corrigir_cartao` (`revisaoLancamento`),

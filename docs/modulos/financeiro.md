@@ -1,5 +1,27 @@
 # Financeiro
 
+## Recompor item de fatura paga, NFS-e recorrente e linhas de saldo — 08/12/2026
+
+- `recomporItem` (`src/lib/financeiro/faturas/servico.ts`; ação `recomporItemFaturaAction`; MCP
+  `faturas_recompor_item`) troca a composição de um item já vinculado, inclusive em fatura
+  CONCILIADA: mantém parte das despesas atuais, solta as demais (voltam a pendentes, sem
+  baixa) e inclui despesas pendentes. A soma tem de fechar com o valor do item; total,
+  pagamento, movimentação bancária e linha do extrato não mudam, e as liquidações são
+  refeitas por `liquidar`. Exige motivo, `financeiro.faturas/editar`,
+  `financeiro.movimentacoes/editar`, `financeiro.baixas/editar` quando há pagamento e caixa
+  aberto na data do pagamento. Grava `HistoricoCartao` `ITEM_RECOMPOSTO`.
+- Só despesa sem origem (sem NF-e, NFS-e, estoque, entrada avulsa, recorrência ou custo de
+  entrega) pode ter o valor alterado na recomposição; cada ajuste grava `AtividadeUsuario`.
+- As despesas incluídas passam pela mesma validação do vínculo comum
+  (`prepararDespesasParaVinculo`): parcela de NF-e inteira e correção de cartão/forma de
+  pagamento na parcela da nota.
+- `lancarNfse` (`src/lib/nfse/servico.ts`): nota de parcela única, fora do cartão, vincula a
+  despesa recorrente pendente do mesmo mês de vencimento e mesmo valor quando há exatamente
+  uma candidata sem nota (fornecedor igual ou vazio). Caso contrário cria a despesa, como antes.
+- Linhas de saldo do extrato (`ehSaldoDoDia`, agora também "SALDO TOTAL DISPON…") não entram
+  na importação; as antigas ficam no banco como evidência, ocultas na tela e em
+  `extrato_consultar` enquanto não conciliadas. `HistoricoConciliacao` impede apagar a linha.
+
 ## Correção do pagamento ao vincular fatura — 16/11/2026
 
 A seleção manual permite despesas de outro cartão. O vínculo com correção exige

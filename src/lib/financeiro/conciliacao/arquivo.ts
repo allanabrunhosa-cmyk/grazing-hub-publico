@@ -10,7 +10,7 @@ export const LIMITE_ARQUIVO = 2 * 1024 * 1024;
 export function ehSaldoDoDia(descricao: string) {
   const normalizada = descricao.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").replace(/[^a-z0-9]+/g, " ").trim();
   return /^saldo(?: total)?(?: disponivel)?(?: do)? dia(?: |$)/.test(normalizada) ||
-    /^saldo anterior(?:$| \d)/.test(normalizada);
+    /^saldo anterior(?:$| \d)/.test(normalizada) || /^saldo total dispon/.test(normalizada);
 }
 
 export function linhasCsv(texto: string): string[][] {
