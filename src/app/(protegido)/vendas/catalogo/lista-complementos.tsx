@@ -66,19 +66,19 @@ export function ListaComplementos({ dados, adicionar, editar, adicionarComplemen
     const t = c ? tipoComplemento(c.tipo) : null;
     const p = l.produto;
     const precoNaCategoria = l.opcao && p && Number(l.opcao.preco) !== Number(p.preco) ? l.opcao.preco : null;
-    const celulaTipo = <div className="space-y-1">{t ? <TipoComplementoBadge tipo={t} /> : <span className="text-xs text-muted-foreground">Sem categoria</span>}
+    const celulaTipo = <div className="space-y-0.5">{t ? <TipoComplementoBadge tipo={t} /> : <span className="text-xs text-muted-foreground">Sem categoria</span>}
       {precoNaCategoria != null && <p className="text-xs text-muted-foreground">Nesta categoria: {moeda(precoNaCategoria)}</p>}
       {l.opcao && !l.opcao.ativo && <p className="text-xs text-muted-foreground">Pausado nesta categoria</p>}</div>;
     if (!p) return <TableRow key={l.chave} className="border-b last:border-0">
-      <TableCell className="px-4 py-3"><div className="flex items-center gap-3 pl-7"><span className="flex size-20 shrink-0 items-center justify-center rounded-xl bg-muted"><Package className="size-7 text-muted-foreground" /></span><span className="min-w-0"><span className="block font-semibold">{l.nome}</span><span className="mt-1 block text-xs text-muted-foreground">Sem cadastro próprio. Edite pela categoria.</span></span></div></TableCell>
-      <TableCell data-tipo className="px-3 py-3">{celulaTipo}</TableCell>
-      <TableCell data-preco className="py-3 pl-3 pr-6 align-middle tabular-nums">{moeda(l.opcao!.preco)}</TableCell>
-      <TableCell data-status className="px-3 py-3"><Situacao ativo={l.ativo} /></TableCell>
-      <TableCell data-acoes className="px-3 py-3" />
+      <TableCell className="px-4 py-1.5"><div className="flex items-center gap-3 pl-7"><span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted"><Package className="size-5 text-muted-foreground" /></span><span className="min-w-0"><span className="block font-semibold">{l.nome}</span><span className="block text-xs text-muted-foreground">Sem cadastro próprio. Edite pela categoria.</span></span></div></TableCell>
+      <TableCell data-tipo className="px-3 py-1.5">{celulaTipo}</TableCell>
+      <TableCell data-preco className="py-1.5 pl-3 pr-6 align-middle tabular-nums">{moeda(l.opcao!.preco)}</TableCell>
+      <TableCell data-status className="px-3 py-1.5"><Situacao ativo={l.ativo} /></TableCell>
+      <TableCell data-acoes className="px-3 py-1.5" />
     </TableRow>;
     const cadastroComplemento = ehComplemento(p);
     const aberto = abertos.includes(l.chave);
-    return <LinhaProduto key={l.chave} produto={p} dados={dados} aberto={aberto} alternar={() => alternar(l.chave)} idDetalhes={`detalhes-${l.chave}`} complemento={cadastroComplemento} tipo={celulaTipo}
+    return <LinhaProduto key={l.chave} produto={p} dados={dados} aberto={aberto} alternar={() => alternar(l.chave)} idDetalhes={`detalhes-${l.chave}`} complemento={cadastroComplemento} compacta tipo={celulaTipo}
       editarPreco={editarComplemento && cadastroComplemento}
       status={<StatusCadastroVenda tipo="PRODUTO" id={p.id} versao={p.versao} ativo={p.ativo} nome={p.nome} editar={editarComplemento && cadastroComplemento} />}
       acoes={editarComplemento && cadastroComplemento ? <><Button aria-label={"Editar " + p.nome} onClick={() => setComplemento(structuredClone(p))} variant="editar" size="icon-sm" /><BotaoExcluirVenda tipo="PRODUTO" id={p.id} versao={p.versao} nome={p.nome} aviso="Retire o complemento das categorias antes de excluir." /></> : !cadastroComplemento ? <span className="text-xs text-muted-foreground">Edite em Produtos</span> : null} />;
@@ -86,7 +86,7 @@ export function ListaComplementos({ dados, adicionar, editar, adicionarComplemen
   function tabela(linhas: Linha[], c?: Categoria) {
     return <div className="overflow-x-auto rounded-2xl border bg-card">
       <Table className="produtos-catalogo w-full min-w-[812px] text-sm"><colgroup><col /><col style={{ width: 176 }} /><col style={{ width: 208 }} /><col style={{ width: 128 }} /><col style={{ width: 176 }} /></colgroup>
-        <TableHeader className="border-b bg-muted/30 text-left text-xs text-muted-foreground"><TableRow><TableHead className="px-4 py-3 font-medium">Complemento</TableHead><TableHead className="px-3 py-3 font-medium">Tipo</TableHead><TableHead className="px-3 py-3 font-medium">Preço</TableHead><TableHead className="px-3 py-3 font-medium">Status</TableHead><TableHead className="px-3 py-3 text-right font-medium">Ações</TableHead></TableRow></TableHeader>
+        <TableHeader className="border-b bg-muted/30 text-left text-xs text-muted-foreground"><TableRow><TableHead className="h-9 px-4 py-2 font-medium">Complemento</TableHead><TableHead className="h-9 px-3 py-2 font-medium">Tipo</TableHead><TableHead className="h-9 px-3 py-2 font-medium">Preço</TableHead><TableHead className="h-9 px-3 py-2 font-medium">Status</TableHead><TableHead className="h-9 px-3 py-2 text-right font-medium">Ações</TableHead></TableRow></TableHeader>
         <TableBody>{linhas.map(l => linha(l, c))}</TableBody>
       </Table>
     </div>;
