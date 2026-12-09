@@ -722,6 +722,7 @@
   ,{"arquivo":"src/app/(protegido)/financeiro/cartoes/actions.ts","funcao":"corrigirCartaoDespesaAction","recurso":"financeiro.faturas","acao":"editar"}
   ,{"arquivo":"src/app/(protegido)/financeiro/cartoes/actions.ts","funcao":"correspondenciasFaturaAction","recurso":"financeiro.faturas","acao":"visualizar"}
   ,{"arquivo":"src/app/(protegido)/financeiro/cartoes/actions.ts","funcao":"vincularFaturaAction","recurso":"financeiro.faturas","acao":"editar"}
+  ,{"arquivo":"src/app/(protegido)/financeiro/cartoes/actions.ts","funcao":"recomporItemFaturaAction","recurso":"financeiro.faturas","acao":"editar"}
   ,{"arquivo":"src/app/(protegido)/financeiro/cartoes/actions.ts","funcao":"pagarFaturaAction","recurso":"financeiro.cartoes-pagamentos","acao":"editar"}
   ,{"arquivo":"src/app/(protegido)/financeiro/cartoes/actions.ts","funcao":"desfazerPagamentoFaturaAction","recurso":"financeiro.cartoes-pagamentos","acao":"excluir"}
   ,{"arquivo":"src/app/(protegido)/financeiro/cartoes/actions.ts","funcao":"ajustarItemFaturaAction","recurso":"financeiro.faturas","acao":"editar"}
