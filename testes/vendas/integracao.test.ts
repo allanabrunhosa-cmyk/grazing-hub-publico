@@ -318,6 +318,24 @@ describe.skipIf(process.env.VENDAS_BANCO_TESTE !== "1")("Vendas no PostgreSQL is
     expect(await sim.prisma.opcaoComplementoVenda.count({where:{produtoId:id,ativo:true}})).toBe(0);
     expect(await sim.prisma.movimentacaoEstoque.count()).toBe(0);expect(await sim.prisma.lancamentoFinanceiro.count()).toBe(0);
   });
+  it("item sem cadastro ganha cadastro próprio e o NCM da Opção é gravado pelo complemento", async () => {
+    const gid=await salvarGrupo({id:"",versao:0,nome:"Quantidade sintética",tipo:"OPCAO",minimo:1,maximo:1,repetir:false,ativo:true,opcoes:[{id:"",nome:"40 unidades",preco:"119",produtoId:null,quantidade:"1",ativo:true},{id:"",nome:"80 unidades",preco:"209",produtoId:null,quantidade:"1",ativo:true}]},autor);
+    const [o40,o80]=await sim.prisma.opcaoComplementoVenda.findMany({where:{grupoId:gid},orderBy:{ordem:"asc"}});
+    const id=await salvarProduto({...produto,nome:"40 unidades",classificacao:"COMPLEMENTO",preco:"119",novoVinculoComplemento:{grupoId:gid,opcaoId:o40.id,preco:"119",usarPrecoPadrao:false,ncm:"19059090"}},autor);
+    expect(await sim.prisma.opcaoComplementoVenda.count({where:{grupoId:gid}})).toBe(2);
+    const adotada=await sim.prisma.opcaoComplementoVenda.findUniqueOrThrow({where:{id:o40.id}});
+    expect(adotada).toMatchObject({produtoId:id,ncm:"19059090",ordem:o40.ordem,usarPrecoPadrao:false}); expect(adotada.preco.toString()).toBe("119");
+    await expect(salvarProduto({...produto,nome:"Outro cadastro",classificacao:"COMPLEMENTO",novoVinculoComplemento:{grupoId:gid,opcaoId:o40.id,preco:"1"}},autor)).rejects.toThrow("já tem cadastro próprio");
+    const salvo=await sim.prisma.produtoVenda.findUniqueOrThrow({where:{id},include:{componentes:true}});
+    const entrada={...produto,id,versao:salvo.versao,nome:salvo.nome,classificacao:"COMPLEMENTO",preco:"119",componentes:salvo.componentes.map(c=>({insumoId:c.insumoId,quantidade:c.quantidade.toString(),unidade:c.unidade}))};
+    await expect(salvarProduto({...entrada,ncmOpcoes:[{opcaoId:o80.id,ncm:"19059090"}]},autor)).rejects.toThrow("não pertence");
+    await expect(salvarProduto({...entrada,ncmOpcoes:[{opcaoId:o40.id,ncm:"1905"}]},autor)).rejects.toThrow("8 dígitos");
+    const versaoGrupo=(await sim.prisma.grupoComplementoVenda.findUniqueOrThrow({where:{id:gid}})).versao;
+    await salvarProduto({...entrada,ncmOpcoes:[{opcaoId:o40.id,ncm:"19053100"}]},autor);
+    expect((await sim.prisma.opcaoComplementoVenda.findUniqueOrThrow({where:{id:o40.id}})).ncm).toBe("19053100");
+    expect((await sim.prisma.grupoComplementoVenda.findUniqueOrThrow({where:{id:gid}})).versao).toBe(versaoGrupo+1);
+    expect((await sim.prisma.opcaoComplementoVenda.findUniqueOrThrow({where:{id:o80.id}})).produtoId).toBeNull();
+  });
   it("status altera só situação/versão e protege edição concorrente",async()=>{
     const id=await salvarProduto({...produto,nome:"Status isolado",tempoPreparoMinutos:18},autor);
     const precos=await sim.prisma.precoProdutoVenda.findMany({where:{produtoId:id}});

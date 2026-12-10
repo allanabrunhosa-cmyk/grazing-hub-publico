@@ -100,7 +100,16 @@ export async function salvarProdutoVendaAction(entrada: ProdutoEntrada) {
   const autor = await exigirPermissao("vendas.produtos", entrada?.id ? "editar" : "adicionar");
   if (entrada?.novoVinculoComplemento || entrada?.pausasComplementos?.length) await exigirPermissao("vendas.catalogo", "editar");
   if (entrada?.salvarFiscal) { await exigirPermissao("vendas.fiscal", "editar"); return { erro: "Salve e aplique a configuração na própria aba Fiscal. O salvamento comercial não altera parâmetros fiscais." }; }
-  try { const id = await salvarProduto(entrada, autor, entrada?.salvarFiscal ? { fiscal: entrada.fiscal, revisado: entrada.fiscalRevisado === true, grupoFiscalId: entrada.grupoFiscalId ?? null } : undefined); const avisos = await sincronizarNcmDasOpcoesDoProduto(id, autor); revalidatePath("/vendas", "layout"); atualizarCadastrosFiscais(); return { ok: true as const, id, aviso: avisos.length ? `Produto salvo. Pendências fiscais: ${avisos.join(" ")}` : undefined }; }
+  try {
+    // NCM do complemento em categoria Opção (aba Fiscal): mesma permissão do NCM do item na categoria, conferida no servidor.
+    const ncmInformados = Array.isArray(entrada?.ncmOpcoes) ? entrada.ncmOpcoes : [];
+    const gravados = entrada?.id && ncmInformados.length ? await prisma.opcaoComplementoVenda.findMany({ where: { produtoId: entrada.id, id: { in: ncmInformados.map(o => String(o?.opcaoId)) } }, select: { id: true, ncm: true, grupoId: true } }) : [];
+    const gruposComNcmAlterado = new Set(gravados.filter(g => (ncmInformados.find(o => o?.opcaoId === g.id)?.ncm || null) !== g.ncm).map(g => g.grupoId));
+    if (entrada?.novoVinculoComplemento?.ncm) gruposComNcmAlterado.add(entrada.novoVinculoComplemento.grupoId);
+    if (gruposComNcmAlterado.size && !acessoPermite(autor, "financeiro.fiscal.tributacao", "editar")) throw new ErroCadastroVenda("Alterar o NCM do complemento exige a permissão Fiscal › Aplicar alterações tributárias e NCM.");
+    const id = await salvarProduto(entrada, autor, entrada?.salvarFiscal ? { fiscal: entrada.fiscal, revisado: entrada.fiscalRevisado === true, grupoFiscalId: entrada.grupoFiscalId ?? null } : undefined); const avisos = await sincronizarNcmDasOpcoesDoProduto(id, autor);
+    // O cadastro já foi salvo: falha ao levar o NCM à classificação dos produtos vira aviso.
+    for (const grupoId of gruposComNcmAlterado) { try { avisos.push(...(await sincronizarNcmDoComplementoOpcao(grupoId, autor)).avisos); } catch { avisos.push("Não foi possível levar o NCM do complemento à classificação fiscal dos produtos; confira a ficha fiscal."); } } revalidatePath("/vendas", "layout"); atualizarCadastrosFiscais(); return { ok: true as const, id, aviso: avisos.length ? `Produto salvo. Pendências fiscais: ${avisos.join(" ")}` : undefined }; }
   catch (erro) { return { erro: mensagemErroCadastro(erro) }; }
 }
 export async function organizarCodigosProdutosVendaAction() {
