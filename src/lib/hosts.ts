@@ -10,6 +10,8 @@ export const HOST_ATENDIMENTO = "atendimento.grazinghub.com.br";
 export const CAMINHO_ENTRADA_ATENDIMENTO = "/vendas/atendimento/entrar";
 /** Rota do HUB que leva ao Validades sem novo login; relativa, para valer no host em que a sessão está. */
 export const CAMINHO_ENTRADA_VALIDADES = "/producao/etiquetas/entrar";
+/** Rota do HUB que leva ao Gestor de pedidos sem novo login. Fica fora de /vendas/pedidos, que o middleware encaminha. */
+export const CAMINHO_ENTRADA_PEDIDOS = "/vendas/entrar-pedidos";
 /** Chegada, no endereço dedicado, de quem veio do HUB com um passe de uso único. */
 export const CAMINHO_CHEGADA_HUB = "/entrada-hub";
 export const CAMINHO_PEDIDOS = "/vendas/pedidos";
@@ -35,11 +37,26 @@ export function contextoDoHost(cabecalhos: Pick<Headers, "get">, producao = proc
   };
 }
 
-/** Endereço do Validades correspondente ao host atual: produção fixa; fora dela, o alias local na mesma porta. */
-export function origemEtiquetas(contexto: { host: string; origem: string }) {
-  if (contexto.origem.startsWith("https://")) return `https://${HOST_ETIQUETAS}`;
+/** Endereço dedicado correspondente ao host atual: produção fixa; fora dela, o alias local na mesma porta. */
+export function origemDedicada(contexto: { host: string; origem: string }, destino: "etiquetas" | "pedidos") {
+  if (contexto.origem.startsWith("https://")) return `https://${destino === "pedidos" ? HOST_PEDIDOS : HOST_ETIQUETAS}`;
   const porta = contexto.host.split(":")[1];
-  return `http://validades.localhost${porta ? `:${porta}` : ""}`;
+  return `http://${destino === "pedidos" ? "pedidos" : "validades"}.localhost${porta ? `:${porta}` : ""}`;
+}
+export const origemEtiquetas = (contexto: { host: string; origem: string }) => origemDedicada(contexto, "etiquetas");
+
+/**
+ * Caminho (com consulta) de Pedidos pedido por quem vem do HUB. Só aceita página que o
+ * endereço de Pedidos já serve; qualquer outra coisa vira a entrada do gestor. Nunca
+ * devolve host, protocolo ou fragmento informados pelo cliente.
+ */
+export function destinoPedidosSeguro(valor: unknown) {
+  if (typeof valor !== "string" || valor.length > 2000 || !valor.startsWith(`${CAMINHO_PEDIDOS}`) || valor.includes("\\")) return CAMINHO_PEDIDOS;
+  let url: URL;
+  try { url = new URL(valor, "https://destino.invalid"); } catch { return CAMINHO_PEDIDOS; }
+  if (url.origin !== "https://destino.invalid") return CAMINHO_PEDIDOS;
+  const dentro = url.pathname === CAMINHO_PEDIDOS || url.pathname.startsWith(`${CAMINHO_PEDIDOS}/`);
+  return dentro && caminhoDedicadoPermitido(url.pathname, "pedidos") ? url.pathname + url.search : CAMINHO_PEDIDOS;
 }
 
 export function caminhoPublico(caminho: string) {
@@ -58,6 +75,7 @@ export function caminhoDedicadoPermitido(caminho: string, identidade: Identidade
     || caminho.startsWith(`${CAMINHO_CONECTOR_ETIQUETAS}/`)
     || /^\/api\/etiquetas\/produtos\/[a-zA-Z0-9_-]{1,100}\/(foto|sifs)$/.test(caminho);
   if (identidade !== "pedidos") return false;
+  if (caminho === CAMINHO_CHEGADA_HUB) return true;
   if (caminho === "/api/vendas/clientes/identidade") return true;
   if (/^\/api\/vendas\/fotos\/[a-zA-Z0-9_-]{1,100}$/.test(caminho)) return true;
   if (/^\/api\/fiscal-saida\/[a-zA-Z0-9_-]{1,100}\/arquivo$/.test(caminho)) return true;

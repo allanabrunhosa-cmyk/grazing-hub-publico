@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/session-token";
 import { CAMINHO_RETORNO_APPLE } from "@/lib/login-externo/provedores";
-import { CAMINHO_CHEGADA_HUB, CAMINHO_CONECTOR_ETIQUETAS, CAMINHO_ETIQUETAS, CAMINHO_PEDIDOS, HOST_ETIQUETAS, HOST_ETIQUETAS_LEGADO, HOST_PEDIDOS, caminhoDedicadoPermitido, caminhoPublico, contextoDoHost, recursoEstatico } from "@/lib/hosts";
+import { CAMINHO_CHEGADA_HUB, CAMINHO_ENTRADA_PEDIDOS, CAMINHO_CONECTOR_ETIQUETAS, CAMINHO_ETIQUETAS, CAMINHO_PEDIDOS, HOST_ETIQUETAS, HOST_ETIQUETAS_LEGADO, HOST_PEDIDOS, caminhoDedicadoPermitido, caminhoPublico, contextoDoHost, recursoEstatico } from "@/lib/hosts";
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -62,8 +62,8 @@ export async function middleware(request: NextRequest) {
   }
 
   // Chegada de quem veio do HUB: ainda não há cookie neste endereço. A rota troca o passe
-  // de uso único pela sessão e recusa tudo o mais; só leitura, só no Validades.
-  if (contexto.identidade === "etiquetas" && pathname === CAMINHO_CHEGADA_HUB && ["GET", "HEAD"].includes(request.method)) {
+  // de uso único pela sessão e recusa tudo o mais; só leitura, só nos endereços dedicados.
+  if (contexto.dedicado && pathname === CAMINHO_CHEGADA_HUB && ["GET", "HEAD"].includes(request.method)) {
     const resposta = NextResponse.next();
     resposta.headers.set("Cache-Control", "private, no-store");
     resposta.headers.set("Referrer-Policy", "no-referrer");
@@ -89,7 +89,11 @@ export async function middleware(request: NextRequest) {
     const destinoPedidos = new URL(legado ? CAMINHO_PEDIDOS : pathname, `https://${HOST_PEDIDOS}`);
     destinoPedidos.search = request.nextUrl.search;
     if (legado) destinoPedidos.searchParams.set("modo", pathname.endsWith("/calendario") ? "calendario" : "quadros");
-    const resposta = NextResponse.redirect(destinoPedidos);
+    // Passa pela rota de entrada do HUB, que leva ao endereço de Pedidos sem novo login
+    // e preserva este destino. A origem é a do próprio host, da lista permitida.
+    const entrada = new URL(CAMINHO_ENTRADA_PEDIDOS, contexto.origem);
+    entrada.searchParams.set("destino", destinoPedidos.pathname + destinoPedidos.search);
+    const resposta = NextResponse.redirect(entrada);
     resposta.headers.set("Cache-Control", "private, no-store");
     return resposta;
   }
