@@ -25,6 +25,13 @@ export function cenariosDaOpcao(atuais: Cenario[], opcoes: OpcaoComNcm[], analis
   return mudou ? cenarios : null;
 }
 
+/** A configuração de NCM do produto aceita os cenários desta Opção? Configuração vazia (sem grupos
+ * nem cenários, só a fotografia técnica) equivale a não ter configuração. */
+export function configuracaoAceitaOpcao(cfg: ConfiguracaoNcm | undefined | null, grupoId: string): boolean {
+  if (!cfg || (!cfg.grupoIds.length && !cfg.cenarios.length && !cfg.gruposEquivalentes?.length)) return true;
+  return cfg.modoFiscal === "UNIDADES_SEPARADAS" && cfg.grupoIds.length === 1 && cfg.grupoIds[0] === grupoId && !cfg.gruposEquivalentes?.length;
+}
+
 /** Leva o NCM informado nos itens de um complemento Opção à classificação fiscal de cada
  * produto que usa o complemento, pelo caminho oficial (salvar → impacto → ativar), uma
  * transação por produto. Falha em um produto vira aviso e não desfaz o cadastro nem os demais.
@@ -45,7 +52,7 @@ export async function sincronizarNcmDoComplementoOpcao(grupoId: string, sessao: 
         if (base.status !== "ATIVO") throw new ErroEstruturaFiscal("tem um rascunho fiscal em aberto; conclua-o na ficha fiscal.");
         const d = structuredClone(base.dados) as unknown as ClassificacaoFiscal, cfg = d.configuracaoNcm;
         if (d.tratamento !== "NORMAL") throw new ErroEstruturaFiscal("não é mercadoria ou preparação comum; ajuste na ficha fiscal.");
-        if (cfg && (cfg.modoFiscal !== "UNIDADES_SEPARADAS" || cfg.grupoIds.length !== 1 || cfg.grupoIds[0] !== grupo.id || cfg.gruposEquivalentes?.length)) throw new ErroEstruturaFiscal("já tem NCM configurado por outra regra de escolhas; ajuste na ficha fiscal.");
+        if (!configuracaoAceitaOpcao(cfg, grupo.id)) throw new ErroEstruturaFiscal("já tem NCM configurado por outra regra de escolhas; ajuste na ficha fiscal.");
         const tabela = (await tx.versaoEstruturaFiscal.findFirst({ where: { tipo: "TABELA", chave: "NCM", status: "ATIVO", vigenciaInicio: { lte: new Date(`${hojeFiscal()}T00:00:00.000Z`) } }, orderBy: [{ vigenciaInicio: "desc" }, { versao: "desc" }] }))?.dados as unknown as TabelaFiscal | undefined;
         const analise = (o: OpcaoComNcm & { ncm: string }): AnaliseNcm => {
           const descricao = tabela?.linhas.find(l => l.codigo === o.ncm)?.descricao;

@@ -45,8 +45,12 @@ export type ProdutoEntrada = {
   fiscalRevisado?: boolean;
   grupoFiscalId?: string | null;
   salvarFiscal?: boolean;
-  /** `usarPrecoPadrao`: o complemento segue o preço do próprio cadastro na categoria. */
-  novoVinculoComplemento?: { grupoId: string; preco: string; usarPrecoPadrao?: boolean } | null;
+  /** `usarPrecoPadrao`: o complemento segue o preço do próprio cadastro na categoria.
+   * `opcaoId`: item já existente na categoria, ainda sem cadastro próprio, que passa a ser deste cadastro.
+   * `ncm`: NCM do item, só em categoria do tipo Opção. */
+  novoVinculoComplemento?: { grupoId: string; preco: string; usarPrecoPadrao?: boolean; opcaoId?: string | null; ncm?: string | null } | null;
+  /** NCM deste complemento em cada categoria do tipo Opção em que ele já está (aba Fiscal). */
+  ncmOpcoes?: { opcaoId: string; ncm: string | null }[];
   pausasComplementos?: PausaComplemento[];
   preco: string;
   componentes: { insumoId: string; quantidade: string; unidade: string; observacaoPorcao?: string | null; porcao?: PorcaoComposicao | null; exibirFicha?: boolean }[];
@@ -335,13 +339,15 @@ export function validarProduto(entrada: unknown): ProdutoEntrada {
   const slots = Object.hasOwn(d, "slotsEntrega") ? { slotsEntrega: d.slotsEntrega == null ? null : inteiro(d.slotsEntrega, "Slots de entrega") } : {};
   if (slots.slotsEntrega != null && slots.slotsEntrega > 999999) throw new ErroCadastroVenda("Slots de entrega: máximo de 999999.");
   const vinculo = d.novoVinculoComplemento == null ? null : objeto(d.novoVinculoComplemento);
-  const novoVinculoComplemento = vinculo ? { grupoId: texto(vinculo.grupoId, "Categoria do complemento", 100, true), preco: decimal(vinculo.preco, "Preço na categoria", true), usarPrecoPadrao: vinculo.usarPrecoPadrao === true } : null;
+  const novoVinculoComplemento = vinculo ? { grupoId: texto(vinculo.grupoId, "Categoria do complemento", 100, true), preco: decimal(vinculo.preco, "Preço na categoria", true), usarPrecoPadrao: vinculo.usarPrecoPadrao === true, opcaoId: opcional(vinculo.opcaoId, "Item da categoria", 100), ncm: ncmOpcao(vinculo.ncm) } : null;
+  const ncmOpcoes = lista(d.ncmOpcoes ?? [], "NCM por categoria", 100).map(valor => { const o = objeto(valor); return { opcaoId: texto(o.opcaoId, "Item da categoria", 100, true), ncm: ncmOpcao(o.ncm) }; });
+  semDuplicados(ncmOpcoes.map(o => o.opcaoId), "NCM por categoria");
   semDuplicados(categorias, "Categorias"); semDuplicados(grupos.map(g => g.grupoId), "Grupos"); semDuplicados(componentes.map(c => c.insumoId), "Ingredientes");
   const fotoUrl = opcional(d.fotoUrl, "Foto", 2000);
   if (fotoUrl && !/^\/api\/vendas\/fotos\/[a-zA-Z0-9_-]+$/.test(fotoUrl)) throw new ErroCadastroVenda("Utilize uma foto enviada pelo cadastro de produtos.");
   return { ...identidade(d), ...embalagem, ...slots,
     pausasComplementos: lista(d.pausasComplementos ?? [], "Pausas de complementos", 500).map(valor => { const p = objeto(valor); const grupos = lista(p.grupos, "Grupos afetados", 500).map(valor => identidade(objeto(valor))); semDuplicados(grupos.map(g => g.id), "Grupos afetados"); return { opcaoId: texto(p.opcaoId, "Complemento", 100, true), ativo: booleano(p.ativo, "Complemento ativo"), grupos }; }),
-    classificacao: classificacoes[0], classificacoes, tempoPreparoMinutos, novoVinculoComplemento, nome: texto(d.nome, "Nome", 160, true), especificacao: opcional(d.especificacao, "Especificação", 300), descricao: opcional(d.descricao, "Descrição", 3000), tipo: d.tipo, codigo, unidade: "UN".toUpperCase(), fotoUrl, observacoes: opcional(d.observacoes, "Observações", 3000), modoPreparo: opcional(d.modoPreparo, "Modo de preparo", 5000), ativo: booleano(d.ativo, "Ativo"), categorias, grupos, preco, componentes, produtosReceita };
+    classificacao: classificacoes[0], classificacoes, tempoPreparoMinutos, novoVinculoComplemento, ncmOpcoes, nome: texto(d.nome, "Nome", 160, true), especificacao: opcional(d.especificacao, "Especificação", 300), descricao: opcional(d.descricao, "Descrição", 3000), tipo: d.tipo, codigo, unidade: "UN".toUpperCase(), fotoUrl, observacoes: opcional(d.observacoes, "Observações", 3000), modoPreparo: opcional(d.modoPreparo, "Modo de preparo", 5000), ativo: booleano(d.ativo, "Ativo"), categorias, grupos, preco, componentes, produtosReceita };
 }
 export function validarFiscal(entrada: unknown, revisado: boolean): FiscalVenda {
   const d = objeto(entrada);

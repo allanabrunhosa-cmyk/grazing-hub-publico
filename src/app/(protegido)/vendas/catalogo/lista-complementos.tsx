@@ -10,7 +10,7 @@ import { GrupoAcoes } from "@/components/padroes-operacionais";
 import type { DadosProdutos } from "@/lib/vendas/consultas";
 import type { CategoriaEntrada, GrupoEntrada, ProdutoEntrada } from "@/lib/vendas/dominio";
 import { ehComplemento } from "@/lib/vendas/complementos";
-import { ORDEM_TIPO_COMPLEMENTO, ROTULO_TIPO_COMPLEMENTO, tipoComplemento, type TipoComplemento } from "@/lib/vendas/tipos-complemento";
+import { ORDEM_TIPO_COMPLEMENTO, ROTULO_TIPO_COMPLEMENTO, ehEscolhaInterna, tipoComplemento, type TipoComplemento } from "@/lib/vendas/tipos-complemento";
 import { CabecalhoVendas, Situacao, Vazio } from "../componentes";
 import { BotaoExcluirVenda } from "../botao-excluir";
 import { StatusCadastroVenda } from "../status-cadastro";
@@ -79,11 +79,11 @@ export function ListaComplementos({ dados, adicionar, editar, adicionarComplemen
       {precoNaCategoria != null && <p className="text-xs text-muted-foreground">Nesta categoria: {moeda(precoNaCategoria)}</p>}
       {l.opcao && !l.opcao.ativo && <p className="text-xs text-muted-foreground">Pausado nesta categoria</p>}</div>;
     if (!p) return <TableRow key={l.chave} className="border-b last:border-0">
-      <TableCell className="px-4 py-1.5"><div className="flex items-center gap-3 pl-7"><span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted"><Package className="size-5 text-muted-foreground" /></span><span className="min-w-0"><span className="block font-semibold">{l.nome}</span><span className="block text-xs text-muted-foreground">Sem cadastro próprio. Edite pela categoria.</span></span></div></TableCell>
+      <TableCell className="px-4 py-1.5"><div className="flex items-center gap-3 pl-7"><span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted"><Package className="size-5 text-muted-foreground" /></span><span className="min-w-0"><span className="block font-semibold">{l.nome}</span><span className="block text-xs text-muted-foreground">{c && ehEscolhaInterna(c.tipo) ? "Sem cadastro próprio, foto ou aba Fiscal." : "Sem cadastro próprio. Edite pela categoria."}</span></span></div></TableCell>
       <TableCell data-tipo className="px-3 py-1.5">{celulaTipo}</TableCell>
       <TableCell data-preco className="py-1.5 pl-3 pr-6 align-middle tabular-nums">{moeda(l.opcao!.preco)}</TableCell>
       <TableCell data-status className="px-3 py-1.5"><Situacao ativo={l.ativo} /></TableCell>
-      <TableCell data-acoes className="px-3 py-1.5" />
+      <TableCell data-acoes className="px-3 py-1.5">{c && ehEscolhaInterna(c.tipo) && adicionarComplemento && editar && <Button size="sm" variant="outline" aria-label={`Criar cadastro de ${l.nome}`} onClick={() => setComplemento({ ...complementoNovo(), nome: l.nome, preco: l.opcao!.preco, componentes: structuredClone(l.opcao!.composicao ?? []), novoVinculoComplemento: { grupoId: c.id, opcaoId: l.opcao!.id, preco: l.opcao!.preco, usarPrecoPadrao: false, ncm: l.opcao!.ncm ?? null } })}><Plus className="size-3" />Criar cadastro</Button>}</TableCell>
     </TableRow>;
     const cadastroComplemento = ehComplemento(p);
     const aberto = abertos.includes(l.chave);
