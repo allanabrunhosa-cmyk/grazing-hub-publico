@@ -17,7 +17,9 @@ export default defineConfig({
   testDir: __dirname,
   testMatch: suite === "referencias" ? ["referencias.spec.ts"] : ["contratos/*.spec.ts"],
   fullyParallel: false,
-  workers: 1,
+  // Contratos não comparam imagens e são isolados por arquivo e projeto: no CI usam os núcleos
+  // do executor. Referências continuam em série para não variar a captura.
+  workers: suite === "contratos" && process.env.CI ? 3 : 1,
   retries: 0,
   forbidOnly: Boolean(process.env.CI),
   timeout: 30_000,

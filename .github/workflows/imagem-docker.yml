@@ -73,7 +73,7 @@ jobs:
             echo "| Etapas em cache | $(grep -cE '^#[0-9]+ CACHED' frio.log) | $(grep -cE '^#[0-9]+ CACHED' quente.log) |"
             echo
             echo "Tamanho da imagem: $(docker image inspect hub:quente --format '{{.Size}}' | awk '{printf "%.0f MB", $1/1048576}')"
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Conteúdo de execução presente e sem ferramentas de teste
         run: |
           docker run --rm --network none hub:quente sh -c '
@@ -106,7 +106,7 @@ jobs:
             hub:quente npm run start
           codigo=000
           for tentativa in $(seq 1 40); do
-            codigo=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/login || true)
+            codigo=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: grazinghub.com.br' http://127.0.0.1:3000/login || true)
             [ "$codigo" != '000' ] && break
             sleep 1
           done

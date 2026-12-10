@@ -15,7 +15,14 @@ documental não exige deploy; push em main também publica, portanto não o faze
   apenas `dependencies` (estágio `prod-deps`, `npm ci --omit=dev`) e não leva `.next/cache`:
   pacote usado na partida, em `src/lib` ou nos scripts copiados precisa estar em
   `dependencies` (por isso `prisma` e `tsx` estão lá), nunca só em `devDependencies`
-  nem resolvido por dependência transitiva. Na reconciliação
+  nem resolvido por dependência transitiva. O estágio final copia do que muda menos para
+  o que muda mais (`node_modules` primeiro, `.next` por último): arquivo novo de execução
+  entra antes de `.next`, na lista explícita do `Dockerfile`. O cache do Turbopack fica em
+  montagem do BuildKit (`.next/cache`), fora da imagem. `docs`, `testes` e instruções de
+  agentes não entram no contexto (`.dockerignore`). PR que altera `Dockerfile`,
+  `.dockerignore`, dependências ou configuração do build passa pelo workflow
+  `imagem-docker.yml`: build real, partida sem banco e reprovação se a camada de
+  `node_modules` deixar de ser reaproveitada. Na reconciliação
   fiscal de 14/10, a partida verifica o plano de migrations antes de prisma migrate
   deploy e npm start. O código ainda está na branch de trabalho; não foi publicado.
   `next.config.ts` recebe deploymentId gerado no build.
