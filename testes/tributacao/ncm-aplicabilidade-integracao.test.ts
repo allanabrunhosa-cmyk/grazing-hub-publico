@@ -228,7 +228,33 @@ describe.skipIf(process.env.ESTRUTURA_FISCAL_BANCO_TESTE !== "1")("Aplicabilidad
     expect(configuracaoAceitaOpcao({ ...vazia, grupoIds: ["g"], modoFiscal: "UNIDADES_SEPARADAS" } as never, "g")).toBe(true);
     expect(configuracaoAceitaOpcao({ ...vazia, grupoIds: ["outro"], modoFiscal: "UNIDADES_SEPARADAS" } as never, "g")).toBe(false);
     expect(configuracaoAceitaOpcao({ ...vazia, grupoIds: ["g"] } as never, "g")).toBe(false);
+    const equivalente = { ...vazia, gruposEquivalentes: [{ grupoId: "g" }] } as never;
+    expect(configuracaoAceitaOpcao(equivalente, "g", [{ ativo: true, ncm: "19059090" }, { ativo: false, ncm: null }])).toBe(true);
+    expect(configuracaoAceitaOpcao(equivalente, "g", [{ ativo: true, ncm: "19059090" }, { ativo: true, ncm: null }])).toBe(false);
+    expect(configuracaoAceitaOpcao(equivalente, "g")).toBe(false);
+    expect(configuracaoAceitaOpcao(equivalente, "outro", [{ ativo: true, ncm: "19059090" }])).toBe(false);
   });
+  it("equivalência da mesma categoria dá lugar ao NCM por opção só quando todos os itens ativos têm NCM", async () => {
+    const anterior = await sim.prisma.versaoEstruturaFiscal.findFirst({ where: { tipo: "TABELA", chave: "NCM" }, orderBy: { versao: "desc" } });
+    if (!anterior) await ativar({ ...entrada(), tipo: "TABELA", chave: "NCM", dados: tabelaFicticia, fontes: ["https://portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json", "Valores exclusivamente sintéticos"] });
+    const grupo = await sim.prisma.grupoComplementoVenda.create({ data: { nome: `Quantidade fictícia ${randomUUID()}`, tipo: "OPCAO", minimo: 1, maximo: 1, repetir: false, produtos: { create: { produtoId } }, opcoes: { create: [{ nome: "40 fictícias", ncm: "19059090", ordem: 0 }, { nome: "80 fictícias", ordem: 1 }] } }, include: { opcoes: { orderBy: { ordem: "asc" } } } });
+    for (const o of grupo.opcoes) await integrarOpcao(o.id);
+    const c = classificacao();
+    c.configuracaoNcm = { grupoIds: [], padraoSemEscolhasAutorizado: true, cenarios: [], gruposEquivalentes: [{ grupoId: grupo.id, opcaoIds: grupo.opcoes.map(o => o.id), quantidadeMinima: "1", quantidadeMaxima: "1", analiseNcm: c.analiseNcm! }] };
+    const v = await ativar(entrada(c));
+    const ultima = async () => (await sim.prisma.versaoEstruturaFiscal.findFirstOrThrow({ where: { tipo: "CLASSIFICACAO", chave: produtoId }, orderBy: { versao: "desc" } }));
+    const r1 = await sincronizarNcmDoComplementoOpcao(grupo.id, sessao);
+    expect(r1.atualizados).toEqual([]); expect(r1.avisos.join(" ")).toContain("informe o NCM de todos os itens ativos");
+    expect((await ultima()).id).toBe(v.id);
+    await sim.prisma.opcaoComplementoVenda.update({ where: { id: grupo.opcoes[1].id }, data: { ncm: "19059090" } });
+    const r2 = await sincronizarNcmDoComplementoOpcao(grupo.id, sessao);
+    expect(r2).toEqual({ atualizados: ["Produto exclusivamente fictício"], avisos: [] });
+    const d = (await ultima()).dados as unknown as ClassificacaoFiscal;
+    expect(d.configuracaoNcm).toMatchObject({ grupoIds: [grupo.id], modoFiscal: "UNIDADES_SEPARADAS" });
+    expect(d.configuracaoNcm!.gruposEquivalentes).toBeUndefined();
+    expect(d.configuracaoNcm!.cenarios.map(s => [s.opcaoIds[0], s.ncm])).toEqual(grupo.opcoes.map(o => [o.id, "19059090"]));
+    expect((await sincronizarNcmDoComplementoOpcao(grupo.id, sessao)).atualizados).toEqual([]);
+  }, 120000);
   it("NCM do item de uma Opção vira cenário do produto pelo cadastro; repetir não cria versão; item sem NCM é avisado", async () => {
     const anterior = await sim.prisma.versaoEstruturaFiscal.findFirst({ where: { tipo: "TABELA", chave: "NCM" }, orderBy: { versao: "desc" } });
     if (!anterior) await ativar({ ...entrada(), tipo: "TABELA", chave: "NCM", dados: tabelaFicticia, fontes: ["https://portalunico.siscomex.gov.br/classif/api/publico/nomenclatura/download/json", "Valores exclusivamente sintéticos"] });

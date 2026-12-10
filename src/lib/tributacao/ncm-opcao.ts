@@ -26,9 +26,16 @@ export function cenariosDaOpcao(atuais: Cenario[], opcoes: OpcaoComNcm[], analis
 }
 
 /** A configuração de NCM do produto aceita os cenários desta Opção? Configuração vazia (sem grupos
- * nem cenários, só a fotografia técnica) equivale a não ter configuração. */
-export function configuracaoAceitaOpcao(cfg: ConfiguracaoNcm | undefined | null, grupoId: string): boolean {
-  if (!cfg || (!cfg.grupoIds.length && !cfg.cenarios.length && !cfg.gruposEquivalentes?.length)) return true;
+ * nem cenários, só a fotografia técnica) equivale a não ter configuração. Equivalência analisada
+ * somente para esta mesma categoria (um NCM para qualquer escolha) dá lugar ao NCM por opção
+ * quando todos os itens ativos têm NCM; faltando algum, ela continua valendo. */
+export function configuracaoAceitaOpcao(cfg: ConfiguracaoNcm | undefined | null, grupoId: string, opcoes: { ativo: boolean; ncm: string | null }[] = []): boolean {
+  if (!cfg) return true;
+  const equivalentes = cfg.gruposEquivalentes ?? [];
+  if (!cfg.grupoIds.length && !cfg.cenarios.length) {
+    if (!equivalentes.length) return true;
+    return equivalentes.length === 1 && equivalentes[0].grupoId === grupoId && opcoes.some(o => o.ativo) && opcoes.every(o => !o.ativo || !!o.ncm);
+  }
   return cfg.modoFiscal === "UNIDADES_SEPARADAS" && cfg.grupoIds.length === 1 && cfg.grupoIds[0] === grupoId && !cfg.gruposEquivalentes?.length;
 }
 
@@ -52,7 +59,8 @@ export async function sincronizarNcmDoComplementoOpcao(grupoId: string, sessao: 
         if (base.status !== "ATIVO") throw new ErroEstruturaFiscal("tem um rascunho fiscal em aberto; conclua-o na ficha fiscal.");
         const d = structuredClone(base.dados) as unknown as ClassificacaoFiscal, cfg = d.configuracaoNcm;
         if (d.tratamento !== "NORMAL") throw new ErroEstruturaFiscal("não é mercadoria ou preparação comum; ajuste na ficha fiscal.");
-        if (!configuracaoAceitaOpcao(cfg, grupo.id)) throw new ErroEstruturaFiscal("já tem NCM configurado por outra regra de escolhas; ajuste na ficha fiscal.");
+        if (cfg?.gruposEquivalentes?.length === 1 && cfg.gruposEquivalentes[0].grupoId === grupo.id && !cfg.grupoIds.length && !cfg.cenarios.length && !configuracaoAceitaOpcao(cfg, grupo.id, grupo.opcoes)) throw new ErroEstruturaFiscal("usa hoje um único NCM para qualquer escolha; informe o NCM de todos os itens ativos para passar ao NCM por opção.");
+        if (!configuracaoAceitaOpcao(cfg, grupo.id, grupo.opcoes)) throw new ErroEstruturaFiscal("já tem NCM configurado por outra regra de escolhas; ajuste na ficha fiscal.");
         const tabela = (await tx.versaoEstruturaFiscal.findFirst({ where: { tipo: "TABELA", chave: "NCM", status: "ATIVO", vigenciaInicio: { lte: new Date(`${hojeFiscal()}T00:00:00.000Z`) } }, orderBy: [{ vigenciaInicio: "desc" }, { versao: "desc" }] }))?.dados as unknown as TabelaFiscal | undefined;
         const analise = (o: OpcaoComNcm & { ncm: string }): AnaliseNcm => {
           const descricao = tabela?.linhas.find(l => l.codigo === o.ncm)?.descricao;

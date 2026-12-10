@@ -35,7 +35,7 @@ async function executar() {
         const base = await tx.versaoEstruturaFiscal.findFirstOrThrow({ where: { tipo: "CLASSIFICACAO", chave: produtoId }, orderBy: { versao: "desc" } });
         const d = base.dados as unknown as ClassificacaoFiscal & { ncm?: string | null };
         const ncm = d.ncm ?? null;
-        if (base.status !== "ATIVO" || d.tratamento !== "NORMAL" || !ncm || !/^[0-9]{8}$/.test(ncm) || !configuracaoAceitaOpcao(d.configuracaoNcm, g.id)) throw new Error(`Classificação de ${v.produto.nome} diverge da auditoria; nada foi alterado.`);
+        if (base.status !== "ATIVO" || d.tratamento !== "NORMAL" || !ncm || !/^[0-9]{8}$/.test(ncm) || !configuracaoAceitaOpcao(d.configuracaoNcm, g.id, g.opcoes.map(o => ({ ativo: o.ativo, ncm: o.ncm ?? ncm })))) throw new Error(`Classificação de ${v.produto.nome} diverge da auditoria; nada foi alterado.`);
         const previas = async () => {
           const pedidos = await tx.pedidoVenda.findMany({ where: { status: "CONFIRMADO", itens: { some: { vigente: true, produtoId } } }, orderBy: { createdAt: "desc" }, take: 2, include: { itens: { where: { vigente: true }, orderBy: { ordem: "asc" } } } });
           const saida = [];
