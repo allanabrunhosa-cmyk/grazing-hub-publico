@@ -341,6 +341,13 @@ NotaFiscalRecebida → itens/duplicatas/vínculos; ManifestacaoNFe; InsumoCodigo
 ## Regras importantes
 
 - Certificado no banco tem prioridade; env/mount são fallback, nunca reaplicação cega.
+- TLS do servidor da SEFAZ: `src/lib/sefaz/cadeia-confianca.ts` soma às CAs do Node os
+  intermediários que o webservice não envia (10/12/2026: Root YR da Let's Encrypt assinada
+  pela ISRG Root X1, usada por `www.nfe.fazenda.gov.br` — manifestação). Erro
+  "unable to get local issuer certificate" indica nova troca de cadeia: conferir com
+  `openssl s_client -showcerts`, baixar o emissor pelo AIA e incluir só intermediário
+  assinado por raiz já confiável (`testes/sefaz/cadeia-confianca.test.ts`). Nunca usar
+  `rejectUnauthorized: false`.
 - NF-e: validação integral antes do aceite. Sucesso fiscal e gravação local são etapas distintas; não reenviar cegamente resposta incerta.
 - SOAP de eventos document/literal bare; 573 não vira protocolo inventado. Mock/HTTP 200 não é aceite real.
 - Preservar cooldown/quota por CNPJ, diário e trava. nsuConsulta é retomada externa, ultNSU é cobertura local: não igualar manualmente em 656.

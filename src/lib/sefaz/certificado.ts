@@ -3,6 +3,7 @@ import { Agent } from "https";
 import forge from "node-forge";
 import { prisma } from "@/lib/prisma";
 import { decifrar } from "@/lib/crypto";
+import { autoridadesConfiaveisSefaz } from "@/lib/sefaz/cadeia-confianca";
 
 // Carrega o certificado digital A1 (.pfx). Fonte preferida: banco de dados
 // (CertificadoDigital, cadastrado em Configurações da Loja) — permite trocar o
@@ -100,8 +101,9 @@ export async function criarAgenteMTLS(): Promise<Agent> {
   return new Agent({
     cert: certPem,
     key: chavePem,
-    // A cadeia de confiança do webservice da SEFAZ é validada contra as CAs padrão do Node
-    // (Node já confia nas autoridades certificadoras que emitem esses certificados de servidor).
+    // A cadeia do webservice da SEFAZ é validada contra as CAs padrão do Node mais os
+    // intermediários que o servidor deixa de enviar (ver cadeia-confianca.ts).
+    ca: autoridadesConfiaveisSefaz(),
   });
 }
 
