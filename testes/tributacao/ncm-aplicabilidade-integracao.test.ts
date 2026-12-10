@@ -24,7 +24,7 @@ import { fotografarClassificacaoNormal, fotografarReceitaFiscal, hashReceitaDocu
 import { conferirPoliticaKit } from "@/lib/tributacao/fotografia-kit";
 import { fotografarMateriais } from "@/lib/tributacao/receita-material";
 import { resolverNcmConfiguracao } from "@/lib/tributacao/ncm-configuracao";
-import { sincronizarNcmDoComplementoOpcao } from "@/lib/tributacao/ncm-opcao";
+import { configuracaoAceitaOpcao, sincronizarNcmDoComplementoOpcao } from "@/lib/tributacao/ncm-opcao";
 import { consultarRevisoesNcmPendentes, manterNcmRevisado, registrarAlertaRevisoesNcm, revisoesNcmSemAlerta } from "@/lib/tributacao/revisao-ncm";
 import { executarCliClassificacao } from "../../scripts/estrutura-fiscal-classificacao-catalogo";
 
@@ -220,6 +220,14 @@ describe.skipIf(process.env.ESTRUTURA_FISCAL_BANCO_TESTE !== "1")("Aplicabilidad
     await sim.prisma.grupoComplementoVenda.update({ where: { id: grupo.id }, data: { maximo: null } });
     const semMaximo = await consultarRevisoesNcmPendentes([produtoId]); expect(semMaximo[0].mudancas[0]).toContain("a partir de 2, sem máximo");
     await expect(manterNcmRevisado({ versaoId: nova.id, assinatura: semMaximo[0].assinatura, chaveOperacao: randomUUID() }, sessao)).rejects.toThrow("não tem máximo de escolhas");
+  });
+  it("configuração de NCM vazia, só com fotografia técnica, aceita os cenários da Opção", () => {
+    const vazia = { grupoIds: [], cenarios: [], padraoSemEscolhasAutorizado: false };
+    expect(configuracaoAceitaOpcao(undefined, "g")).toBe(true);
+    expect(configuracaoAceitaOpcao(vazia as never, "g")).toBe(true);
+    expect(configuracaoAceitaOpcao({ ...vazia, grupoIds: ["g"], modoFiscal: "UNIDADES_SEPARADAS" } as never, "g")).toBe(true);
+    expect(configuracaoAceitaOpcao({ ...vazia, grupoIds: ["outro"], modoFiscal: "UNIDADES_SEPARADAS" } as never, "g")).toBe(false);
+    expect(configuracaoAceitaOpcao({ ...vazia, grupoIds: ["g"] } as never, "g")).toBe(false);
   });
   it("NCM do item de uma Opção vira cenário do produto pelo cadastro; repetir não cria versão; item sem NCM é avisado", async () => {
     const anterior = await sim.prisma.versaoEstruturaFiscal.findFirst({ where: { tipo: "TABELA", chave: "NCM" }, orderBy: { versao: "desc" } });

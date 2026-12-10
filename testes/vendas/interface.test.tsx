@@ -493,6 +493,32 @@ describe("Complementos e escopo da pausa", () => {
     expect(screen.getByRole("button", { name: "Editar Uva com brie" })).toBeTruthy();
     expect(screen.getByText("Gouda")).toBeTruthy();
   });
+  it("aba Fiscal do complemento grava o NCM próprio na categoria Opção", async () => {
+    mockarCatalogoFiscal(); sim.salvar.mockResolvedValue({ ok: true });
+    const complemento = { ...catalogo.produtos[0], id: "pq40", nome: "40 unidades", classificacao: "COMPLEMENTO" as const, classificacoes: ["COMPLEMENTO" as const], grupos: [], categorias: [] };
+    const grupos = [{ ...catalogo.grupos[0], tipo: "OPCAO" as const, nome: "Quantidade sintética", opcoes: [{ ...catalogo.grupos[0].opcoes[0], nome: "40 unidades", produtoId: "pq40", ncm: "19059090" }] }];
+    render(<CatalogoVenda dados={{ ...catalogo, produtos: [...catalogo.produtos, complemento], grupos }} adicionar editar adicionarComplemento editarComplemento />);
+    const u = userEvent.setup(); await u.click(screen.getByRole("button", { name: "Editar 40 unidades" }));
+    await u.click(screen.getByRole("tab", { name: "Fiscal" }));
+    const campo = () => screen.getByRole("combobox", { name: "NCM de 40 unidades em Quantidade sintética" });
+    expect(campo()).toHaveProperty("value", expect.stringContaining("19059090"));
+    await u.click(campo()); await u.clear(campo()); await u.type(campo(), "19053100"); await u.click(await screen.findByRole("option", { name: /^19053100 ·/ }));
+    expect(sim.salvar).not.toHaveBeenCalled();
+    await u.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(sim.salvar).toHaveBeenCalledWith(expect.objectContaining({ id: "pq40", ncmOpcoes: [{ opcaoId: "o0", ncm: "19053100" }] })));
+  });
+  it("item sem cadastro próprio ganha cadastro pela lista, assumindo o item existente", async () => {
+    sim.salvar.mockResolvedValue({ ok: true });
+    render(<CatalogoVenda dados={catalogo} adicionar editar adicionarComplemento editarComplemento />);
+    const u = userEvent.setup(); await u.click(screen.getByRole("button", { name: "Criar cadastro de Brie" }));
+    expect(screen.getByRole("textbox", { name: "Nome do complemento *" })).toHaveProperty("value", "Brie");
+    expect(screen.getByText(/Este cadastro assume o item “Brie”/)).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Categoria" })).toBeNull();
+    await u.click(screen.getByRole("tab", { name: "Fiscal" }));
+    expect(screen.getByText(/não está em categoria do tipo Opção/)).toBeTruthy();
+    await u.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(sim.salvar).toHaveBeenCalledWith(expect.objectContaining({ id: "", nome: "Brie", preco: "10", novoVinculoComplemento: { grupoId: "g", opcaoId: "o0", preco: "10", usarPrecoPadrao: false, ncm: null } })));
+  });
   it("mostra tags internas e a disponibilidade do complemento sem salvar ao trocar abas", async () => {
     const complemento = { ...catalogo.produtos[0], id: "copa", nome: "Copa sintética", classificacoes: ["COMPLEMENTO" as const], grupos: [], categorias: ["interna"] };
     const dados = { ...catalogo, categorias: [...catalogo.categorias, { id: "interna", nome: "Charcutaria", escopo: "COMPLEMENTO" as const, cor: "verde" as const, versao: 1, ativo: true, ordem: 1, produtos: [] }], produtos: [...catalogo.produtos, complemento], grupos: [{ ...catalogo.grupos[0], opcoes: [{ ...catalogo.grupos[0].opcoes[0], produtoId: "copa" }] }] };

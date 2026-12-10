@@ -148,11 +148,12 @@ export async function salvarGrupoNaTransacao(tx: Banco, entrada: unknown, autor:
     await historico(tx, autor, "GRUPO", depois.id, antes, await tx.grupoComplementoVenda.findUnique({ where: { id: depois.id }, include: { opcoes: true } }));
     return depois.id;
 }
-export async function salvarProduto(entrada: unknown, autor: Autor, dadosFiscais?: { fiscal: unknown; revisado: boolean; grupoFiscalId: string | null }) {
+/** `txExterna`: transação já aberta e autorizada (operações de manutenção com ensaio); preserva validação e auditoria. */
+export async function salvarProduto(entrada: unknown, autor: Autor, dadosFiscais?: { fiscal: unknown; revisado: boolean; grupoFiscalId: string | null }, txExterna?: Banco) {
   if (dadosFiscais && (typeof dadosFiscais.revisado !== "boolean" || (dadosFiscais.grupoFiscalId != null && (typeof dadosFiscais.grupoFiscalId !== "string" || !dadosFiscais.grupoFiscalId || dadosFiscais.grupoFiscalId.length > 100)))) throw new ErroCadastroVenda("Grupo fiscal inválido.");
-  const { id, versao, categorias, grupos, componentes, produtosReceita = [], novoVinculoComplemento, pausasComplementos, ...dados } = validarProduto(entrada);
+  const { id, versao, categorias, grupos, componentes, produtosReceita = [], novoVinculoComplemento, ncmOpcoes = [], pausasComplementos, ...dados } = validarProduto(entrada);
   const fiscal = dadosFiscais ? validarFiscal(dadosFiscais.fiscal, dadosFiscais.revisado) : undefined;
-  const salvo = await transacao(async tx => {
+  const gravar = async (tx: Banco) => {
     const antes = id ? await tx.produtoVenda.findUnique({ where: { id }, include: { categorias: true, grupos: true, componentes: true, produtosReceita: true } }) : null;
     conferirVersao(antes, id, versao);
     const erroObservacoes = erroObservacoesProduto(dados.observacoes, antes?.observacoes); if (erroObservacoes) throw new ErroCadastroVenda(erroObservacoes);
@@ -179,7 +180,10 @@ export async function salvarProduto(entrada: unknown, autor: Autor, dadosFiscais
     }
     const grupoDestino = novoVinculoComplemento ? await tx.grupoComplementoVenda.findUnique({ where: { id: novoVinculoComplemento.grupoId }, include: { opcoes: true } }) : null;
     if (novoVinculoComplemento && (!grupoDestino?.ativo || !dados.classificacoes?.includes("COMPLEMENTO"))) throw new ErroCadastroVenda("Escolha uma categoria ativa para o complemento.");
-    if (grupoDestino?.opcoes.some(o => o.nome.toLocaleLowerCase("pt-BR") === dados.nome.toLocaleLowerCase("pt-BR"))) throw new ErroCadastroVenda("Esta categoria já contém um complemento com esse nome. Edite o vínculo pela categoria.");
+    const opcaoAdotada = novoVinculoComplemento?.opcaoId ? grupoDestino?.opcoes.find(o => o.id === novoVinculoComplemento.opcaoId) : undefined;
+    if (novoVinculoComplemento?.opcaoId && (!opcaoAdotada || opcaoAdotada.produtoId)) throw new ErroCadastroVenda("O item da categoria mudou ou já tem cadastro próprio. Reabra a lista de complementos.");
+    if (novoVinculoComplemento?.ncm && grupoDestino?.tipo !== "OPCAO") throw new ErroCadastroVenda("Somente categoria do tipo Opção guarda NCM do item.");
+    if (grupoDestino?.opcoes.some(o => o.id !== opcaoAdotada?.id && o.nome.toLocaleLowerCase("pt-BR") === dados.nome.toLocaleLowerCase("pt-BR"))) throw new ErroCadastroVenda("Esta categoria já contém um complemento com esse nome. Edite o vínculo pela categoria.");
     const insumos = await tx.insumo.findMany({ where: { id: { in: componentes.map(c => c.insumoId) } }, select: { id: true, ativo: true, unidade: true } });
     for (const c of componentes) {
       const insumo = insumos.find(i => i.id === c.insumoId);
@@ -192,9 +196,23 @@ export async function salvarProduto(entrada: unknown, autor: Autor, dadosFiscais
     const depois = id ? await tx.produtoVenda.update({ where: { id }, data: { ...dadosCompletos, versao: { increment: 1 } } }) : await tx.produtoVenda.create({ data: dadosCompletos });
     if (dadosFiscais) await historicoFiscalJsonb(tx, autor, "FISCAL", depois.id, antes ? { revisado: antes.fiscalRevisado, grupoFiscalId: antes.grupoFiscalId } : null, { revisado: dadosFiscais.revisado, grupoFiscalId: dadosFiscais.grupoFiscalId }, fiscalAntesTexto);
     if (grupoDestino && novoVinculoComplemento) {
-      await tx.opcaoComplementoVenda.create({ data: { grupoId: grupoDestino.id, produtoId: depois.id, nome: dados.nome, preco: novoVinculoComplemento.usarPrecoPadrao ? dados.preco : novoVinculoComplemento.preco, usarPrecoPadrao: novoVinculoComplemento.usarPrecoPadrao, quantidade: 1, ordem: Math.max(-1, ...grupoDestino.opcoes.map(o => o.ordem)) + 1 } });
+      const ncmVinculo = grupoDestino.tipo === "OPCAO" && novoVinculoComplemento.ncm ? { ncm: novoVinculoComplemento.ncm } : {};
+      // Item que já existia na categoria sem cadastro próprio: conserva identidade, preço, composição e ordem.
+      if (opcaoAdotada) await tx.opcaoComplementoVenda.update({ where: { id: opcaoAdotada.id }, data: { produtoId: depois.id, nome: dados.nome, ...ncmVinculo } });
+      else await tx.opcaoComplementoVenda.create({ data: { grupoId: grupoDestino.id, produtoId: depois.id, nome: dados.nome, preco: novoVinculoComplemento.usarPrecoPadrao ? dados.preco : novoVinculoComplemento.preco, usarPrecoPadrao: novoVinculoComplemento.usarPrecoPadrao, quantidade: 1, ordem: Math.max(-1, ...grupoDestino.opcoes.map(o => o.ordem)) + 1, ...ncmVinculo } });
       await tx.grupoComplementoVenda.update({ where: { id: grupoDestino.id }, data: { versao: { increment: 1 } } });
       await historico(tx, autor, "GRUPO", grupoDestino.id, grupoDestino, await tx.grupoComplementoVenda.findUnique({ where: { id: grupoDestino.id }, include: { opcoes: true } }));
+    }
+    if (ncmOpcoes.length) {
+      const itens = await tx.opcaoComplementoVenda.findMany({ where: { id: { in: ncmOpcoes.map(o => o.opcaoId) }, produtoId: depois.id, grupo: { tipo: "OPCAO" } }, select: { id: true, ncm: true, grupoId: true } });
+      if (itens.length !== ncmOpcoes.length) throw new ErroCadastroVenda("O NCM informado não pertence a uma categoria do tipo Opção deste complemento. Reabra o cadastro.");
+      const mudancas = itens.flatMap(i => { const ncm = ncmOpcoes.find(o => o.opcaoId === i.id)!.ncm; return ncm === i.ncm ? [] : [{ ...i, ncm }]; });
+      for (const grupoId of new Set(mudancas.map(m => m.grupoId))) {
+        const antesGrupo = await tx.grupoComplementoVenda.findUnique({ where: { id: grupoId }, include: { opcoes: true } });
+        for (const m of mudancas.filter(m => m.grupoId === grupoId)) await tx.opcaoComplementoVenda.update({ where: { id: m.id }, data: { ncm: m.ncm } });
+        await tx.grupoComplementoVenda.update({ where: { id: grupoId }, data: { versao: { increment: 1 } } });
+        await historico(tx, autor, "GRUPO", grupoId, antesGrupo, await tx.grupoComplementoVenda.findUnique({ where: { id: grupoId }, include: { opcoes: true } }));
+      }
     }
     if (pausasComplementos?.length) {
       const usuario = await tx.usuario.findUnique({ where: { id: autor.userId }, include: { perfilAcesso: true } });
@@ -245,7 +263,9 @@ export async function salvarProduto(entrada: unknown, autor: Autor, dadosFiscais
     }
     await historicoFiscalJsonb(tx, autor, "PRODUTO", depois.id, antes, await tx.produtoVenda.findUnique({ where: { id: depois.id }, include: { categorias: true, grupos: true, componentes: true, produtosReceita: true } }), fiscalAntesTexto);
     return depois.id;
-  }, 20000, Boolean(pausasComplementos?.length));
+  };
+  if (txExterna) return gravar(txExterna);
+  const salvo = await transacao(gravar, 20000, Boolean(pausasComplementos?.length));
   agendarVerificacaoRevisaoNcm();
   return salvo;
 }

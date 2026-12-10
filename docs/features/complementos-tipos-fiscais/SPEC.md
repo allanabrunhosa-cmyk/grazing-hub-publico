@@ -62,6 +62,22 @@ Exemplo de nome: "Torta artesanal grande palmito" = produto + variável + opçã
   rascunho fiscal aberto, NCM configurado por outra regra de escolhas, código fora da tabela
   oficial, item ativo sem NCM (a nota bloqueia quando esse item é escolhido).
 
+## Aba Fiscal do complemento e cadastro próprio dos itens — 09/12/2026
+
+- Pedido do responsável: complementos do mesmo tipo seguem as mesmas regras; a Opção tem aba
+  Fiscal própria só com o NCM, e o restante fiscal vem do produto principal.
+- `vendas/catalogo/editor-complemento.tsx`: aba **Fiscal** com um campo de NCM por categoria do
+  tipo Opção em que o complemento está (e para o vínculo novo). Fora de Opção, a aba explica
+  de onde vem o NCM. O campo **NCM do item** no cadastro da categoria continua valendo.
+- Servidor: `ProdutoEntrada.ncmOpcoes` e `novoVinculoComplemento.ncm` (`dominio.ts`), gravados em
+  `salvarProduto` com revisão e auditoria da categoria. `salvarProdutoVendaAction` exige a
+  permissão fiscal de NCM quando o valor muda e chama `sincronizarNcmDoComplementoOpcao`.
+- Item de Composição ou Opção sem cadastro próprio: botão **Criar cadastro** na lista (Adicional
+  fica de fora, porque o cadastro do item define a linha fiscal dele); `novoVinculoComplemento.opcaoId`
+  faz o cadastro novo assumir o item existente, sem trocar identidade, preço, composição ou ordem.
+- Produção: `scripts/complementos-opcao-cadastro-ncm.ts` deu cadastro próprio e foto aos dois
+  itens de Quantidade de pães de queijo e gravou o NCM das Opções que estavam sem.
+
 ## Como o motor fiscal atende a regra
 
 Os três tratamentos já existiam e passaram a ter nome no cadastro. Em 08/12/2026 o motor passou
