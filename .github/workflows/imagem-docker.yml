@@ -132,7 +132,7 @@ jobs:
           grep -q 'medicao-cache' login.html
       - name: Healthcheck reprova contêiner sem servidor
         run: |
-          docker run -d --name hub-parado --network none             --health-start-period=0s --health-interval=2s --health-retries=2             hub:quente sleep 120
+          docker run -d --name hub-parado --network none             --health-start-period=1s --health-interval=2s --health-retries=2             hub:quente sleep 120
           saude=starting
           for tentativa in $(seq 1 30); do
             saude=$(docker inspect hub-parado --format '{{.State.Health.Status}}')
