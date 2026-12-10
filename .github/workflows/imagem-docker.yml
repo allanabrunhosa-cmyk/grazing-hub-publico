@@ -1,0 +1,132 @@
+name: Imagem Docker
+
+# Constrói a imagem real de produção quando muda algo que define o build, mede o build
+# frio e o build após uma mudança só de código, testa a partida sem rede de dados e
+# reprova se a camada de node_modules deixar de ser reaproveitada entre publicações.
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'next.config.ts'
+      - 'prisma7.config.ts'
+      - '.github/workflows/imagem-docker.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: imagem-docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  imagem:
+    name: Build, camadas reaproveitadas e partida da imagem
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Mesmo armazenamento de imagens da VPS (containerd)
+        run: |
+          arquivo=/etc/docker/daemon.json
+          [ -f "$arquivo" ] || echo '{}' | sudo tee "$arquivo" > /dev/null
+          sudo jq '.features["containerd-snapshotter"] = true' "$arquivo" > daemon.json
+          sudo mv daemon.json "$arquivo"
+          sudo systemctl restart docker
+          docker version --format 'Docker {{.Server.Version}}'
+          docker info --format '{{.DriverStatus}}'
+      - name: Build frio
+        id: frio
+        run: |
+          inicio=$(date +%s)
+          docker build --progress=plain -t hub:frio . > frio.log 2>&1 || { tail -80 frio.log; exit 1; }
+          echo "segundos=$(( $(date +%s) - inicio ))" >> "$GITHUB_OUTPUT"
+      - name: Build após mudança só de código
+        id: quente
+        run: |
+          # Mudança sintética e visível na tela de login; não vai para o repositório.
+          grep -q 'Esqueci minha senha' src/app/login/login-form.tsx
+          sed -i 's/Esqueci minha senha/Esqueci minha senha (medicao-cache)/' src/app/login/login-form.tsx
+          inicio=$(date +%s)
+          docker build --progress=plain -t hub:quente . > quente.log 2>&1 || { tail -80 quente.log; exit 1; }
+          echo "segundos=$(( $(date +%s) - inicio ))" >> "$GITHUB_OUTPUT"
+          # O cache não dispensa a compilação nem a checagem de tipos.
+          grep -E 'Compiled successfully|Running TypeScript' quente.log
+          grep -q 'Compiled successfully' quente.log && grep -q 'Running TypeScript' quente.log
+      - name: Resumo das medições
+        if: always()
+        run: |
+          etapa() { # etapa <log> <trecho do comando>: segundos da etapa ou CACHED
+            local id
+            id=$(grep -F "$2" "$1" | grep -oE '^#[0-9]+' | head -1)
+            [ -n "$id" ] || { echo 'ausente'; return; }
+            grep -E "^${id} (DONE|CACHED)" "$1" | tail -1 | sed -E 's/^#[0-9]+ //; s/^DONE //'
+          }
+          {
+            echo '## Imagem Docker'
+            echo '| Medição | Build frio | Após mudança só de código |'
+            echo '| --- | --- | --- |'
+            echo "| Total | ${{ steps.frio.outputs.segundos }}s | ${{ steps.quente.outputs.segundos }}s |"
+            echo "| npm run build | $(etapa frio.log 'npm run build') | $(etapa quente.log 'npm run build') |"
+            echo "| prisma generate | $(etapa frio.log 'RUN npx prisma generate') | $(etapa quente.log 'RUN npx prisma generate') |"
+            echo "| Camada node_modules | $(etapa frio.log 'COPY --from=prod-deps /app/node_modules') | $(etapa quente.log 'COPY --from=prod-deps /app/node_modules') |"
+            echo "| Exportação da imagem | $(grep -E '^#[0-9]+ exporting layers .* done' frio.log | tail -1 | grep -oE '[0-9.]+s') + $(grep -E '^#[0-9]+ unpacking .* done' frio.log | tail -1 | grep -oE '[0-9.]+s') | $(grep -E '^#[0-9]+ exporting layers .* done' quente.log | tail -1 | grep -oE '[0-9.]+s') + $(grep -E '^#[0-9]+ unpacking .* done' quente.log | tail -1 | grep -oE '[0-9.]+s') |"
+            echo "| Etapas em cache | $(grep -cE '^#[0-9]+ CACHED' frio.log) | $(grep -cE '^#[0-9]+ CACHED' quente.log) |"
+            echo
+            echo "Tamanho da imagem: $(docker image inspect hub:quente --format '{{.Size}}' | awk '{printf "%.0f MB", $1/1048576}')"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Conteúdo de execução presente e sem ferramentas de teste
+        run: |
+          docker run --rm --network none hub:quente sh -c '
+            set -e
+            test -f .next/BUILD_ID
+            test -d src/generated/prisma
+            test -f src/lib/nome-arquivo.ts
+            test "$(cat .next-deployment-id)" != ""
+            test -f scripts/buscar-notas.ts
+            test -f scripts/processar-ifood.ts
+            test -f scripts/migrations-publicacao-fiscal.mjs
+            test -f scripts/lib/plano-migrations-fiscais.mjs
+            test -f scripts/lib/reconciliacao-migrations-fiscais.mjs
+            test -f prisma/schema.prisma
+            test -d prisma/migrations
+            test -f Dockerfile
+            test -f tsconfig.json
+            test -f .next-deployment-id
+            test -z "$(ls -A .next/cache 2>/dev/null)"
+            test ! -e node_modules/vitest
+            test ! -e docs
+            test ! -e testes
+            npx prisma --version > /dev/null
+            node --import tsx -e ""
+          '
+      - name: Partida do servidor com configuração fictícia e sem banco
+        run: |
+          docker run -d --name hub -p 3000:3000 \
+            -e DATABASE_URL='postgresql://ficticio:exemplo@127.0.0.1:5432/imagem_teste?schema=public' \
+            -e AUTH_SECRET='chave-ficticia-exclusiva-do-teste-da-imagem' \
+            hub:quente npm run start
+          codigo=000
+          for tentativa in $(seq 1 40); do
+            codigo=$(curl -s -o login.html -w '%{http_code}' -H 'Host: grazinghub.com.br' http://127.0.0.1:3000/login || true)
+            [ "$codigo" != '000' ] && break
+            sleep 1
+          done
+          docker logs hub 2>&1 | tail -20
+          echo "Resposta de /login: $codigo"
+          [ "$codigo" = '200' ]
+          # A imagem construída com cache serve o código alterado, não o anterior.
+          grep -q 'medicao-cache' login.html
+      - name: Mudança só de código reaproveita a camada de node_modules
+        run: |
+          id=$(grep -F 'COPY --from=prod-deps /app/node_modules' quente.log | grep -oE '^#[0-9]+' | head -1)
+          test -n "$id"
+          grep -E "^${id} (DONE|CACHED)" quente.log | tail -1
+          grep -qE "^${id} CACHED" quente.log || {
+            echo '::error::A camada de node_modules foi refeita após uma mudança só de código. Mantenha-a antes de qualquer arquivo do código no estágio final do Dockerfile.'
+            exit 1
+          }

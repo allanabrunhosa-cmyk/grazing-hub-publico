@@ -8,3 +8,15 @@ node_modules
 .worktrees
 src/generated
 *.log
+# Não participam do build nem da imagem. A compilação completa, com os testes, é gate do CI.
+docs
+testes
+conector-raspberry
+infra
+.agents
+.claude
+.github
+.tmp-*
+*.tsbuildinfo
+*.md
+vitest.config.mts
