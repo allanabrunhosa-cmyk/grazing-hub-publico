@@ -20,7 +20,7 @@ import { usePathname } from "./layout-navegacao";
 import { Toaster } from "@/components/ui/sonner";
 import { ArrowUpRight } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
-import { CAMINHO_PEDIDOS, HOST_ATENDIMENTO, HOST_PEDIDOS } from "@/lib/hosts";
+import { CAMINHO_ENTRADA_ATENDIMENTO, CAMINHO_PEDIDOS, HOST_PEDIDOS } from "@/lib/hosts";
 import "@/app/globals.css";
 
 const fornecedores: FornecedorRow[] = ["Laticínios Serra", "Armazém Central", "Padaria do Bairro"].map((nome, indice) => ({
@@ -55,7 +55,7 @@ function PreviaLayout() {
             </div>
             {rota.startsWith("/vendas") ? <div className="flex flex-wrap gap-3">
               <a href={`https://${HOST_PEDIDOS}${CAMINHO_PEDIDOS}`} target="_blank" rel="noopener noreferrer" className={buttonVariants()}>Abrir gestor de pedidos<ArrowUpRight aria-hidden="true" className="size-4" /></a>
-              <a href={`https://${HOST_ATENDIMENTO}`} target="_blank" rel="noopener noreferrer" className={buttonVariants()}>Atendimento<ArrowUpRight aria-hidden="true" className="size-4" /></a>
+              <a href={CAMINHO_ENTRADA_ATENDIMENTO} target="_blank" rel="noopener noreferrer" className={buttonVariants()}>Atendimento<ArrowUpRight aria-hidden="true" className="size-4" /></a>
             </div> : rota === "/fornecedores" ? <>
               <div className="grid gap-4 sm:grid-cols-3"><KpiCard label="Fornecedores cadastrados" value="3" /><KpiCard label="Fornecedores ativos" value="3" badge="100%" /><KpiCard label="Prazo médio de entrega" value="2 dias" /></div>
               <FornecedoresTable fornecedores={fornecedores} {...opcoes} />

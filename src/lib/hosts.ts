@@ -6,6 +6,8 @@ export const CAMINHO_ETIQUETAS = "/producao/etiquetas";
 export const CAMINHO_CONECTOR_ETIQUETAS = "/api/etiquetas/conector";
 export const HOST_PEDIDOS = "pedidos.grazinghub.com.br";
 export const HOST_ATENDIMENTO = "atendimento.grazinghub.com.br";
+/** Rota do HUB que leva ao Atendimento sem novo login; relativa, para valer no host em que a sessão está. */
+export const CAMINHO_ENTRADA_ATENDIMENTO = "/vendas/atendimento/entrar";
 export const CAMINHO_PEDIDOS = "/vendas/pedidos";
 export type IdentidadeInterface = "hub" | "etiquetas" | "pedidos";
 const HOSTS_PUBLICOS = new Set(["grazinghub.com.br", "www.grazinghub.com.br", HOST_ETIQUETAS, HOST_ETIQUETAS_LEGADO, HOST_PEDIDOS]);

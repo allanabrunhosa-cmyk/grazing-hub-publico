@@ -753,6 +753,17 @@ model AtendimentoAcessoDelegado {
   @@index([expiraEm])
 }
 
+/// Passe de uso único para entrar no Atendimento a partir da sessão do HUB.
+/// Só o hash é gravado, com vida curta. FK definida no SQL.
+model AtendimentoEntradaHub {
+  tokenHash String @id
+  usuarioId String
+  sessaoVersao Int
+  expiraEm DateTime
+  createdAt DateTime @default(now())
+  @@index([expiraEm])
+}
+
 model McpRefreshToken {
   hash String @id
   familia String
