@@ -12,6 +12,9 @@ Links/favoritos GET e HEAD de pedidos no HUB também encaminham ao subdomínio d
 da verificação de sessão, mantendo caminho e consulta. Produção/calendário legados
 abrem o gestor com `modo=quadros`/`modo=calendario`; POSTs antigos conservam o transporte
 no host original para não mudar a origem da Server Action.
+Desde 09/12/2026 esse encaminhamento e os atalhos passam pela rota `/vendas/entrar-pedidos`
+do HUB, que entrega um passe de uso único: quem já está no HUB não faz novo login. Ver
+[Autenticação/permissões](contexto/autenticacao-permissoes.md), "Gestor de pedidos".
 
 ## Host, sessão e autorização
 

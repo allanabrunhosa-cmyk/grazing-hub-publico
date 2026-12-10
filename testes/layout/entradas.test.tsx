@@ -82,7 +82,7 @@ it("entrada Vendas permanece no HUB e oferece o gestor somente por clique", asyn
   expect(mocks.exigir).toHaveBeenCalledWith("vendas.pedidos");
   expect(screen.getByRole("heading", { name: "Vendas & CRM" })).toBeDefined();
   const gestor = screen.getByRole("link", { name: "Abrir gestor de pedidos" });
-  expect(gestor.getAttribute("href")).toBe("https://pedidos.grazinghub.com.br/vendas/pedidos");
+  expect(gestor.getAttribute("href")).toBe("/vendas/entrar-pedidos");
   expect(gestor.getAttribute("target")).toBe("_blank");
   expect(gestor.querySelector("svg")).not.toBeNull();
 });

@@ -35,14 +35,14 @@ import { NavLink } from "@/components/layout/nav-link";
 import { GrupoNavegacao } from "@/components/layout/grupo-navegacao";
 import { ModuleSwitcher } from "@/components/layout/module-switcher";
 import { findModuleByPathname } from "@/lib/modules";
-import { CAMINHO_ETIQUETAS, CAMINHO_ENTRADA_VALIDADES, CAMINHO_PEDIDOS, HOST_PEDIDOS, CAMINHO_ENTRADA_ATENDIMENTO } from "@/lib/hosts";
+import { CAMINHO_ETIQUETAS, CAMINHO_ENTRADA_VALIDADES, CAMINHO_PEDIDOS, CAMINHO_ENTRADA_PEDIDOS, CAMINHO_ENTRADA_ATENDIMENTO } from "@/lib/hosts";
 
 // Itens de navegação por módulo. Módulos sem entrada aqui (ainda sem telas de
 // verdade) caem no ModuleComingSoon, sem sub-itens.
 const NAV_ITEMS_BY_MODULE: Record<string, { href: string; destino?: string; label: string; icon: LucideIcon; exact?: boolean }[]> = {
   vendas: [
     { href: "/vendas/bi", label: "Dashboard", icon: LineChart },
-    { href: CAMINHO_PEDIDOS, destino: `https://${HOST_PEDIDOS}${CAMINHO_PEDIDOS}`, label: "Gestor de pedidos", icon: ClipboardList, exact: true },
+    { href: CAMINHO_PEDIDOS, destino: CAMINHO_ENTRADA_PEDIDOS, label: "Gestor de pedidos", icon: ClipboardList, exact: true },
     { href: "/vendas/atendimento", destino: CAMINHO_ENTRADA_ATENDIMENTO, label: "Atendimento", icon: Users, exact: true },
     { href: "/vendas/clientes", label: "Clientes", icon: Users },
   ],

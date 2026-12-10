@@ -34,7 +34,7 @@ registrados em [Atendimento](atendimento.md). Não duplicar cadastros ou autenti
   hosts, mas login inicial separado. Não ampliar Domain nem conceder SSO implicitamente.
   Passagens entre endereços, sempre explícitas, por passe de uso único e sem compartilhar
   cookie: a [entrada no Atendimento](#entrada-no-atendimento-sem-novo-login) e a
-  [entrada no Validades](#entrada-no-validades-sem-novo-login).
+  [entrada no Validades e em Pedidos](#entrada-no-validades-sem-novo-login).
   Validades usa `validades.grazinghub.com.br`; o alias anterior permanece explícito
   para compatibilidade, conforme [contrato de entrada](../etiquetas-subdominio.md).
 - Única página de dados sem sessão: `/admissao` e sua rota `/api/rh/admissao-publica`, só no host do HUB.
@@ -122,9 +122,25 @@ Pedido do responsável em 09/12/2026: quem já está no HUB abre o Validades sem
 - Migration `20261209130000_entrada_validades_hub`. A tabela é separada da entrada do
   Atendimento de propósito: a view da integração não enxerga estes passes.
 - Abrir o Validades direto pelo endereço dele continua pedindo login quando não há sessão lá.
-  Pedidos não usa esta entrada; estender exige incluir o destino em `DestinoEntradaHost`, a
-  chegada na lista de páginas do host e a regra do middleware, com testes.
+- Se a mesma conta já tem sessão válida no destino, a chegada gasta o passe e mantém o cookie
+  existente, sem novo registro de `LOGIN`.
 - Testes: `testes/etiquetas/entrada-hub.test.ts`, `atalho-hub.test.tsx` e `pagina-compartilhada.test.tsx`.
+
+### Gestor de pedidos
+
+Mesmo passe, com destino `pedidos` (pedido do responsável em 09/12/2026).
+
+- Os atalhos do HUB apontam para `CAMINHO_ENTRADA_PEDIDOS` (`/vendas/entrar-pedidos`), fora de
+  `/vendas/pedidos` de propósito. O middleware manda para essa rota, no próprio host, todo
+  GET/HEAD de `/vendas/pedidos…` no HUB, com o caminho e os filtros em `destino`.
+- A rota exige só a sessão: o passe abre, no outro endereço, a sessão da mesma conta, e cada
+  página de Pedidos continua conferindo a própria permissão.
+- `destinoPedidosSeguro` (`src/lib/hosts.ts`) valida `destino` na saída e na chegada: só
+  página que o endereço de Pedidos já serve; o resto vira `/vendas/pedidos`. Nunca aceitar
+  host, protocolo ou caminho livre vindos do cliente.
+- Link novo do HUB para um pedido usa caminho relativo `/vendas/pedidos/<id>` ou a rota de
+  entrada com `destino`; endereço absoluto do host de Pedidos pede login a quem não tem sessão lá.
+- Testes: `testes/etiquetas/entrada-hub.test.ts` e `testes/vendas/pedidos-hostname.test.ts`.
 
 ## Entrada com conta Google ou Apple
 
