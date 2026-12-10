@@ -21,7 +21,8 @@ import { IconeTipoComplemento, TipoComplementoBadge } from "./tipo-complemento";
 
 type Categoria = DadosProdutos["grupos"][number];
 type Produto = DadosProdutos["produtos"][number];
-type Linha = { chave: string; nome: string; ativo: boolean; texto: string; opcao?: Categoria["opcoes"][number]; produto?: Produto };
+/** `ativo` é a situação na categoria, a mesma que o produto enxerga; `inativo` inclui também o cadastro próprio desligado. */
+type Linha = { chave: string; nome: string; ativo: boolean; inativo: boolean; texto: string; opcao?: Categoria["opcoes"][number]; produto?: Produto };
 
 const moeda = (n: number | string) => Number(n).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const normal = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -44,15 +45,15 @@ export function ListaComplementos({ dados, adicionar, editar, adicionarComplemen
 
   const produtos = new Map(dados.produtos.map(p => [p.id, p]));
   const termo = normal(busca.trim());
-  const visivel = (l: Linha) => (situacao === "todos" || l.ativo === (situacao === "ativos")) && l.texto.includes(termo);
+  const visivel = (l: Linha) => (situacao === "todos" || (situacao === "ativos" ? l.ativo : l.inativo)) && l.texto.includes(termo);
   const linhasDe = (c: Categoria): Linha[] => c.opcoes.map(o => {
     const produto = o.produtoId ? produtos.get(o.produtoId) : undefined;
     const nome = produto?.nome ?? o.nome;
-    return { chave: `${c.id}:${o.id}`, nome, ativo: o.ativo && (produto?.ativo ?? true), opcao: o, produto, texto: normal(`${nome} ${o.nome} ${produto?.especificacao ?? ""} ${produto?.codigo ?? ""} ${c.nome}`) };
+    return { chave: `${c.id}:${o.id}`, nome, ativo: o.ativo, inativo: !o.ativo || produto?.ativo === false, opcao: o, produto, texto: normal(`${nome} ${o.nome} ${produto?.especificacao ?? ""} ${produto?.codigo ?? ""} ${c.nome}`) };
   }).filter(visivel);
   const vinculados = new Set(dados.grupos.flatMap(c => c.opcoes.flatMap(o => o.produtoId ? [o.produtoId] : [])));
   const semCategoria: Linha[] = dados.produtos.filter(p => ehComplemento(p) && !vinculados.has(p.id))
-    .map(p => ({ chave: `sem-categoria:${p.id}`, nome: p.nome, ativo: p.ativo, produto: p, texto: normal(`${p.nome} ${p.especificacao ?? ""} ${p.codigo ?? ""}`) })).filter(visivel);
+    .map(p => ({ chave: `sem-categoria:${p.id}`, nome: p.nome, ativo: p.ativo, inativo: !p.ativo, produto: p, texto: normal(`${p.nome} ${p.especificacao ?? ""} ${p.codigo ?? ""}`) })).filter(visivel);
   const porCategoria = new Map(dados.grupos.map(c => [c.id, linhasDe(c)]));
   const quantidade = (t: TipoComplemento) => dados.grupos.filter(c => tipoComplemento(c.tipo) === t).reduce((n, c) => n + porCategoria.get(c.id)!.length, 0);
   const total = ORDEM_TIPO_COMPLEMENTO.reduce((n, t) => n + quantidade(t), 0) + semCategoria.length;
