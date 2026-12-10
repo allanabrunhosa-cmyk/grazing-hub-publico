@@ -75,6 +75,10 @@ Exemplo de nome: "Torta artesanal grande palmito" = produto + variável + opçã
 - Item de Composição ou Opção sem cadastro próprio: botão **Criar cadastro** na lista (Adicional
   fica de fora, porque o cadastro do item define a linha fiscal dele); `novoVinculoComplemento.opcaoId`
   faz o cadastro novo assumir o item existente, sem trocar identidade, preço, composição ou ordem.
+- `configuracaoAceitaOpcao` (`tributacao/ncm-opcao.ts`): classificação com configuração de NCM
+  vazia aceita os cenários da Opção; equivalência analisada só para a mesma categoria (um NCM
+  para qualquer escolha) dá lugar ao NCM por opção quando todos os itens ativos têm NCM. Faltando
+  algum, a equivalência continua valendo e o cadastro avisa.
 - Produção: `scripts/complementos-opcao-cadastro-ncm.ts` deu cadastro próprio e foto aos dois
   itens de Quantidade de pães de queijo e gravou o NCM das Opções que estavam sem.
 
