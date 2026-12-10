@@ -21,6 +21,7 @@ export type ItemConciliacaoRow = {
   descricaoProduto: string;
   codigoEan: string | null;
   ncm: string | null;
+  cfop?: string | null;
   unidadeComercial: string;
   quantidadeComercial: number;
   unidadeTributavel?: string | null;
@@ -38,6 +39,7 @@ export type ItemConciliacaoRow = {
   localId?: string | null;
   dataEntradaEstoque?: string | null;
   valorTotalConciliado: number | null;
+  semCobranca?: boolean;
   composicaoCusto?: ComposicaoCusto | null;
 };
 
@@ -72,11 +74,12 @@ export type DetalhesFiscaisRow = {
 
 export type ManifestacaoRow = Omit<ManifestacaoNFe, "createdAt"> & { createdAt: string };
 
-export type NotaFiscalRow = Omit<NotaFiscalRecebida, "valorTotal" | "dataEmissao" | "createdAt" | "updatedAt" | "xml" | "xmlProximaTentativaEm" | "xmlTentativas" | "xmlUltimoMotivo" | "cienciaJaExistenteEm" | "tratamentoLocal" | "dataDevolucao" | "motivoTratamentoLocal" | "tratamentoLocalEm" | "tratamentoLocalVersao"> & {
+export type NotaFiscalRow = Omit<NotaFiscalRecebida, "valorTotal" | "dataEmissao" | "createdAt" | "updatedAt" | "xml" | "xmlProximaTentativaEm" | "xmlTentativas" | "xmlUltimoMotivo" | "cienciaJaExistenteEm" | "tratamentoLocal" | "dataDevolucao" | "motivoTratamentoLocal" | "tratamentoLocalEm" | "tratamentoLocalVersao" | "naturezaOperacao"> & {
   valorTotal: number | null;
   dataEmissao: string | null;
   createdAt: string;
   temXmlCompleto: boolean;
+  naturezaOperacao?: string | null;
   tratamentoLocal?: TratamentoLocalNotaFiscal | null;
   dataDevolucao?: string | null;
   motivoTratamentoLocal?: string | null;

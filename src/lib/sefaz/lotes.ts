@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import type { RespostaDistribuicao } from "./distribuicao";
-import { extrairDadosDocumento } from "./parseNFe";
+import { extrairDadosDocumento, extrairNaturezaOperacao } from "./parseNFe";
 import { encontrarLacunas, formatarNsu, nsuValido, HORA } from "./recuperacao-regras";
 
 export type TipoConsulta = "DISTRIBUICAO" | "NSU" | "CHAVE";
@@ -41,6 +41,7 @@ export async function aplicarLote(id: string) {
           chaveAcesso: dados.chaveAcesso, nsu: doc.nsu, tipo: dados.tipo, xml: dados.xmlCompleto,
           fornecedorCnpj: dados.fornecedorCnpj, fornecedorNome: dados.fornecedorNome,
           valorTotal: dados.valorTotal, dataEmissao: dados.dataEmissao,
+          naturezaOperacao: extrairNaturezaOperacao(dados.xmlCompleto),
         } });
         contagem.novos++;
       } else {
@@ -49,6 +50,7 @@ export async function aplicarLote(id: string) {
           await tx.notaFiscalRecebida.update({ where: { id: existente.id }, data: {
             tipo: dados.tipo, xml: dados.xmlCompleto, nsu: doc.nsu || existente.nsu,
             xmlProximaTentativaEm: null, xmlUltimoMotivo: null,
+            naturezaOperacao: extrairNaturezaOperacao(dados.xmlCompleto),
           } });
           contagem.xmlRecuperados++;
         }

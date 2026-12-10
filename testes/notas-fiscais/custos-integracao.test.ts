@@ -305,6 +305,78 @@ describe.skipIf(process.env.CUSTOS_NOTA_BANCO_TESTE !== "1")("custos da nota no 
     expect(await confirmarConciliacaoNotaAction(entrada)).toMatchObject({ ok: true });
     expect(await estado.banco.lancamentoFinanceiro.count({ where: { id: { in: despesas.map(d => d.id) }, categoriaId: folha.id } })).toBe(2);
   });
+  // Naturezas de operação (10/12/2026): compra, sem cobrança (bonificação) e sem efeito (remessa) na mesma nota.
+  async function prepararMista(parcela: number | null) {
+    const id = randomUUID();
+    const xml = '<nfeProc><NFe><infNFe><ide><natOp>VENDA E BONIFICACAO</natOp></ide><det nItem="1"><prod><CFOP>5102</CFOP><vProd>10.00</vProd></prod></det><det nItem="2"><prod><CFOP>5910</CFOP><vProd>5.00</vProd></prod></det><det nItem="3"><prod><CFOP>5949</CFOP><vProd>3.00</vProd></prod></det><total><ICMSTot><vProd>18.00</vProd><vNF>18.00</vNF></ICMSTot></total></infNFe></NFe></nfeProc>';
+    const nota = await estado.banco.notaFiscalRecebida.create({ data: { id, chaveAcesso: id.replaceAll("-", "").padEnd(44, "0"), tipo: "PROC_NFE", nsu: id, xml, valorTotal: 18, dataEmissao: new Date("2026-12-01T12:00:00Z"), ultimaManifestacao: "CONFIRMACAO_DA_OPERACAO" } });
+    const [comprado, bonificado] = await Promise.all(["Comprado ", "Bonificado "].map(nome => estado.banco.insumo.create({ data: { nome: nome + id, unidade: "KG", custoMedio: 20 } })));
+    await estado.banco.saldoEstoque.create({ data: { insumoId: bonificado.id, localId: "local", quantidadeAtual: 2 } });
+    const itens = await Promise.all([[1, "5102", 10], [2, "5910", 5], [3, "5949", 3]].map(([numeroItem, cfop, valor]) => estado.banco.notaFiscalItem.create({ data: { notaFiscalId: nota.id, numeroItem: Number(numeroItem), cfop: String(cfop), codigoProdutoFornecedor: String(numeroItem), descricaoProduto: "Item fictício " + numeroItem, unidadeComercial: "KG", quantidadeComercial: 2, valorTotalItem: Number(valor) } })));
+    const duplicata = parcela == null ? null : await estado.banco.notaFiscalDuplicata.create({ data: { notaFiscalId: nota.id, numero: "001", valor: parcela, dataVencimento: new Date("2027-01-10T12:00:00Z") } });
+    const entrada = { notaFiscalId: nota.id, localId: "local", dataEntradaEstoque: "2026-12-02", itens: [
+      { notaFiscalItemId: itens[0].id, acao: "CONCILIAR" as const, destino: "ESTOQUE" as const, insumoId: comprado.id, quantidade: 2, valorTotal: 10, modoCusto: "MEDIA" as const },
+      { notaFiscalItemId: itens[1].id, acao: "CONCILIAR" as const, destino: "ESTOQUE" as const, insumoId: bonificado.id, quantidade: 2, valorTotal: 5, modoCusto: "MEDIA" as const, semCobranca: true },
+      { notaFiscalItemId: itens[2].id, acao: "IGNORAR" as const },
+    ], duplicatas: duplicata ? [{ id: duplicata.id, numero: "001", valor: parcela!, dataVencimento: "2027-01-10" }] : [] };
+    return { nota, itens, comprado, bonificado, entrada };
+  }
+  const saldo = async (insumoId: string) => Number((await estado.banco.saldoEstoque.findUniqueOrThrow({ where: { insumoId_localId: { insumoId, localId: "local" } } })).quantidadeAtual);
+  it("nota mista: compra gera despesa, bonificação entra a custo zero sem despesa e remessa não gera efeito", async () => {
+    const { nota, itens, comprado, bonificado, entrada } = await prepararMista(10);
+    expect(await confirmarConciliacaoNotaAction(entrada)).toEqual({ ok: true, movimentacoesCriadas: 2 });
+    expect(await confirmarConciliacaoNotaAction(entrada)).toEqual({ ok: true, movimentacoesCriadas: 0 });
+    const [compra, bonificacao, remessa] = await Promise.all(itens.map(item => estado.banco.notaFiscalItem.findUniqueOrThrow({ where: { id: item.id }, include: { movimentacaoEstoque: true, lancamentos: { include: { lancamentoFinanceiro: true } } } })));
+    expect(compra).toMatchObject({ status: "CONCILIADO", semCobranca: false });
+    expect(compra.lancamentos.map(elo => Number(elo.lancamentoFinanceiro.valor))).toEqual([10]);
+    expect(bonificacao).toMatchObject({ status: "CONCILIADO", destino: "ESTOQUE", semCobranca: true });
+    expect(Number(bonificacao.valorTotalConciliado)).toBe(0);
+    expect(bonificacao.lancamentos).toEqual([]);
+    expect(Number(bonificacao.movimentacaoEstoque?.quantidade)).toBe(2);
+    expect(Number(bonificacao.movimentacaoEstoque?.custoUnitario)).toBe(0);
+    expect(bonificacao.movimentacaoEstoque?.observacao).toContain("(sem cobrança)");
+    expect(remessa).toMatchObject({ status: "IGNORADO", movimentacaoEstoqueId: null });
+    expect(remessa.lancamentos).toEqual([]);
+    // 2 kg a R$ 20 + 2 kg bonificados a custo zero = custo médio de R$ 10.
+    expect(await saldo(bonificado.id)).toBe(4);
+    expect(Number((await estado.banco.insumo.findUniqueOrThrow({ where: { id: bonificado.id } })).custoMedio)).toBe(10);
+    expect(Number((await estado.banco.insumo.findUniqueOrThrow({ where: { id: comprado.id } })).custoMedio)).toBe(5);
+    expect(await estado.banco.lancamentoFinanceiro.count({ where: { notaFiscalItemLancamento: { notaFiscalItem: { notaFiscalId: nota.id } } } })).toBe(1);
+    // O cancelamento da compra estorna também a entrada bonificada, que não tem título.
+    const origem = { tipo: "NOTA" as const, id: nota.id };
+    const previa = await consultarCancelamentoCompra(origem, estado.sessao);
+    expect(previa.itens).toHaveLength(2);
+    await cancelarCompra(origem, { token: previa.token, motivo: "Cancelamento fictício da nota mista" }, estado.sessao);
+    expect(await saldo(bonificado.id)).toBe(2);
+    expect(await saldo(comprado.id)).toBe(0);
+  });
+  it("nota só de bonificação e remessa: aceita sem parcelas e descarta as lidas do XML", async () => {
+    const { nota, itens, bonificado, entrada } = await prepararMista(18);
+    const semCompra = { ...entrada, itens: [{ notaFiscalItemId: itens[0].id, acao: "IGNORAR" as const }, entrada.itens[1], entrada.itens[2]], duplicatas: [] };
+    expect(await confirmarConciliacaoNotaAction(semCompra)).toEqual({ ok: true, movimentacoesCriadas: 1 });
+    expect(await estado.banco.notaFiscalDuplicata.count({ where: { notaFiscalId: nota.id } })).toBe(0);
+    expect(await estado.banco.lancamentoFinanceiro.count({ where: { notaFiscalItemLancamento: { notaFiscalItem: { notaFiscalId: nota.id } } } })).toBe(0);
+    expect(await saldo(bonificado.id)).toBe(4);
+    expect((await estado.banco.notaFiscalItem.findMany({ where: { notaFiscalId: nota.id }, orderBy: { numeroItem: "asc" } })).map(item => item.status)).toEqual(["IGNORADO", "CONCILIADO", "IGNORADO"]);
+  });
+  it("corrige a quantidade de item bonificado sem criar título nem custo", async () => {
+    const { nota, itens, bonificado, entrada } = await prepararMista(10);
+    expect(await confirmarConciliacaoNotaAction(entrada)).toMatchObject({ ok: true });
+    const versao = (await consultarCorrecaoNota(estado.banco, nota.id)).versao;
+    const acao = entrada.itens[1];
+    if (acao.acao !== "CONCILIAR") throw new Error("Preparo inválido.");
+    const correcao = { ...entrada, versao, motivo: "Correção fictícia da quantidade bonificada", itens: [entrada.itens[0], { ...acao, quantidade: 3 }, entrada.itens[2]] };
+    expect(await editarNotaAceitaAction(correcao)).toEqual({ ok: true });
+    const item = await estado.banco.notaFiscalItem.findUniqueOrThrow({ where: { id: itens[1].id }, include: { lancamentos: true } });
+    expect(item).toMatchObject({ status: "CONCILIADO", semCobranca: true });
+    expect(Number(item.quantidadeConciliada)).toBe(3);
+    expect(Number(item.valorTotalConciliado)).toBe(0);
+    expect(item.lancamentos).toEqual([]);
+    expect(await saldo(bonificado.id)).toBe(5);
+    // 2 kg a R$ 20 + 3 kg a custo zero = R$ 8.
+    expect(Number((await estado.banco.insumo.findUniqueOrThrow({ where: { id: bonificado.id } })).custoMedio)).toBe(8);
+    expect(await estado.banco.lancamentoFinanceiro.count({ where: { notaFiscalItemLancamento: { notaFiscalItem: { notaFiscalId: nota.id } }, status: { not: "CANCELADO" } } })).toBe(1);
+  });
   it("grava custo líquido, média ponderada, despesas e composição sem duplicar ao reenviar", async () => {
     const { nota, itens, insumo, entrada } = await preparar();
     expect(await confirmarConciliacaoNotaAction(entrada)).toMatchObject({ ok: true });

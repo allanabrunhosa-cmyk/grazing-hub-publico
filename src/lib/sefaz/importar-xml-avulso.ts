@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { obterCnpjConsulta } from "@/lib/sefaz/certificado";
 import { TAMANHO_MAXIMO_XML, validarXmlImportado } from "@/lib/sefaz/validar-importacao";
+import { extrairNaturezaOperacao } from "@/lib/sefaz/parseNFe";
 
 export async function importarXmlAvulso(formulario: FormData): Promise<{ mensagem: string } | { erro: string }> {
   const arquivo = formulario.get("arquivo");
@@ -18,6 +19,7 @@ export async function importarXmlAvulso(formulario: FormData): Promise<{ mensage
       fornecedorNome: dados.fornecedorNome,
       valorTotal: dados.valorTotal,
       dataEmissao: dados.dataEmissao,
+      naturezaOperacao: extrairNaturezaOperacao(xml),
     };
     const mensagem = await prisma.$transaction(async (transacao) => {
       // NSU vazio indica importação manual. O cursor de distribuição nunca é alterado.
@@ -65,6 +67,7 @@ export async function importarXmlNaNota(
         fornecedorNome: dados.fornecedorNome,
         valorTotal: dados.valorTotal,
         dataEmissao: dados.dataEmissao,
+        naturezaOperacao: extrairNaturezaOperacao(xml),
       },
     });
     if (!gravacao.count) return { erro: "O XML já foi atualizado. Reabra o painel para visualizar." };

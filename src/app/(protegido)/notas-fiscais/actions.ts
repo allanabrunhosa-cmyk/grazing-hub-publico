@@ -12,6 +12,7 @@ import JSZip from "jszip";
 import { extrairCustosNFe } from "@/lib/sefaz/custosNFe";
 import { centavos, ratearItensPorDuplicatas, lerComposicaoCusto, type CustosNotaFiscal, type DistribuicaoDesconto } from "@/lib/notas-fiscais/custos";
 import { validarCustosConciliacao } from "@/lib/notas-fiscais/validar-custos";
+import { geraDespesa, itemSemCobranca, valorCobradoItem } from "@/lib/notas-fiscais/efeito-item";
 import { resolverFornecedorNota } from "@/lib/notas-fiscais/fornecedor";
 import { resolverCategoriaCompraInsumo } from "@/lib/insumos/categoria-financeira";
 import { caminhoCategoria } from "@/lib/financeiro/caminho-categoria";
@@ -279,6 +280,7 @@ export async function obterItensNotaFiscalAction(
         descricaoProduto: item.descricaoProduto,
         codigoEan: item.codigoEan,
         ncm: item.ncm,
+        cfop: item.cfop,
         unidadeComercial: item.unidadeComercial,
         quantidadeComercial: Number(item.quantidadeComercial),
         unidadeTributavel,
@@ -311,6 +313,7 @@ export async function obterItensNotaFiscalAction(
         localId: item.movimentacaoEstoque?.localId ?? null,
         dataEntradaEstoque: item.dataRecebimento ? item.dataRecebimento.toISOString().slice(0, 10) : item.movimentacaoEstoque ? diaEntradaEstoque(item.movimentacaoEstoque.createdAt) : null,
         valorTotalConciliado: item.valorTotalConciliado != null ? Number(item.valorTotalConciliado) : null,
+        semCobranca: item.semCobranca,
       };
     }),
     duplicatas: duplicatas.map((d) => ({
@@ -336,6 +339,8 @@ export type ItemConciliacaoInput =
       fatorConversao?: number;
       valorTotal: number;
       modoCusto: ModoCustoEntrada;
+      // Bonificação, brinde ou amostra: entra no estoque a custo zero e não gera despesa.
+      semCobranca?: boolean;
     }
   | {
       notaFiscalItemId: string;
@@ -399,8 +404,12 @@ export async function confirmarConciliacaoNotaAction(input: {
     (d) => d.numero.trim() !== "" && Number.isFinite(d.valor) && d.valor > 0 && FORMATO_DATA.test(d.dataVencimento)
   );
   if (duplicatasValidas.length !== input.duplicatas.length) return { erro: "Preencha todas as parcelas corretamente." };
-  if (paraConciliar.length > 0 && duplicatasValidas.length === 0) {
+  const haDespesa = paraConciliar.some(geraDespesa);
+  if (haDespesa && duplicatasValidas.length === 0) {
     return { erro: "Informe ao menos uma parcela (duplicata) válida." };
+  }
+  if (paraEstoque.some((i) => i.semCobranca && i.modoCusto !== "MEDIA")) {
+    return { erro: "Item sem cobrança entra pelo custo médio." };
   }
 
   const session = await getSession();
@@ -489,7 +498,7 @@ export async function confirmarConciliacaoNotaAction(input: {
       const anteriores = duplicatasAtuais.some(d => d._count.lancamentos > 0)
         ? await tx.notaFiscalItemLancamento.findMany({ where: { notaFiscalItem: { notaFiscalId: input.notaFiscalId }, lancamentoFinanceiro: { status: { not: "CANCELADO" } } }, select: { notaFiscalDuplicataId: true, valor: true } }) : [];
       const valoresAnteriores = duplicatasParaRateio.map(d => anteriores.reduce((soma, elo) => soma + (elo.notaFiscalDuplicataId === d.id ? centavos(Number(elo.valor)) : 0), 0) / 100);
-      const matrizRateio = ratearItensPorDuplicatas(novos.map(({ acao }) => acao.acao === "CONCILIAR" ? acao.valorTotal : 0), duplicatasParaRateio.map(d => d.valor), valoresAnteriores);
+      const matrizRateio = ratearItensPorDuplicatas(novos.map(({ acao }) => valorCobradoItem(acao)), duplicatasParaRateio.map(d => d.valor), valoresAnteriores);
       const rateios = new Map(novos.map(({ item }, indice) => [item!.id, matrizRateio[indice]]));
 
       const fornecedor = await resolverFornecedorNota(tx, nota.fornecedorCnpj);
@@ -507,6 +516,8 @@ export async function confirmarConciliacaoNotaAction(input: {
         const partes = duplicatasParaRateio.map((d, indice) => ({ duplicataId: d.id, valor: rateios.get(item.id)![indice] }));
 
         if (acaoItem.destino === "ESTOQUE") {
+          const semCobranca = itemSemCobranca(acaoItem);
+          const valorEntrada = valorCobradoItem(acaoItem);
           const categoriaEstoque = await resolverCategoriaCompraInsumo(tx, acaoItem.insumoId);
           if ("erro" in categoriaEstoque) throw new ErroValidacaoConciliacao(categoriaEstoque.erro);
           if (acaoItem.fatorConversao !== undefined && (!Number.isFinite(acaoItem.fatorConversao) || acaoItem.fatorConversao <= 0 || acaoItem.fatorConversao >= 1000000000 || Math.abs(Math.round(Number(item.quantidadeComercial) * acaoItem.fatorConversao * 1000) / 1000 - acaoItem.quantidade) > 0.000001)) throw new ErroValidacaoConciliacao("Confira o fator de conversão e a quantidade do item.");
@@ -516,12 +527,12 @@ export async function confirmarConciliacaoNotaAction(input: {
             tipo: "ENTRADA_COMPRA",
             data: entradaEstoque && "data" in entradaEstoque ? entradaEstoque.data : undefined,
             quantidade: acaoItem.quantidade,
-            custoUnitario: acaoItem.valorTotal / acaoItem.quantidade,
-            modoCusto: acaoItem.modoCusto,
-            considerarCustoZero: !!composicaoCusto,
-            valorTotal: acaoItem.valorTotal,
+            custoUnitario: valorEntrada / acaoItem.quantidade,
+            modoCusto: semCobranca ? "MEDIA" : acaoItem.modoCusto,
+            considerarCustoZero: semCobranca || !!composicaoCusto,
+            valorTotal: valorEntrada,
             dataVencimento: dataBase,
-            observacao: `NF-e ${nota.chaveAcesso} — item ${item.numeroItem}: ${item.descricaoProduto}`,
+            observacao: `NF-e ${nota.chaveAcesso} — item ${item.numeroItem}: ${item.descricaoProduto}${semCobranca ? " (sem cobrança)" : ""}`,
             criadoPorId: session?.userId ?? null,
             tx,
           });
@@ -565,7 +576,8 @@ export async function confirmarConciliacaoNotaAction(input: {
               insumoId: acaoItem.insumoId,
               categoriaFinanceiraId: categoriaEstoque.id,
               quantidadeConciliada: acaoItem.quantidade,
-              valorTotalConciliado: acaoItem.valorTotal,
+              valorTotalConciliado: valorEntrada,
+              semCobranca,
               ...(composicaoCusto ? { composicaoCusto } : {}),
               movimentacaoEstoqueId: resultado.movimentacaoId,
             },
@@ -640,6 +652,7 @@ export async function confirmarConciliacaoNotaAction(input: {
               categoriaFinanceiraId: acaoItem.categoriaFinanceiraId,
               quantidadeConciliada: null,
               valorTotalConciliado: acaoItem.valorTotal,
+              semCobranca: false,
               ...(composicaoCusto ? { composicaoCusto } : {}),
               movimentacaoEstoqueId: null,
             },

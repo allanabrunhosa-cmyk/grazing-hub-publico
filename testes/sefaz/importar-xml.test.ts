@@ -43,7 +43,7 @@ describe("importação autenticada", () => {
   it("salva somente o XML faltante sem alterar NSU, manifestação ou conciliação", async () => {
     expect(await importarXmlNotaAction("nota", formulario())).toEqual({ ok: true });
     expect(banco.atualizar).toHaveBeenCalledWith({ where: { id: "nota", xml: null }, data: {
-      xml, tipo: "PROC_NFE", fornecedorCnpj: "98765432000199", fornecedorNome: "Fornecedor", valorTotal: 100, dataEmissao: expect.any(Date),
+      xml, tipo: "PROC_NFE", fornecedorCnpj: "98765432000199", fornecedorNome: "Fornecedor", valorTotal: 100, dataEmissao: expect.any(Date), naturezaOperacao: null,
     } });
     expect(banco.revalidar).toHaveBeenCalledWith("/notas-fiscais");
   });

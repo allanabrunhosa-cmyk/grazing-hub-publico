@@ -1,5 +1,38 @@
 # Fiscal
 
+## Efeito por item no aceite e coluna Natureza — 10/12/2026
+
+Nem toda nota recebida é compra. No aceite, cada item pendente recebe um efeito,
+decidido por quem aceita:
+
+| Efeito | Entrada | Estoque | Despesa |
+| --- | --- | --- | --- |
+| Compra | `CONCILIAR` em Estoque ou Uso e consumo | conforme o destino | sim |
+| Sem cobrança | `CONCILIAR` em Estoque com `semCobranca: true` | entra a custo zero, pelo custo médio | não |
+| Sem efeito | `IGNORAR` (item fica `IGNORADO`) | não | não |
+
+- `src/lib/notas-fiscais/efeito-item.ts` concentra a regra: `sugerirEfeitoItem(cfop)`
+  só sugere (finais 910/911 → sem cobrança; devoluções 201–209 e 410–413, remessas e
+  retornos 901–909, 912–921, 923–925 e 949 → sem efeito; demais → compra). Entrega
+  futura (116/117/922) continua compra. A tela e `notas_detalhar` (`efeitoSugerido`)
+  mostram a sugestão; o servidor nunca a aplica sozinho.
+- Item sem cobrança grava `NotaFiscalItem.semCobranca`, `valorTotalConciliado` zero e
+  movimentação a custo zero com `considerarCustoZero` (dilui o custo médio, não registra
+  último preço). Não cria `NotaFiscalItemLancamento`. Exige `modoCusto: "MEDIA"`.
+- Parcelas só são exigidas quando algum item gera despesa; o rateio usa
+  `valorCobradoItem`. Sem despesa, as parcelas devem vir vazias e as lidas do XML são
+  descartadas. Nota só com itens sem efeito é aceita na SEFAZ sem estoque nem financeiro.
+- A correção de nota aceita preserva `semCobranca`; o cancelamento da compra estorna
+  também a entrada bonificada, que não tem título.
+- `NotaFiscalRecebida.naturezaOperacao` guarda o `natOp` do XML (até 60 caracteres),
+  preenchido na sincronização, na importação de XML e por backfill na migration
+  `20261210120000_nota_natureza_item_sem_cobranca`. A lista mostra a coluna Natureza
+  entre Documento e Manifestação (em telas estreitas, abaixo do fornecedor) e a busca
+  também a considera. Resumo sem XML completo fica sem natureza.
+- Testes: `testes/notas-fiscais/efeito-item.test.ts`, casos de nota mista em
+  `custos-integracao.test.ts` (`CUSTOS_NOTA_BANCO_TESTE=1`) e contrato
+  `testes/visual/manifestacao-nf.spec.ts` (`?mista=1`).
+
 ## Produto criado pelo conector sem classificação fiscal — 04/12/2026
 
 `fiscal_produto_atualizar` (MCP) grava só o cadastro fiscal comercial (`ProdutoVenda.fiscal`), que

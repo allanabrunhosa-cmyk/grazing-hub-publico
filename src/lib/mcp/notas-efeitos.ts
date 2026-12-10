@@ -19,7 +19,7 @@ const n = (v: unknown) => Number(v);
 
 export function conciliacaoDaEntrada(d: Dados): EntradaConciliacao {
   const itens = (d.itens as Dados[]).map(i => i.acao === "IGNORAR" ? { notaFiscalItemId: i.notaFiscalItemId as string, acao: "IGNORAR" as const }
-    : i.destino === "ESTOQUE" ? { notaFiscalItemId: i.notaFiscalItemId as string, acao: "CONCILIAR" as const, destino: "ESTOQUE" as const, insumoId: i.insumoId as string, quantidade: n(i.quantidade), ...(i.fatorConversao !== undefined ? { fatorConversao: n(i.fatorConversao) } : {}), valorTotal: n(i.valorTotal), modoCusto: i.modoCusto as "MEDIA" | "NOVO" }
+    : i.destino === "ESTOQUE" ? { notaFiscalItemId: i.notaFiscalItemId as string, acao: "CONCILIAR" as const, destino: "ESTOQUE" as const, insumoId: i.insumoId as string, quantidade: n(i.quantidade), ...(i.fatorConversao !== undefined ? { fatorConversao: n(i.fatorConversao) } : {}), valorTotal: n(i.valorTotal), modoCusto: i.modoCusto as "MEDIA" | "NOVO", ...(i.semCobranca === true ? { semCobranca: true } : {}) }
     : { notaFiscalItemId: i.notaFiscalItemId as string, acao: "CONCILIAR" as const, destino: "USO_E_CONSUMO" as const, categoriaFinanceiraId: i.categoriaFinanceiraId as string, valorTotal: n(i.valorTotal) });
   const duplicatas = (d.duplicatas as Dados[]).map(p => ({ ...(p.id ? { id: p.id as string } : {}), numero: p.numero as string, dataVencimento: p.dataVencimento as string, valor: n(p.valor),
     ...(p.formaPagamento ? { formaPagamento: p.formaPagamento as "BOLETO" | "PIX" | "CARTAO" } : {}), ...(p.cartaoCreditoId !== undefined ? { cartaoCreditoId: p.cartaoCreditoId as string | null } : {}),
