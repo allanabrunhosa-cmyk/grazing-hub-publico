@@ -350,6 +350,10 @@ NotaFiscalRecebida → itens/duplicatas/vínculos; ManifestacaoNFe; InsumoCodigo
   `rejectUnauthorized: false`.
 - NF-e: validação integral antes do aceite. Sucesso fiscal e gravação local são etapas distintas; não reenviar cegamente resposta incerta.
 - SOAP de eventos document/literal bare; 573 não vira protocolo inventado. Mock/HTTP 200 não é aceite real.
+- Ciência automática (`src/lib/sefaz/ciencia-automatica.ts`): só notas sem XML, uma por
+  rodada, a mais antiga, com nova tentativa após 1 h. Rejeição definitiva (650 cancelada/
+  denegada, 596 prazo vencido) tira a nota da fila automática para não bloquear as seguintes;
+  a Ciência manual continua disponível.
 - Preservar cooldown/quota por CNPJ, diário e trava. nsuConsulta é retomada externa, ultNSU é cobertura local: não igualar manualmente em 656.
 - Timer a cada cinco minutos; descoberta diária às 03h15 Brasília/retomadas segundo agenda. NFS-e tem agenda própria.
 - 404 NFS-e só é ausência com contrato JSON de ausência, lote vazio e sem erros; HTML/403/timeout não viram sucesso.
