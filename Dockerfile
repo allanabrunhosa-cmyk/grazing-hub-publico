@@ -1,4 +1,7 @@
-FROM node:22-slim AS base
+# Base fixada por digest: a etiqueta node:22-slim é republicada e, quando muda, invalida
+# todas as camadas (build frio) e troca o Node sem revisão. Atualizar de propósito, por PR:
+# ver "Imagem base" em docs/contexto/deploy.md.
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS base
 WORKDIR /app
 RUN apt-get update -y && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
 
@@ -66,5 +69,11 @@ COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/.next-deployment-id ./.next-deployment-id
 
 EXPOSE 3000
+
+# O rollout start-first só desliga a versão anterior depois que esta responder: a espera
+# cobre a conferência de migrations e a partida. Qualquer resposta HTTP abaixo de 500 serve
+# (o acesso local recebe 421 do controle de host); não consulta banco, para que uma falha
+# do banco não reinicie a aplicação em laço.
+HEALTHCHECK --interval=15s --timeout=10s --start-period=180s --start-interval=2s --retries=4   CMD ["node", "-e", "require('node:http').get('http://127.0.0.1:3000/login', r => process.exit(r.statusCode < 500 ? 0 : 1)).on('error', () => process.exit(1))"]
 
 CMD ["sh", "-c", "node scripts/migrations-publicacao-fiscal.mjs --bootstrap && npx prisma migrate deploy && npm run start"]

@@ -22,7 +22,8 @@ documental não exige deploy; push em main também publica, portanto não o faze
   agentes não entram no contexto (`.dockerignore`). PR que altera `Dockerfile`,
   `.dockerignore`, dependências ou configuração do build passa pelo workflow
   `imagem-docker.yml`: build real, partida sem banco e reprovação se a camada de
-  `node_modules` deixar de ser reaproveitada. Na reconciliação
+  `node_modules` deixar de ser reaproveitada, se o healthcheck não reconhecer o servidor
+  ou se a base perder o digest. Na reconciliação
   fiscal de 14/10, a partida verifica o plano de migrations antes de prisma migrate
   deploy e npm start. O código ainda está na branch de trabalho; não foi publicado.
   `next.config.ts` recebe deploymentId gerado no build.
@@ -79,6 +80,21 @@ Sem pendências, o bootstrap não escreve no banco.
 
 Esse procedimento prepara compatibilidade da publicação. Não autoriza emissão,
 troca de credenciais/certificado, restore de banco ou aplicação produtiva por rotina.
+
+## Imagem base e healthcheck
+
+- A base `node:22-slim` é fixada por digest no `Dockerfile`. Não recebe correções sozinha:
+  atualizar de propósito, em PR própria, trocando o digest pelo atual da etiqueta
+  (`docker buildx imagetools inspect node:22-slim` ou o cabeçalho `docker-content-digest`
+  do registro). O workflow `imagem-docker.yml` valida a troca; a primeira publicação
+  depois dela refaz todas as camadas (build frio). Revisar ao menos uma vez por mês e
+  quando houver correção de segurança do Node 22 ou do Debian.
+- O `HEALTHCHECK` da imagem consulta `/login` localmente e aceita qualquer resposta abaixo
+  de 500; não consulta banco. O Swarm só desliga a tarefa anterior (start-first) quando a
+  nova fica `healthy`, com até 180 s de partida para conferência de migrations. Tarefa que
+  não fica saudável falha e a atualização reverte sozinha (`FailureAction: rollback`):
+  conferir `docker service ps` e os logs antes de tentar de novo. Migration que demore
+  mais que a partida deve ser aplicada antes da publicação, como já é o procedimento.
 
 ## Infraestrutura e retorno
 

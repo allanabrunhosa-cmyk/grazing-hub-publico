@@ -117,10 +117,32 @@ jobs:
             sleep 1
           done
           docker logs hub 2>&1 | tail -20
+          # O healthcheck da imagem reconhece o servidor no ar.
+          saude=starting
+          for tentativa in $(seq 1 30); do
+            saude=$(docker inspect hub --format '{{.State.Health.Status}}')
+            [ "$saude" = 'healthy' ] && break
+            sleep 1
+          done
+          echo "Healthcheck com servidor no ar: $saude"
+          [ "$saude" = 'healthy' ]
           echo "Resposta de /login: $codigo"
           [ "$codigo" = '200' ]
           # A imagem construída com cache serve o código alterado, não o anterior.
           grep -q 'medicao-cache' login.html
+      - name: Healthcheck reprova contêiner sem servidor
+        run: |
+          docker run -d --name hub-parado --network none             --health-start-period=0s --health-interval=2s --health-retries=2             hub:quente sleep 120
+          saude=starting
+          for tentativa in $(seq 1 30); do
+            saude=$(docker inspect hub-parado --format '{{.State.Health.Status}}')
+            [ "$saude" = 'unhealthy' ] && break
+            sleep 1
+          done
+          echo "Healthcheck sem servidor: $saude"
+          [ "$saude" = 'unhealthy' ]
+      - name: Imagem base fixada por digest
+        run: grep -qE '^FROM node:[0-9a-z.-]+@sha256:[0-9a-f]{64} AS base' Dockerfile
       - name: Mudança só de código reaproveita a camada de node_modules
         run: |
           id=$(grep -F 'COPY --from=prod-deps /app/node_modules' quente.log | grep -oE '^#[0-9]+' | head -1)
