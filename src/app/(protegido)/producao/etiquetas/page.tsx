@@ -5,7 +5,7 @@ import { exigirPermissao } from "@/lib/permissoes/servidor";
 import { acessoPermite, permissaoEfetiva } from "@/lib/permissoes/catalogo";
 import { interfaceEtiquetasDedicada } from "@/lib/contexto-interface";
 import { redirect } from "next/navigation";
-import { CAMINHO_ETIQUETAS, HOST_ETIQUETAS } from "@/lib/hosts";
+import { CAMINHO_ENTRADA_VALIDADES, CAMINHO_ETIQUETAS } from "@/lib/hosts";
 import { lerPlanejamentoRaspberry } from "@/lib/etiquetas/raspberry";
 import { secaoEtiquetas, titulosSecoesEtiquetas } from "@/lib/etiquetas/navegacao";
 import { condicaoValidade, filtroValidade } from "@/lib/etiquetas/gestao-validades";
@@ -17,7 +17,8 @@ export default async function EtiquetasPage({ searchParams }: { searchParams: Pr
   const sessao = await exigirPermissao("producao");
   const gerirPontos = acessoPermite(sessao, "producao.pontos", "editar");
   const dedicado = await interfaceEtiquetasDedicada();
-  if (!dedicado) redirect(`https://${HOST_ETIQUETAS}${CAMINHO_ETIQUETAS}`);
+  // No HUB esta página só encaminha: a rota de entrada leva ao Validades sem novo login.
+  if (!dedicado) redirect(CAMINHO_ENTRADA_VALIDADES);
 
   const parametros = await searchParams;
   const secao = secaoEtiquetas(parametros.secao);

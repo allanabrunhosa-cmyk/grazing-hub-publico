@@ -17,9 +17,9 @@ beforeEach(() => {
   s.historico.mockResolvedValue([]);
   s.usuarios.mockResolvedValue([{ id: "u", nome: "Ana", responsavelEtiquetaHabilitado: true }]);
 });
-it("a entrada antiga no HUB encaminha ao subdomínio sem consultar dados de etiquetas", async () => {
+it("a entrada antiga no HUB encaminha à rota de entrada sem consultar dados de etiquetas", async () => {
   s.dedicado.mockResolvedValue(false);
-  await expect(Pagina({ searchParams: Promise.resolve({}) })).rejects.toMatchObject({ digest: "NEXT_REDIRECT;replace;https://validades.grazinghub.com.br/producao/etiquetas;307;" });
+  await expect(Pagina({ searchParams: Promise.resolve({}) })).rejects.toMatchObject({ digest: "NEXT_REDIRECT;replace;/producao/etiquetas/entrar;307;" });
   expect(s.insumos).not.toHaveBeenCalled();
   expect(s.historico).not.toHaveBeenCalled();
 });

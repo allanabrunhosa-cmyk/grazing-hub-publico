@@ -32,8 +32,9 @@ registrados em [Atendimento](atendimento.md). Não duplicar cadastros ou autenti
   Não importar auth/bcrypt no middleware: usar session-token.
 - Cookie host-only, HttpOnly, SameSite=Lax, Secure em produção. Mesma conta nos
   hosts, mas login inicial separado. Não ampliar Domain nem conceder SSO implicitamente.
-  Única passagem entre endereços: a [entrada no Atendimento](#entrada-no-atendimento-sem-novo-login),
-  explícita, por passe de uso único, sem compartilhar cookie.
+  Passagens entre endereços, sempre explícitas, por passe de uso único e sem compartilhar
+  cookie: a [entrada no Atendimento](#entrada-no-atendimento-sem-novo-login) e a
+  [entrada no Validades](#entrada-no-validades-sem-novo-login).
   Validades usa `validades.grazinghub.com.br`; o alias anterior permanece explícito
   para compatibilidade, conforme [contrato de entrada](../etiquetas-subdominio.md).
 - Única página de dados sem sessão: `/admissao` e sua rota `/api/rh/admissao-publica`, só no host do HUB.
@@ -103,6 +104,27 @@ Pedido do responsável em 09/12/2026: quem já está no HUB abre o Atendimento s
   finalidades diferentes. Abrir o Atendimento direto pelo endereço dele continua pedindo login.
 - Testes: `testes/login/entrada-atendimento.test.ts` e os atalhos em `testes/layout`. Do lado
   do Atendimento: `docs/ENTRADA-PELO-HUB.md` e `testes/atendimento/entrada-hub.test.ts`.
+
+## Entrada no Validades sem novo login
+
+Pedido do responsável em 09/12/2026: quem já está no HUB abre o Validades sem digitar a senha de novo.
+
+- O atalho "Controle de validades" e a página `/producao/etiquetas` aberta no HUB apontam para
+  `CAMINHO_ENTRADA_VALIDADES` (`/producao/etiquetas/entrar`), relativo. A rota só responde no
+  HUB, exige a permissão `producao` e chama `criarPasseHost` (`src/lib/entrada-host.ts`):
+  passe aleatório, só o hash em `EntradaHostPasse`, preso ao destino e à versão da sessão,
+  60 segundos de validade. Responde 303 para `/entrada-hub?passe=…` no Validades.
+- A chegada (`src/app/entrada-hub/route.ts`, `CAMINHO_CHEGADA_HUB`) só responde no Validades.
+  O middleware a deixa passar sem sessão apenas em GET/HEAD. `consumirPasseHost` apaga o passe
+  vigente (uso único), relê a conta com as condições do login, exige a mesma versão de sessão,
+  registra `LOGIN` na auditoria e devolve o token; a rota grava o cookie host-only daquele
+  endereço. Qualquer recusa segue para a tela, que mantém a sessão existente ou leva ao login.
+- Migration `20261209130000_entrada_validades_hub`. A tabela é separada da entrada do
+  Atendimento de propósito: a view da integração não enxerga estes passes.
+- Abrir o Validades direto pelo endereço dele continua pedindo login quando não há sessão lá.
+  Pedidos não usa esta entrada; estender exige incluir o destino em `DestinoEntradaHost`, a
+  chegada na lista de páginas do host e a regra do middleware, com testes.
+- Testes: `testes/etiquetas/entrada-hub.test.ts`, `atalho-hub.test.tsx` e `pagina-compartilhada.test.tsx`.
 
 ## Entrada com conta Google ou Apple
 

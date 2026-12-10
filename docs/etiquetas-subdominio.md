@@ -13,6 +13,8 @@
   GET/HEAD de páginas permitidas encaminham ao host novo preservando path/query;
   POSTs e `/api/etiquetas/conector/*` conservam origem e autorização anteriores.
 - Cookies continuam host-only: entrar no novo host usa a mesma conta, com novo login.
+  Desde 09/12/2026, quem chega pelo atalho do HUB entra por passe de uso único, sem senha:
+  ver [Autenticação/permissões](contexto/autenticacao-permissoes.md), "Entrada no Validades sem novo login".
   Não alterar Domain nem ampliar a proteção de origem de Server Actions.
 - `/producao/etiquetas`, IDs de identidade/tema, APIs, nomes internos e modelos do
   banco continuam compatíveis, sem migration. “Etiqueta” permanece nas operações

@@ -764,6 +764,18 @@ model AtendimentoEntradaHub {
   @@index([expiraEm])
 }
 
+/// Passe de uso único para entrar num endereço dedicado (Validades) a partir da sessão do HUB.
+/// Só o hash é gravado, com vida curta e preso ao destino. FK definida no SQL.
+model EntradaHostPasse {
+  tokenHash String @id
+  usuarioId String
+  sessaoVersao Int
+  destino String
+  expiraEm DateTime
+  createdAt DateTime @default(now())
+  @@index([expiraEm])
+}
+
 model McpRefreshToken {
   hash String @id
   familia String
