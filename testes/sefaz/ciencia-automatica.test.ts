@@ -25,8 +25,16 @@ describe("Ciência automática autorizada", () => {
     expect(simulacao.listar).toHaveBeenCalledWith(expect.objectContaining({ take: 10, where: {
       xml: null, cienciaJaExistenteEm: null, ultimaManifestacao: null, manifestacoes: { none: { OR: [
         { sucesso: true }, { tipo: "CIENCIA_DA_OPERACAO", createdAt: { gte: expect.any(Date) } },
+        { tipo: "CIENCIA_DA_OPERACAO", cStat: { in: ["596", "650"] } },
       ] } },
     } }));
+  });
+  it("não repete Ciência rejeitada em definitivo (nota cancelada ou prazo vencido), liberando a fila", async () => {
+    await registrarCienciasPendentes(1);
+    const [{ where }] = simulacao.listar.mock.calls[0];
+    expect(where.manifestacoes.none.OR).toContainEqual({ tipo: "CIENCIA_DA_OPERACAO", cStat: { in: ["596", "650"] } });
+    // A releitura sob a trava usa o mesmo filtro: uma rejeição definitiva recém-gravada também barra.
+    expect(simulacao.reler).toHaveBeenCalledWith({ where: expect.objectContaining({ manifestacoes: where.manifestacoes }) });
   });
   it("relê a nota após a trava para evitar Ciência depois de uma decisão ou importação concorrente", async () => {
     simulacao.reler.mockResolvedValue(null);

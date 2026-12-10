@@ -1,6 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import { manifestarNotaFiscal } from "@/lib/sefaz/manifestar";
 
+// Rejeições que a SEFAZ repete para sempre na mesma nota: 650 (NF-e cancelada ou denegada)
+// e 596 (prazo da Ciência vencido). Reenviar não muda o resultado e, como a rodada pega a
+// nota mais antiga, a repetição impedia as seguintes de serem atendidas. A Ciência manual
+// continua disponível; aceite e recusa não dependem dela.
+export const REJEICOES_DEFINITIVAS_CIENCIA = ["596", "650"] as const;
+
 // Autorização de Allan em 2026-09-10: Ciência ao buscar notas sem XML.
 // Executada sob a trava de distribuição do CNPJ nas buscas manuais e diárias.
 export async function registrarCienciasPendentes(limite: number) {
@@ -14,6 +20,7 @@ export async function registrarCienciasPendentes(limite: number) {
     manifestacoes: { none: { OR: [
       { sucesso: true },
       { tipo: "CIENCIA_DA_OPERACAO" as const, createdAt: { gte: desde } },
+      { tipo: "CIENCIA_DA_OPERACAO" as const, cStat: { in: [...REJEICOES_DEFINITIVAS_CIENCIA] } },
     ] } },
   };
   const notas = await prisma.notaFiscalRecebida.findMany({
