@@ -261,7 +261,7 @@ ProdutoVenda → categorias/grupos/opções/componentes/preço único; CanalVend
 
 ## Regras importantes
 
-- Produtos e Complementos compartilham a linha e o estilo de tabela de `produtos/produtos-client.tsx`; a lista de Complementos é `catalogo/lista-complementos.tsx`.
+- Produtos e Complementos compartilham a linha e o estilo de tabela de `produtos/produtos-client.tsx`; a lista de Complementos é `catalogo/lista-complementos.tsx`. Nela, o filtro Ativos segue a situação da opção na categoria, a mesma que o editor de produto mostra: cadastro próprio inativo não esconde a linha (o status dela continua indicando o cadastro) e também aparece no filtro Inativos.
   A ordem das colunas é identificação, Preço, Status e Ações. Status ocupa a penúltima
   coluna. As ações compactas permanecem no mesmo eixo na última coluna, com as
   permissões e a impressão de ficha existentes. A seta `ChevronRight` aparece antes

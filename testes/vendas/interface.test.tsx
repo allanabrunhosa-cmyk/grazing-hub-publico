@@ -479,6 +479,20 @@ describe("Complementos e escopo da pausa", () => {
     expect(await screen.findByRole("textbox", { name: "Nome do complemento *" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Cadastro", selected: true })).toBeTruthy();
   });
+  it("lista na categoria o complemento ativo nela mesmo com o cadastro próprio inativo", async () => {
+    const complemento = { ...catalogo.produtos[0], id: "uva", nome: "Uva com brie", ativo: false, classificacao: "COMPLEMENTO" as const, classificacoes: ["COMPLEMENTO" as const], grupos: [], categorias: [] };
+    const opcoes = [{ ...catalogo.grupos[0].opcoes[0], nome: "Uva com brie", produtoId: "uva" }, { ...catalogo.grupos[0].opcoes[1], ativo: false }];
+    render(<CatalogoVenda dados={{ ...catalogo, produtos: [...catalogo.produtos, complemento], grupos: [{ ...catalogo.grupos[0], opcoes }] }} adicionar editar adicionarComplemento editarComplemento />);
+    const titulo = screen.getByRole("heading", { name: /Escolhas de queijo/ });
+    expect(within(titulo).getByText("(1)")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Editar Uva com brie" })).toBeTruthy();
+    expect(screen.queryByText("Gouda")).toBeNull();
+    expect(screen.queryByText("Nenhum complemento desta categoria no filtro atual.")).toBeNull();
+    const u = userEvent.setup(); await u.click(screen.getByRole("combobox", { name: "Status dos complementos" })); await u.click(await screen.findByRole("option", { name: "Inativos" }));
+    expect(within(screen.getByRole("heading", { name: /Escolhas de queijo/ })).getByText("(2)")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Editar Uva com brie" })).toBeTruthy();
+    expect(screen.getByText("Gouda")).toBeTruthy();
+  });
   it("mostra tags internas e a disponibilidade do complemento sem salvar ao trocar abas", async () => {
     const complemento = { ...catalogo.produtos[0], id: "copa", nome: "Copa sintética", classificacoes: ["COMPLEMENTO" as const], grupos: [], categorias: ["interna"] };
     const dados = { ...catalogo, categorias: [...catalogo.categorias, { id: "interna", nome: "Charcutaria", escopo: "COMPLEMENTO" as const, cor: "verde" as const, versao: 1, ativo: true, ordem: 1, produtos: [] }], produtos: [...catalogo.produtos, complemento], grupos: [{ ...catalogo.grupos[0], opcoes: [{ ...catalogo.grupos[0].opcoes[0], produtoId: "copa" }] }] };
