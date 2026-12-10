@@ -108,16 +108,20 @@ describe("entrada dedicada do gestor de pedidos", () => {
 
 describe("links de pedidos abrem a interface verde a partir do HUB", () => {
   const caminhos = [CAMINHO_PEDIDOS, `${CAMINHO_PEDIDOS}/novo`, `${CAMINHO_PEDIDOS}/gestao`, `${CAMINHO_PEDIDOS}/prontidao`, `${CAMINHO_PEDIDOS}/pedido-ficticio`, `${CAMINHO_PEDIDOS}/pedido-ficticio/operacao`, `${CAMINHO_PEDIDOS}/pedido-ficticio/comanda`];
-  it.each(["grazinghub.com.br", "www.grazinghub.com.br"].flatMap(host => ["GET", "HEAD"].flatMap(method => caminhos.map(caminho => [host, method, caminho]))))("%s %s %s preserva caminho e filtros na origem fixa", async (host, method, caminho) => {
+  it.each(["grazinghub.com.br", "www.grazinghub.com.br"].flatMap(host => ["GET", "HEAD"].flatMap(method => caminhos.map(caminho => [host, method, caminho]))))("%s %s %s segue pela entrada do próprio host preservando caminho e filtros", async (host, method, caminho) => {
     const resposta = await middleware(requisicao(`${caminho}?busca=Teste&status=PRONTO`, true, { method, headers: { "x-forwarded-proto": "http" } }, host));
     expect(resposta.status).toBe(307);
-    expect(resposta.headers.get("location")).toBe(`https://${HOST_PEDIDOS}${caminho}?busca=Teste&status=PRONTO`);
+    const entrada = new URL(resposta.headers.get("location")!);
+    expect(entrada.origin + entrada.pathname).toBe(`https://${host}/vendas/entrar-pedidos`);
+    expect(Object.fromEntries(entrada.searchParams)).toEqual({ destino: `${caminho}?busca=Teste&status=PRONTO` });
     expect(resposta.headers.get("x-middleware-rewrite")).toBeNull();
     expect(resposta.headers.get("cache-control")).toBe("private, no-store");
   });
   it.each([["producao", "quadros"], ["calendario", "calendario"]])("favorito legado %s abre modo %s mantendo demais parâmetros", async (caminho, modo) => {
     const resposta = await middleware(requisicao(`${CAMINHO_PEDIDOS}/${caminho}?busca=Teste&data=2026-09-30&modo=lista`, true, {}, "grazinghub.com.br"));
-    const destino = new URL(resposta.headers.get("location")!);
+    const entrada = new URL(resposta.headers.get("location")!);
+    expect(entrada.origin + entrada.pathname).toBe("https://grazinghub.com.br/vendas/entrar-pedidos");
+    const destino = new URL(entrada.searchParams.get("destino")!, `https://${HOST_PEDIDOS}`);
     expect(destino.origin).toBe(`https://${HOST_PEDIDOS}`);
     expect(destino.pathname).toBe(CAMINHO_PEDIDOS);
     expect(Object.fromEntries(destino.searchParams)).toEqual({ busca: "Teste", data: "2026-09-30", modo });

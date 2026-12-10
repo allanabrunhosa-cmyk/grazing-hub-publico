@@ -8,7 +8,7 @@ import { NavegacaoMovel } from "@/components/layout/navegacao-movel";
 import { ConteudoMenuLateral } from "@/components/layout/sidebar";
 import { ConteudoMenuPedidos } from "@/components/layout/menu-pedidos";
 import { CabecalhoConteudo } from "@/components/layout/cabecalho-conteudo";
-import { HOST_PEDIDOS, CAMINHO_PEDIDOS } from "@/lib/hosts";
+import { CAMINHO_PEDIDOS } from "@/lib/hosts";
 
 const estado = vi.hoisted(() => ({ pathname: "/vendas" }));
 vi.mock("next/navigation", () => ({ usePathname: () => estado.pathname }));
@@ -21,7 +21,7 @@ const acesso = { admin: true, permissoes: {}, excecoes: {} };
 it("HUB oferece somente o atalho externo de pedidos", () => {
   render(<ProvedorAcesso acesso={acesso}><ConteudoMenuLateral /></ProvedorAcesso>);
   const atalho = screen.getByRole("link", { name: "Gestor de pedidos" });
-  expect(atalho.getAttribute("href")).toBe(`https://${HOST_PEDIDOS}${CAMINHO_PEDIDOS}`);
+  expect(atalho.getAttribute("href")).toBe("/vendas/entrar-pedidos");
   expect(atalho.getAttribute("target")).toBe("_blank");
   expect(atalho.getAttribute("rel")).toBe("noreferrer");
   expect(screen.queryByRole("link", { name: "Produção de pedidos" })).toBeNull();

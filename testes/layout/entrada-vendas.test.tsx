@@ -7,7 +7,6 @@ import { ProvedorAcesso, useAcesso } from "@/components/layout/acesso-contexto";
 import { ModuleSwitcher } from "@/components/layout/module-switcher";
 import { ConteudoMenuLateral } from "@/components/layout/sidebar";
 import { NavegacaoMovel } from "@/components/layout/navegacao-movel";
-import { CAMINHO_PEDIDOS, HOST_PEDIDOS } from "@/lib/hosts";
 
 const estado = vi.hoisted(() => ({ pathname: "/vendas" }));
 vi.mock("next/navigation", () => ({ usePathname: () => estado.pathname }));
@@ -57,7 +56,7 @@ it.each([false, true])("menu de Vendas mantém Gestor e Atendimento como atalhos
   expect(bi.getAttribute("href")).toBe("/vendas/bi");
   expect(bi.getAttribute("target")).toBeNull();
   const gestor = menu.getByRole("link", { name: "Gestor de pedidos" });
-  expect(gestor.getAttribute("href")).toBe(`https://${HOST_PEDIDOS}${CAMINHO_PEDIDOS}`);
+  expect(gestor.getAttribute("href")).toBe("/vendas/entrar-pedidos");
   expect(gestor.getAttribute("target")).toBe("_blank");
   expect(gestor.getAttribute("rel")).toBe("noreferrer");
   expect(gestor.querySelector("svg.lucide-arrow-up-right")?.getAttribute("aria-hidden")).toBe("true");
