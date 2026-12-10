@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/session-token";
 import { CAMINHO_RETORNO_APPLE } from "@/lib/login-externo/provedores";
-import { CAMINHO_CONECTOR_ETIQUETAS, CAMINHO_ETIQUETAS, CAMINHO_PEDIDOS, HOST_ETIQUETAS, HOST_ETIQUETAS_LEGADO, HOST_PEDIDOS, caminhoDedicadoPermitido, caminhoPublico, contextoDoHost, recursoEstatico } from "@/lib/hosts";
+import { CAMINHO_CHEGADA_HUB, CAMINHO_CONECTOR_ETIQUETAS, CAMINHO_ETIQUETAS, CAMINHO_PEDIDOS, HOST_ETIQUETAS, HOST_ETIQUETAS_LEGADO, HOST_PEDIDOS, caminhoDedicadoPermitido, caminhoPublico, contextoDoHost, recursoEstatico } from "@/lib/hosts";
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -59,6 +59,16 @@ export async function middleware(request: NextRequest) {
   if (contexto.dedicado && !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
       pathname !== CAMINHO_RETORNO_APPLE && request.headers.get("origin") !== contexto.origem) {
     return new NextResponse("Origem não permitida.", { status: 403 });
+  }
+
+  // Chegada de quem veio do HUB: ainda não há cookie neste endereço. A rota troca o passe
+  // de uso único pela sessão e recusa tudo o mais; só leitura, só no Validades.
+  if (contexto.identidade === "etiquetas" && pathname === CAMINHO_CHEGADA_HUB && ["GET", "HEAD"].includes(request.method)) {
+    const resposta = NextResponse.next();
+    resposta.headers.set("Cache-Control", "private, no-store");
+    resposta.headers.set("Referrer-Policy", "no-referrer");
+    resposta.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return resposta;
   }
 
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;

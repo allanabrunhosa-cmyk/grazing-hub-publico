@@ -35,7 +35,7 @@ import { NavLink } from "@/components/layout/nav-link";
 import { GrupoNavegacao } from "@/components/layout/grupo-navegacao";
 import { ModuleSwitcher } from "@/components/layout/module-switcher";
 import { findModuleByPathname } from "@/lib/modules";
-import { CAMINHO_ETIQUETAS, HOST_ETIQUETAS, CAMINHO_PEDIDOS, HOST_PEDIDOS, CAMINHO_ENTRADA_ATENDIMENTO } from "@/lib/hosts";
+import { CAMINHO_ETIQUETAS, CAMINHO_ENTRADA_VALIDADES, CAMINHO_PEDIDOS, HOST_PEDIDOS, CAMINHO_ENTRADA_ATENDIMENTO } from "@/lib/hosts";
 
 // Itens de navegação por módulo. Módulos sem entrada aqui (ainda sem telas de
 // verdade) caem no ModuleComingSoon, sem sub-itens.
@@ -75,7 +75,7 @@ const NAV_ITEMS_BY_MODULE: Record<string, { href: string; destino?: string; labe
     { href: "/rh/configuracoes", label: "Configurações", icon: SlidersHorizontal },
   ],
   producao: [
-    { href: CAMINHO_ETIQUETAS, destino: `https://${HOST_ETIQUETAS}${CAMINHO_ETIQUETAS}`, label: "Controle de validades", icon: Tags },
+    { href: CAMINHO_ETIQUETAS, destino: CAMINHO_ENTRADA_VALIDADES, label: "Controle de validades", icon: Tags },
   ],
 };
 

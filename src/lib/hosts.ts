@@ -8,6 +8,10 @@ export const HOST_PEDIDOS = "pedidos.grazinghub.com.br";
 export const HOST_ATENDIMENTO = "atendimento.grazinghub.com.br";
 /** Rota do HUB que leva ao Atendimento sem novo login; relativa, para valer no host em que a sessão está. */
 export const CAMINHO_ENTRADA_ATENDIMENTO = "/vendas/atendimento/entrar";
+/** Rota do HUB que leva ao Validades sem novo login; relativa, para valer no host em que a sessão está. */
+export const CAMINHO_ENTRADA_VALIDADES = "/producao/etiquetas/entrar";
+/** Chegada, no endereço dedicado, de quem veio do HUB com um passe de uso único. */
+export const CAMINHO_CHEGADA_HUB = "/entrada-hub";
 export const CAMINHO_PEDIDOS = "/vendas/pedidos";
 export type IdentidadeInterface = "hub" | "etiquetas" | "pedidos";
 const HOSTS_PUBLICOS = new Set(["grazinghub.com.br", "www.grazinghub.com.br", HOST_ETIQUETAS, HOST_ETIQUETAS_LEGADO, HOST_PEDIDOS]);
@@ -31,6 +35,13 @@ export function contextoDoHost(cabecalhos: Pick<Headers, "get">, producao = proc
   };
 }
 
+/** Endereço do Validades correspondente ao host atual: produção fixa; fora dela, o alias local na mesma porta. */
+export function origemEtiquetas(contexto: { host: string; origem: string }) {
+  if (contexto.origem.startsWith("https://")) return `https://${HOST_ETIQUETAS}`;
+  const porta = contexto.host.split(":")[1];
+  return `http://validades.localhost${porta ? `:${porta}` : ""}`;
+}
+
 export function caminhoPublico(caminho: string) {
   return caminho === "/login" || caminho === "/login/recuperar" || caminho === "/login/redefinir" || caminhoLoginExterno(caminho) || caminho === "/privacidade" || caminho === "/termos-mapas" || caminho === "/privacidade-mapas";
 }
@@ -43,7 +54,7 @@ export function recursoEstatico(caminho: string) {
 
 export function caminhoDedicadoPermitido(caminho: string, identidade: IdentidadeInterface = "etiquetas") {
   if (caminho === "/" || caminho === "/sem-acesso" || caminhoPublico(caminho)) return true;
-  if (identidade === "etiquetas") return caminho === CAMINHO_ETIQUETAS
+  if (identidade === "etiquetas") return caminho === CAMINHO_ETIQUETAS || caminho === CAMINHO_CHEGADA_HUB
     || caminho.startsWith(`${CAMINHO_CONECTOR_ETIQUETAS}/`)
     || /^\/api\/etiquetas\/produtos\/[a-zA-Z0-9_-]{1,100}\/(foto|sifs)$/.test(caminho);
   if (identidade !== "pedidos") return false;
