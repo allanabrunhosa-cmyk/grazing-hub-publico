@@ -48,10 +48,15 @@ jobs:
       - name: Build após mudança só de código
         id: quente
         run: |
-          echo '// Linha sintética da medição de cache; não vai para o repositório.' >> src/lib/nome-arquivo.ts
+          # Mudança sintética e visível na tela de login; não vai para o repositório.
+          grep -q 'Esqueci minha senha' src/app/login/login-form.tsx
+          sed -i 's/Esqueci minha senha/Esqueci minha senha (medicao-cache)/' src/app/login/login-form.tsx
           inicio=$(date +%s)
           docker build --progress=plain -t hub:quente . > quente.log 2>&1 || { tail -80 quente.log; exit 1; }
           echo "segundos=$(( $(date +%s) - inicio ))" >> "$GITHUB_OUTPUT"
+          # O cache não dispensa a compilação nem a checagem de tipos.
+          grep -E 'Compiled successfully|Running TypeScript' quente.log
+          grep -q 'Compiled successfully' quente.log && grep -q 'Running TypeScript' quente.log
       - name: Resumo das medições
         if: always()
         run: |
@@ -81,6 +86,7 @@ jobs:
             test -f .next/BUILD_ID
             test -d src/generated/prisma
             test -f src/lib/nome-arquivo.ts
+            test "$(cat .next-deployment-id)" != ""
             test -f scripts/buscar-notas.ts
             test -f scripts/processar-ifood.ts
             test -f scripts/migrations-publicacao-fiscal.mjs
@@ -106,13 +112,15 @@ jobs:
             hub:quente npm run start
           codigo=000
           for tentativa in $(seq 1 40); do
-            codigo=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: grazinghub.com.br' http://127.0.0.1:3000/login || true)
+            codigo=$(curl -s -o login.html -w '%{http_code}' -H 'Host: grazinghub.com.br' http://127.0.0.1:3000/login || true)
             [ "$codigo" != '000' ] && break
             sleep 1
           done
           docker logs hub 2>&1 | tail -20
           echo "Resposta de /login: $codigo"
-          [ "$codigo" -ge 200 ] && [ "$codigo" -lt 500 ]
+          [ "$codigo" = '200' ]
+          # A imagem construída com cache serve o código alterado, não o anterior.
+          grep -q 'medicao-cache' login.html
       - name: Mudança só de código reaproveita a camada de node_modules
         run: |
           id=$(grep -F 'COPY --from=prod-deps /app/node_modules' quente.log | grep -oE '^#[0-9]+' | head -1)

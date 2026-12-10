@@ -5,6 +5,7 @@ import base from "./playwright.config";
 const saida = resolve(__dirname, "../../.tmp/qualidade-visual-automatizada/comparador");
 export default defineConfig({
   ...base,
+  workers: 1,
   testMatch: ["comparador.prova.spec.ts"],
   projects: base.projects?.filter(p => ["chromium-1440-claro-fino", "chromium-320-escuro-toque"].includes(p.name ?? "")),
   outputDir: resolve(saida, "resultados"),
