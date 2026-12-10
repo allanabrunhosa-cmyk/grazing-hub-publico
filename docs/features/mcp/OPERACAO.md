@@ -305,6 +305,17 @@ A conexão executa as mesmas ações da tela de Notas fiscais, com as permissõe
 | `notas_corrigir_aceita`, `notas_tratar_outra_operacao`, `notas_conciliar_fornecedor` | correção local, devolução/ignorar/reabrir, vínculo do emitente | **não** (execução direta) |
 | `notas_importar_chave` | importa pela chave de 44 dígitos consultando a SEFAZ | **não** (execução direta) |
 
+**NFS-e pela conexão — 10/12/2026.** `nfse_decidir` (recurso `financeiro.nfse`, ação
+`editar`) aceita ou recusa a nota de serviço pendente e altera o destino financeiro da
+aceita ainda não lançada, chamando `decidirNfse` (`src/lib/nfse/situacao.ts`), a mesma
+regra de `/api/nfse/situacao`. É decisão local, sem órgão externo, e executa direto
+`{ chave, dados }`, sem revisão no HUB. Aceitar exige `destinoFinanceiro`; com
+`FINANCEIRO` a despesa continua sendo lançada na tela. `nfse_consultar` passou a devolver
+`numero`, `destinoFinanceiro`, `dataVencimento` e `lancada`, aceita o filtro `status` e,
+para a conexão que consentiu `nfse_decidir`, o nome do prestador pessoa jurídica (CNPJ e
+descrição do serviço seguem dependendo de "Detalhes do financeiro"). Função nova:
+conexões existentes precisam ser reautorizadas.
+
 **Notas sem revisão humana.** Por decisão do responsável em 03/12/2026, nenhuma função
 `notas_*` passa pela página de revisão: a chamada `{ chave, dados }` valida, enfileira e
 executa logo após o commit. Continuam valendo permissões, travas e validações da tela, execução

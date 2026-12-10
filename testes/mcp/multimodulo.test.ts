@@ -334,6 +334,35 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
     expect(JSON.stringify(await lancamentos())).not.toContain("FORNECEDOR FICTICIO");
   });
 
+  it("NFS-e: a conexão aceita, altera o destino e recusa pela mesma regra da tela, identificando o prestador pessoa jurídica", async () => {
+    const criar = (sufixo: string, cnpj = "12345678000190") => s.banco.notaFiscalServico.create({ data: { identificador: `NFS-FICTICIA-${sufixo}-${randomUUID()}`, origem: "ARQUIVO", numero: "77", prestadorNome: "PRESTADOR FICTICIO LTDA", prestadorCnpj: cnpj, tomadorNome: "Tomador fictício", valorServico: "80.00", dataEmissao: new Date("2026-10-12T12:00:00Z") } });
+    const [aceita, recusada, pessoa] = await Promise.all([criar("ACEITE"), criar("RECUSA"), criar("PF", "12345678909")]);
+    const registro = async (id: string, access: string) => ((await chamada("nfse_consultar", { id }, access)).dados as { registros: Record<string, unknown>[] }).registros[0];
+    // Só consulta: o prestador continua oculto.
+    const leitura = await token([escopo("nfse_consultar")]);
+    expect(await registro(aceita.id, leitura)).not.toHaveProperty("prestadorNome");
+    await expect(chamada("nfse_decidir", { chave: chave(), dados: { nfseId: aceita.id, decisao: "RECUSAR" } }, leitura)).rejects.toMatchObject({ codigo: "insufficient_scope", status: 403 });
+    const access = await token(["nfse_consultar", "nfse_decidir"].map(escopo));
+    expect(await registro(aceita.id, access)).toMatchObject({ id: aceita.id, numero: "77", status: "PENDENTE", destinoFinanceiro: null, lancada: false, prestadorNome: "PRESTADOR FICTICIO LTDA" });
+    expect(await registro(aceita.id, access)).not.toHaveProperty("prestadorCnpj");
+    expect(await registro(pessoa.id, access)).toMatchObject({ prestadorNome: null });
+    expect(((await chamada("nfse_consultar", { status: "PENDENTE", de: "2026-10-12", ate: "2026-10-12" }, access)).dados as { registros: { id: string }[] }).registros.map(r => r.id).sort()).toEqual([aceita.id, recusada.id, pessoa.id].sort());
+    // Entrada incompleta é recusada antes de tocar o banco.
+    await expect(chamada("nfse_decidir", { chave: chave(), dados: { nfseId: aceita.id, decisao: "ACEITAR" } }, access)).rejects.toMatchObject({ status: 400 });
+    await expect(chamada("nfse_decidir", { chave: chave(), dados: { nfseId: aceita.id, decisao: "ACEITAR", destinoFinanceiro: "SOMENTE_FISCAL", dataVencimento: "2026-11-20" } }, access)).rejects.toMatchObject({ status: 422 });
+    const aceite = { chave: chave(), dados: { nfseId: aceita.id, decisao: "ACEITAR", destinoFinanceiro: "FINANCEIRO", dataVencimento: "2026-11-20" } };
+    expect((await chamada("nfse_decidir", aceite, access)).dados).toMatchObject({ id: aceita.id, status: "ACEITA", destinoFinanceiro: "FINANCEIRO" });
+    // Mesma chave repete o recibo; nada é registrado de novo.
+    expect((await chamada("nfse_decidir", aceite, access)).dados).toMatchObject({ status: "ACEITA" });
+    expect((await s.banco.eventoNfse.findMany({ where: { notaFiscalId: aceita.id }, orderBy: { tipo: "asc" } })).map(e => e.tipo)).toEqual(["ACEITE_NO_HUB", "DESTINO_FINANCEIRO_NO_HUB"]);
+    expect((await s.banco.notaFiscalServico.findUniqueOrThrow({ where: { id: aceita.id } })).dataVencimento?.toISOString().slice(0, 10)).toBe("2026-11-20");
+    // Decisão repetida com outra chave: a situação já mudou.
+    await expect(chamada("nfse_decidir", { chave: chave(), dados: { nfseId: aceita.id, decisao: "RECUSAR" } }, access)).rejects.toMatchObject({ status: 422 });
+    expect((await chamada("nfse_decidir", { chave: chave(), dados: { nfseId: aceita.id, decisao: "ALTERAR_DESTINO_FINANCEIRO", destinoFinanceiroAnterior: "FINANCEIRO", destinoFinanceiro: "SOMENTE_FISCAL" } }, access)).dados).toMatchObject({ status: "ACEITA", destinoFinanceiro: "SOMENTE_FISCAL" });
+    expect((await chamada("nfse_decidir", { chave: chave(), dados: { nfseId: recusada.id, decisao: "RECUSAR" } }, access)).dados).toMatchObject({ id: recusada.id, status: "RECUSADA" });
+    expect(await s.banco.lancamentoFinanceiro.count({ where: { notaFiscalServicoLancamento: { notaFiscalServicoId: { in: [aceita.id, recusada.id] } } } })).toBe(0);
+  });
+
   it("revisão do lançamento: consultas e escritas devolvem o valor que estornar e excluir encadeiam", async () => {
     const access = await token(["financeiro:lancamentos:ler", "financeiro:contas:ler", ...["financeiro_criar_lancamento", "financeiro_atualizar_lancamento", "financeiro_baixar_lancamento", "financeiro_estornar_baixa", "financeiro_excluir_lancamento"].map(escopo)]);
     await alterarAdministracaoMcp({ tipo: "autoaprovacao", id: autorizacaoId, ativa: true, limite: "5000.00" }, "administrador");
