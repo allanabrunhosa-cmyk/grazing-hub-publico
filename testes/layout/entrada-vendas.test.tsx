@@ -81,7 +81,7 @@ it.each([false, true])("menu de Vendas mantém Gestor e Atendimento como atalhos
     expect(link.getAttribute("target")).toBeNull();
   }
   const atendimento = menu.getByRole("link", { name: /Atendimento.*abre em nova aba/ });
-  expect(atendimento.getAttribute("href")).toBe("https://atendimento.grazinghub.com.br");
+  expect(atendimento.getAttribute("href")).toBe("/vendas/atendimento/entrar");
   expect(atendimento.getAttribute("rel")).toBe("noopener noreferrer");
   expect(menu.getAllByRole("link").filter(link => link.getAttribute("target") === "_blank")).toEqual([gestor, atendimento]);
   if (movel) {

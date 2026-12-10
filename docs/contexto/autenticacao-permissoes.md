@@ -32,6 +32,8 @@ registrados em [Atendimento](atendimento.md). Não duplicar cadastros ou autenti
   Não importar auth/bcrypt no middleware: usar session-token.
 - Cookie host-only, HttpOnly, SameSite=Lax, Secure em produção. Mesma conta nos
   hosts, mas login inicial separado. Não ampliar Domain nem conceder SSO implicitamente.
+  Única passagem entre endereços: a [entrada no Atendimento](#entrada-no-atendimento-sem-novo-login),
+  explícita, por passe de uso único, sem compartilhar cookie.
   Validades usa `validades.grazinghub.com.br`; o alias anterior permanece explícito
   para compatibilidade, conforme [contrato de entrada](../etiquetas-subdominio.md).
 - Única página de dados sem sessão: `/admissao` e sua rota `/api/rh/admissao-publica`, só no host do HUB.
@@ -77,6 +79,30 @@ autor por e-mail informado. Logout explícito não inclui fechar navegador.
 Testes: `testes/permissoes`, `testes/login`, `testes/etiquetas/hostname.test.ts`
 quando aplicável. Integrações exigem ambiente
 local explícito (ACESSOS_BANCO_TESTE / LOGIN_BANCO_TESTE).
+
+## Entrada no Atendimento sem novo login
+
+Pedido do responsável em 09/12/2026: quem já está no HUB abre o Atendimento sem digitar a senha de novo.
+
+- Os atalhos do HUB (menu lateral, `/vendas` e `/vendas/atendimento`) apontam para
+  `CAMINHO_ENTRADA_ATENDIMENTO` (`/vendas/atendimento/entrar`), relativo: vale no endereço em
+  que a sessão está. A rota só existe no HUB; Pedidos e Validades respondem 404.
+- A rota (`src/app/(protegido)/vendas/atendimento/entrar/route.ts`) exige a permissão `crm`
+  no servidor e chama `criarPasseAtendimento` (`src/lib/atendimento/entrada-hub.ts`): passe
+  aleatório de 32 bytes, só o hash em `AtendimentoEntradaHub`, com a versão da sessão e 60
+  segundos de validade. Responde 303 para `/operacao/entrada-hub?passe=…` no Atendimento,
+  sem cache e sem Referer.
+- O Atendimento lê o hash pela view `atendimento_integracao.entrada_hub` (migration
+  `20261209120000_atendimento_entrada_hub`, mesma regra de criação e grant da view do acesso
+  delegado), relê identidade, atividade, permissão de consultar e versão da sessão, e abre a
+  própria sessão de 8 horas. O passe vale uma vez. Qualquer recusa cai no login de sempre.
+- Os cookies continuam separados por endereço e nenhum hash ou segredo é copiado. Sessão do
+  HUB revogada entre o clique e a chegada não abre o Atendimento.
+- Usar `prefetch={false}` nos links dessa rota: pré-carregar emitiria passes sem clique.
+- Não reutilizar o passe para outro destino nem a tabela do acesso delegado do MCP: são
+  finalidades diferentes. Abrir o Atendimento direto pelo endereço dele continua pedindo login.
+- Testes: `testes/login/entrada-atendimento.test.ts` e os atalhos em `testes/layout`. Do lado
+  do Atendimento: `docs/ENTRADA-PELO-HUB.md` e `testes/atendimento/entrada-hub.test.ts`.
 
 ## Entrada com conta Google ou Apple
 

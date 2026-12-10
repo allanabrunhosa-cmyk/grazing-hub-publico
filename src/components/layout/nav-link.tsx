@@ -19,6 +19,8 @@ export function NavLink({ href, exact, ativo, external, children, className, nov
   const link = (
     <Link
       href={href}
+      // Destinos externos e a entrada do Atendimento (rota que emite passe) nunca são pré-carregados.
+      prefetch={external ? false : undefined}
       target={external ? "_blank" : undefined}
       rel={external ? (novaAbaAcessivel ? "noopener noreferrer" : "noreferrer") : undefined}
       aria-current={isActive ? "page" : undefined}

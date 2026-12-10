@@ -44,6 +44,13 @@ Nunca restaurar bancos para reverter essa separação.
 O coletor histórico já estava `unhealthy` antes da tarefa. Foi preservado sem reinício.
 Essa pendência anterior não foi apresentada como corrigida.
 
+## Entrada sem novo login — desde 09/12/2026
+
+Os atalhos do HUB levam ao Atendimento por um passe de uso único; a pessoa não digita a senha
+de novo. Regra, rota, tabela e view em [Autenticação/permissões](autenticacao-permissoes.md),
+seção "Entrada no Atendimento sem novo login". Do lado do Atendimento: `entrarPeloHub` em
+`operacao-autenticacao-hub.ts` e a rota `/operacao/entrada-hub`.
+
 ## Leitura pelo MCP do HUB — desde 02/12/2026
 
 A base ativa do Atendimento é o repositório público `allanabrunhosa-cmyk/atendimento-grazing-publico`

@@ -49,7 +49,7 @@ it("Atendimento mantém a guarda existente e abre em nova aba", async () => {
   render(await Atendimento());
   expect(mocks.exigir).toHaveBeenCalledWith("crm");
   const link = screen.getByRole("link", { name: /Atendimento.*abre em nova aba/ });
-  expect(link.getAttribute("href")).toBe("https://atendimento.grazinghub.com.br");
+  expect(link.getAttribute("href")).toBe("/vendas/atendimento/entrar");
   expect(link.getAttribute("target")).toBe("_blank");
   expect(link.getAttribute("rel")).toBe("noopener noreferrer");
   expect(screen.queryByText("Módulo em construção.")).toBeNull();
