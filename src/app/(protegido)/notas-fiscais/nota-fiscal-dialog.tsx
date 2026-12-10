@@ -19,6 +19,7 @@ import { EntradaEstoqueNota } from "./entrada-estoque-nota";
 import { TratamentoOutraOperacaoNota } from "./tratamento-outra-operacao";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { validarDataEntradaEstoque } from "@/lib/notas-fiscais/data-entrada";
+import { sugerirEfeitoItem } from "@/lib/notas-fiscais/efeito-item";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -67,6 +68,10 @@ import { IdentificacaoInsumo } from "@/components/identificacao-insumo";
 
 type LinhaConciliacao = {
   destino: DestinoItemNota;
+  // Bonificação, brinde ou amostra: estoque a custo zero, sem despesa.
+  semCobranca: boolean;
+  // Remessa, garantia, conserto: não entra no estoque nem gera despesa.
+  semEfeito: boolean;
   insumoId: string | null;
   quantidade: string;
   taxaConversao: string;
@@ -283,8 +288,12 @@ export function NotaFiscalDialog({
       );
       const iniciais: Record<string, LinhaConciliacao> = {};
       for (const item of resultado.itens) {
+        // CFOP só sugere o efeito de itens ainda pendentes; quem aceita pode trocar.
+        const sugestao = item.status === "PENDENTE" ? sugerirEfeitoItem(item.cfop) : "COMPRA";
         iniciais[item.id] = {
-          destino: item.destino,
+          destino: sugestao === "SEM_COBRANCA" ? "ESTOQUE" : item.destino,
+          semCobranca: item.status === "PENDENTE" ? sugestao === "SEM_COBRANCA" : !!item.semCobranca,
+          semEfeito: sugestao === "SEM_EFEITO",
           insumoId: item.insumoId,
           quantidade: String(item.quantidadeConciliada ?? Math.round(item.quantidadeComercial * (item.fatorConversao ?? 1) * 1000) / 1000),
           taxaConversao: String(item.fatorConversao ?? 1),
@@ -344,8 +353,10 @@ export function NotaFiscalDialog({
     setModoDesconto(modo);
   }
   const itensPendentes = (itens ?? []).filter((i) => editando ? i.status !== "IGNORADO" : i.status === "PENDENTE");
-  const haAlgoAConciliar = itensPendentes.length > 0;
-  const haItemEstoque = itensPendentes.some((i) => linhas[i.id]?.destino === "ESTOQUE");
+  const itensComEfeito = itensPendentes.filter((i) => !linhas[i.id]?.semEfeito);
+  const haAlgoAConciliar = itensComEfeito.length > 0;
+  const haItemEstoque = itensComEfeito.some((i) => linhas[i.id]?.destino === "ESTOQUE");
+  const haDespesa = itensComEfeito.some((i) => !(linhas[i.id]?.destino === "ESTOQUE" && linhas[i.id]?.semCobranca));
 
   const somaDuplicatas = duplicatas.reduce((acc, d) => acc + (paraNumero(d.valor) || 0), 0);
   const duplicatasValidas = duplicatas.filter((d) => {
@@ -359,10 +370,11 @@ export function NotaFiscalDialog({
     (!haAlgoAConciliar || (editando
       ? (!dataEntradaEstoque || "data" in validarDataEntradaEstoque(dataEntradaEstoque))
       : ((!haItemEstoque || !!localId) && "data" in validarDataEntradaEstoque(dataEntradaEstoque)))) &&
-    (!haAlgoAConciliar || (duplicatasValidas.length > 0 && duplicatasValidas.length === duplicatas.length)) &&
+    (!haDespesa || (duplicatasValidas.length > 0 && duplicatasValidas.length === duplicatas.length)) &&
     itensPendentes.every((item) => {
       const linha = linhas[item.id];
       if (!linha) return false;
+      if (linha.semEfeito) return true;
       const valorTotal = totalParaItem(item);
       if (!Number.isFinite(valorTotal) || valorTotal < 0) return false;
       if (linha.destino === "ESTOQUE") {
@@ -382,6 +394,7 @@ export function NotaFiscalDialog({
       try {
         const itensInput: ItemConciliacaoInput[] = itensPendentes.map((item) => {
           const linha = linhas[item.id];
+          if (linha.semEfeito) return { notaFiscalItemId: item.id, acao: "IGNORAR" };
           if (linha.destino === "ESTOQUE") {
             return {
               notaFiscalItemId: item.id,
@@ -392,6 +405,7 @@ export function NotaFiscalDialog({
               fatorConversao: paraNumero(linha.taxaConversao),
               valorTotal: totalParaItem(item),
               modoCusto: "MEDIA",
+              ...(linha.semCobranca ? { semCobranca: true } : {}),
             };
           }
           return {
@@ -402,7 +416,8 @@ export function NotaFiscalDialog({
             valorTotal: totalParaItem(item),
           };
         });
-        const duplicatasInput: DuplicataInput[] = duplicatasValidas.map((d) => ({
+        // Sem item com despesa, nenhuma parcela é lançada.
+        const duplicatasInput: DuplicataInput[] = (haDespesa ? duplicatasValidas : []).map((d) => ({
           formaPagamento: d.formaPagamento, cartaoCreditoId: d.cartaoCreditoId, dataCompra: d.dataCompra, parcelaCartao: d.parcelaCartao,
           id: d.id,
           numero: d.numero,
@@ -468,7 +483,7 @@ export function NotaFiscalDialog({
               <span className="text-xs text-muted-foreground">(Ciência já registrada)</span>
             )}
           </div>
-          {categoriaAtual === "AUTORIZADA" && podeEditarCorrecao && !editando && <Button type="button" variant="outline" size="sm" disabled={operacaoPendente || carregando || !itens || salvandoFornecedor} onClick={() => { setEditando(true); setOverrideSecaoManifestacao(false); }}>
+          {categoriaAtual === "AUTORIZADA" && podeEditarCorrecao && !editando && <Button type="button" variant="outline" size="sm" disabled={operacaoPendente || carregando || !itens || salvandoFornecedor} onClick={() => { setEditando(true); setLinhas(atual => Object.fromEntries(Object.entries(atual).map(([id, linha]) => [id, { ...linha, semEfeito: false }]))); setOverrideSecaoManifestacao(false); }}>
             <Pencil className="size-4" />Editar informações
           </Button>}
         </div>
@@ -569,6 +584,7 @@ export function NotaFiscalDialog({
             <ParcelasNota parcelas={editando ? duplicatas.map(parcela => ({ ...parcela, bloqueada: false })) : duplicatas} cartoes={cartoes} dataEmissao={nota.dataEmissao ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(nota.dataEmissao)) : ""} bloqueado={operacaoPendente || importando || salvandoFornecedor || (categoriaAtual === "AUTORIZADA" && !editando)} mostrarErros={mostrarCamposInvalidos} onChange={setDuplicatas} />
             {duplicatas.length > 0 && nota.valorTotal != null && Math.abs(somaDuplicatas - nota.valorTotal) > 0.01 && <p className="text-xs text-amber-600">Soma das parcelas ({formatarMoeda(somaDuplicatas)}) diferente do valor da nota ({formatarMoeda(nota.valorTotal)}).</p>}
 
+            {haAlgoAConciliar && !haDespesa && duplicatas.length > 0 && <p className="text-xs text-muted-foreground">Nenhum item desta nota gera despesa: as parcelas acima não serão lançadas no financeiro.</p>}
             {haAlgoAConciliar && <EntradaEstoqueNota mostrarLocal={haItemEstoque} locais={locais} localId={localId} onLocalChange={setLocalId}
               dataEntrada={dataEntradaEstoque} onDataChange={setDataEntradaEstoque} bloqueado={operacaoPendente || salvandoFornecedor} mostrarErros={mostrarCamposInvalidos} />}
             <div className="space-y-3">
@@ -601,7 +617,7 @@ export function NotaFiscalDialog({
                         {item.status === "CONCILIADO" && item.destino === "ESTOQUE" && item.insumoNome ? (
                           <div className="text-xs">
                             <IdentificacaoInsumo nome={item.insumoNome} especificacao={item.insumoEspecificacao} nomeClassName="font-medium text-foreground" />
-                            <span className="text-muted-foreground">{formatarMoeda(item.valorTotalConciliado ?? 0)}</span>
+                            <span className="text-muted-foreground">{item.semCobranca ? "Sem cobrança · entrou a custo zero" : formatarMoeda(item.valorTotalConciliado ?? 0)}</span>
                           </div>
                         ) : (
                           <p className="text-xs text-muted-foreground">
@@ -625,8 +641,10 @@ export function NotaFiscalDialog({
 
                 const insumoSelecionado = insumosDisponiveis.find((i) => i.id === linha?.insumoId);
                 const quantidadeConvertida = paraNumero(linha?.quantidade ?? "");
+                const semCobranca = linha?.destino === "ESTOQUE" && !!linha?.semCobranca;
                 const totalConvertido = totalParaItem(item);
                 const fatorConversao = paraNumero(linha?.taxaConversao ?? "");
+                const efeitoSugerido = item.status === "PENDENTE" ? sugerirEfeitoItem(item.cfop) : "COMPRA";
                 const insumoInvalido = mostrarCamposInvalidos && linha?.destino === "ESTOQUE" && !linha?.insumoId;
                 const conversaoInvalida = mostrarCamposInvalidos && linha?.destino === "ESTOQUE" && (!Number.isFinite(fatorConversao) || fatorConversao <= 0);
                 const quantidadeInvalida = mostrarCamposInvalidos && linha?.destino === "ESTOQUE" && (!Number.isFinite(quantidadeConvertida) || quantidadeConvertida <= 0);
@@ -658,26 +676,51 @@ export function NotaFiscalDialog({
                       personalizado={modoDesconto === "PERSONALIZADO"} bloqueado={pendingManifestacao} />}
                     {(
                       <div className="space-y-2.5">
-                        <div className="grid max-w-xs grid-cols-2 gap-2">
+                        <div role="group" aria-label={`Efeito de ${item.descricaoProduto}`} className={`grid grid-cols-2 gap-2 ${editando ? "max-w-md sm:grid-cols-3" : "max-w-xl sm:grid-cols-4"}`}>
                           <Button
                             type="button"
                             size="sm"
-                            variant={linha?.destino === "ESTOQUE" ? "default" : "outline"}
-                            onClick={() => atualizarLinha(item.id, { destino: "ESTOQUE" })}
+                            aria-pressed={!linha?.semEfeito && linha?.destino === "ESTOQUE" && !semCobranca}
+                            variant={!linha?.semEfeito && linha?.destino === "ESTOQUE" && !semCobranca ? "default" : "outline"}
+                            onClick={() => atualizarLinha(item.id, { destino: "ESTOQUE", semCobranca: false, semEfeito: false })}
                           >
                             Estoque
                           </Button>
                           <Button
                             type="button"
                             size="sm"
-                            variant={linha?.destino === "USO_E_CONSUMO" ? "default" : "outline"}
-                            onClick={() => atualizarLinha(item.id, { destino: "USO_E_CONSUMO" })}
+                            aria-pressed={!linha?.semEfeito && linha?.destino === "USO_E_CONSUMO"}
+                            variant={!linha?.semEfeito && linha?.destino === "USO_E_CONSUMO" ? "default" : "outline"}
+                            onClick={() => atualizarLinha(item.id, { destino: "USO_E_CONSUMO", semCobranca: false, semEfeito: false })}
                           >
                             Uso e consumo
                           </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            aria-pressed={!linha?.semEfeito && semCobranca}
+                            variant={!linha?.semEfeito && semCobranca ? "default" : "outline"}
+                            onClick={() => atualizarLinha(item.id, { destino: "ESTOQUE", semCobranca: true, semEfeito: false })}
+                          >
+                            Sem cobrança
+                          </Button>
+                          {!editando && <Button
+                            type="button"
+                            size="sm"
+                            aria-pressed={!!linha?.semEfeito}
+                            variant={linha?.semEfeito ? "default" : "outline"}
+                            onClick={() => atualizarLinha(item.id, { semEfeito: true, semCobranca: false })}
+                          >
+                            Sem efeito
+                          </Button>}
                         </div>
+                        {efeitoSugerido !== "COMPRA" && <p className="text-xs text-muted-foreground">
+                          Sugestão pelo CFOP {item.cfop}: {efeitoSugerido === "SEM_COBRANCA" ? "sem cobrança" : "sem efeito"}. Confira antes de aceitar.
+                        </p>}
+                        {linha?.semEfeito && <p className="text-xs text-muted-foreground">Não entra no estoque nem gera despesa. Use para remessa, garantia, conserto, comodato ou demonstração.</p>}
+                        {!linha?.semEfeito && semCobranca && <p className="text-xs text-muted-foreground">Bonificação, brinde ou amostra: entra no estoque a custo zero e não gera despesa.</p>}
 
-                        {linha?.destino === "ESTOQUE" ? (
+                        {linha?.semEfeito ? null : linha?.destino === "ESTOQUE" ? (
                           <div className="flex flex-wrap items-end gap-2">
                             <div className="min-w-[14rem] flex-1 space-y-1 [&_[data-slot=combobox-input]]:h-11">
                               <Label className="text-xs">Insumo</Label>
@@ -726,8 +769,8 @@ export function NotaFiscalDialog({
                                 aria-label={`Valor total de ${item.descricaoProduto} em reais`}
                                 aria-invalid={valorTotalInvalido}
                                 className="aria-invalid:bg-destructive/10"
-                                value={composicao ? composicao.total.toFixed(2) : linha?.valorTotal ?? ""}
-                                readOnly={!!composicao || editando}
+                                value={semCobranca ? "0.00" : composicao ? composicao.total.toFixed(2) : linha?.valorTotal ?? ""}
+                                readOnly={semCobranca || !!composicao || editando}
                                 onValueChange={(valorTotal) => atualizarLinha(item.id, { valorTotal })}
                                 inputMode="decimal"
                                 placeholder="0,00"
@@ -762,9 +805,9 @@ export function NotaFiscalDialog({
                             </div>
                           </div>
                         )}
-                        {linha?.destino === "ESTOQUE" && insumoSelecionado?.custoMedio !== undefined && <ComparativoCusto custoMedio={insumoSelecionado.custoMedio}
-                          quantidade={quantidadeConvertida} valorTotal={totalConvertido} unidade={unidadeMedidaAbreviada[insumoSelecionado.unidade]} />}
-                        {linha?.destino === "ESTOQUE" && podeCadastrarInsumo && <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 pt-1">
+                        {!linha?.semEfeito && linha?.destino === "ESTOQUE" && insumoSelecionado?.custoMedio !== undefined && <ComparativoCusto custoMedio={insumoSelecionado.custoMedio}
+                          quantidade={quantidadeConvertida} valorTotal={semCobranca ? 0 : totalConvertido} unidade={unidadeMedidaAbreviada[insumoSelecionado.unidade]} />}
+                        {!linha?.semEfeito && linha?.destino === "ESTOQUE" && podeCadastrarInsumo && <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 pt-1">
                           <InsumoDialog
                             categoriasFinanceiras={categoriasFinanceiras}
                             categorias={categoriasInsumo}

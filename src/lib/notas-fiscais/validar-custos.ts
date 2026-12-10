@@ -30,6 +30,8 @@ export function validarCustosConciliacao(xml: string | null, registros: Registro
       continue;
     }
     const entrada = entradas.find(item => item.notaFiscalItemId === registro.id);
+    // Item sem efeito não recebe custo; os demais continuam conferidos contra o XML.
+    if (entrada?.acao === "IGNORAR") continue;
     if (!entrada || entrada.acao !== "CONCILIAR" || entrada.valorTotal == null || centavos(entrada.valorTotal) !== centavos(composicao.total)) return { erro: "O custo dos produtos foi alterado. Confira a distribuição do desconto e reabra a nota." };
     composicoes.set(registro.id, composicao);
   }

@@ -17,6 +17,7 @@ import { centavos, ratearItensPorDuplicatas, type ComposicaoCusto } from "./cust
 import { validarConciliacao, type EntradaConciliacao } from "./validar-conciliacao";
 import { validarCustosConciliacao } from "./validar-custos";
 import { resolverFornecedorNota } from "./fornecedor";
+import { itemSemCobranca, valorCobradoItem } from "./efeito-item";
 
 export class ErroCorrecaoNota extends Error {}
 export type EntradaCorrecaoNota = EntradaConciliacao & { versao: string; motivo: string };
@@ -97,11 +98,11 @@ export async function corrigirNotaNaTransacao(tx: Prisma.TransactionClient, inpu
   if (input.itens.length !== nota.itens.length || input.itens.some(i => !nota.itens.some(a => a.id === i.notaFiscalItemId))) falhar("Os itens da nota mudaram. Reabra o detalhe.");
   if (input.duplicatas.some(d => d.id && !nota.duplicatas.some(a => a.id === d.id))) falhar("Há parcelas de outra nota. Reabra o detalhe.");
   if (input.itens.some(i => i.acao === "IGNORAR" && nota.itens.some(a => a.id === i.notaFiscalItemId && (a.status !== "IGNORADO" || a.movimentacaoEstoqueId || a.lancamentos.length)))) falhar("Um item já integrado não pode ser ignorado pela edição.");
-  const valoresMudaram = input.itens.some(acao => acao.acao === "CONCILIAR" && nota.itens.some(item => item.id === acao.notaFiscalItemId && (item.status !== "CONCILIADO" || item.valorTotalConciliado == null || !item.valorTotalConciliado.equals(acao.valorTotal))));
+  const valoresMudaram = input.itens.some(acao => acao.acao === "CONCILIAR" && nota.itens.some(item => item.id === acao.notaFiscalItemId && (item.status !== "CONCILIADO" || item.valorTotalConciliado == null || item.semCobranca !== itemSemCobranca(acao) || !item.valorTotalConciliado.equals(valorCobradoItem(acao)))));
   // Revisão de pagamento, recebimento ou insumo não recalcula custos históricos nem exige uma composição ausente no legado.
   const custos = valoresMudaram ? validarCustosConciliacao(nota.xml, nota.itens.map(i => ({ ...i, status: input.itens.some(acao => acao.notaFiscalItemId === i.id && acao.acao === "CONCILIAR") ? "PENDENTE" : i.status })), input.itens, input.distribuicaoDesconto) : { composicoes: new Map<string, ComposicaoCusto>() };
   if ("erro" in custos) falhar(custos.erro);
-  const total = input.itens.reduce((s, i) => s + (i.acao === "CONCILIAR" ? centavos(i.valorTotal) : 0), 0);
+  const total = input.itens.reduce((s, i) => s + centavos(valorCobradoItem(i)), 0);
   const valoresParcelasMudaram = input.duplicatas.length !== nota.duplicatas.length || input.duplicatas.some(d => !nota.duplicatas.some(a => a.id === d.id && a.valor.equals(d.valor)));
   if ((valoresMudaram || valoresParcelasMudaram) && input.duplicatas.reduce((s, d) => s + centavos(d.valor), 0) !== total) falhar("O total das parcelas deve ser igual ao total dos itens integrados.");
 
@@ -122,7 +123,7 @@ export async function corrigirNotaNaTransacao(tx: Prisma.TransactionClient, inpu
     const acao = input.itens.find(i => i.notaFiscalItemId === item.id)!;
     return acao.acao === "CONCILIAR" && !financeiroCancelado.has(item.id) ? [{ item, acao }] : [];
   });
-  const refazerExistentes = valoresParcelasMudaram || itensParaRateio.some(({ item, acao }) => item.lancamentos.length > 0 && (item.valorTotalConciliado == null || !item.valorTotalConciliado.equals(acao.valorTotal)));
+  const refazerExistentes = valoresParcelasMudaram || itensParaRateio.some(({ item, acao }) => item.lancamentos.length > 0 && (item.valorTotalConciliado == null || !item.valorTotalConciliado.equals(valorCobradoItem(acao))));
   // Incluir um item pendente ou antes ignorado não modifica os títulos dos itens
   // já integrados. Seus centavos são fixos, inclusive se houver baixa ou vínculo.
   const fixos = new Set(refazerExistentes ? [] : itensParaRateio.filter(({ item }) => item.status === "CONCILIADO" && item.lancamentos.length > 0).map(({ item }) => item.id));
@@ -132,7 +133,7 @@ export async function corrigirNotaNaTransacao(tx: Prisma.TransactionClient, inpu
   }
   const valoresAnteriores = preparadas.map((_, indice) => [...rateios.values()].reduce((soma, linha) => soma + centavos(linha[indice]), 0) / 100);
   const itensNovos = itensParaRateio.filter(({ item }) => !fixos.has(item.id));
-  const matrizRateio = ratearItensPorDuplicatas(itensNovos.map(({ acao }) => acao.valorTotal), preparadas.map(p => p.entrada.valor), valoresAnteriores);
+  const matrizRateio = ratearItensPorDuplicatas(itensNovos.map(({ acao }) => valorCobradoItem(acao)), preparadas.map(p => p.entrada.valor), valoresAnteriores);
   itensNovos.forEach(({ item }, indice) => rateios.set(item.id, matrizRateio[indice]));
 
   type Item = typeof nota.itens[number];
@@ -195,7 +196,7 @@ export async function corrigirNotaNaTransacao(tx: Prisma.TransactionClient, inpu
     recebimentos[item.id] = data;
     const localId = input.localId || original?.localId;
     if (acao.destino === "ESTOQUE" && !localId) falhar("Selecione o local para o item que passará a entrar no estoque.");
-    const mudouFisico = acao.destino === "ESTOQUE" ? !original || original.insumoId !== acao.insumoId || original.localId !== localId || !original.quantidade.equals(acao.quantidade) || !new Prisma.Decimal(item.valorTotalConciliado ?? 0).equals(acao.valorTotal) : !!original;
+    const mudouFisico = acao.destino === "ESTOQUE" ? !original || original.insumoId !== acao.insumoId || original.localId !== localId || !original.quantidade.equals(acao.quantidade) || !new Prisma.Decimal(item.valorTotalConciliado ?? 0).equals(valorCobradoItem(acao)) : !!original;
     if (!mudouFisico) continue;
     if (!pode("inventario", "editar")) falhar("Sem permissão para corrigir o recebimento no estoque.");
     if (original && (original.tipo !== "ENTRADA_COMPRA" || original.estornoDeId || original.estornoCompra)) falhar("A entrada deste item já foi estornada ou não pode ser corrigida por este formulário.");
@@ -208,7 +209,7 @@ export async function corrigirNotaNaTransacao(tx: Prisma.TransactionClient, inpu
       d.quantidade = d.quantidade.plus(new DecimalEstoque(quantidade).times(sinal)); d.valor = d.valor.plus(new DecimalEstoque(valor).times(sinal)); deltas.set(id, d);
     };
     if (original) delta(original.insumoId, original.quantidade, item.valorTotalConciliado ?? 0, -1);
-    if (acao.destino === "ESTOQUE") delta(acao.insumoId, acao.quantidade, acao.valorTotal, 1);
+    if (acao.destino === "ESTOQUE") delta(acao.insumoId, acao.quantidade, valorCobradoItem(acao), 1);
     fisicos.push({ item, acao, original, localId });
   }
   // Uma correção só de data altera o metadado auditado, sem refazer entradas nem custo.
@@ -231,10 +232,10 @@ export async function corrigirNotaNaTransacao(tx: Prisma.TransactionClient, inpu
   for (const f of fisicos) {
     let novaEntradaId: string | undefined;
     if (f.acao.acao === "CONCILIAR" && f.acao.destino === "ESTOQUE") {
-      novaEntradaId = (await registrarMovimentacao({ tx, insumoId: f.acao.insumoId, localId: f.localId!, tipo: "ENTRADA_COMPRA", quantidade: f.acao.quantidade, valorTotal: f.acao.valorTotal, criadoPorId: usuario.id, observacao: `Correção local da NF-e, item ${f.item.numeroItem}. ${input.motivo.trim()}` })).movimentacaoId;
+      novaEntradaId = (await registrarMovimentacao({ tx, insumoId: f.acao.insumoId, localId: f.localId!, tipo: "ENTRADA_COMPRA", quantidade: f.acao.quantidade, valorTotal: valorCobradoItem(f.acao), criadoPorId: usuario.id, observacao: `Correção local da NF-e, item ${f.item.numeroItem}. ${input.motivo.trim()}` })).movimentacaoId;
     }
     // O preço corrigido vale como último preço na data do recebimento original (ou agora, se a entrada é nova).
-    if (novaEntradaId && f.acao.acao === "CONCILIAR" && f.acao.destino === "ESTOQUE" && Number(f.acao.quantidade) > 0) await registrarCustoUltimo(tx, f.acao.insumoId, new Prisma.Decimal(f.acao.valorTotal).div(f.acao.quantidade), f.original?.createdAt ?? new Date());
+    if (novaEntradaId && f.acao.acao === "CONCILIAR" && f.acao.destino === "ESTOQUE" && Number(f.acao.quantidade) > 0 && !itemSemCobranca(f.acao)) await registrarCustoUltimo(tx, f.acao.insumoId, new Prisma.Decimal(f.acao.valorTotal).div(f.acao.quantidade), f.original?.createdAt ?? new Date());
     ajustes.push({ itemId: f.item.id, originalId: f.original?.id, novaEntradaId });
   }
   for (const f of fisicos) {
@@ -292,7 +293,7 @@ export async function corrigirNotaNaTransacao(tx: Prisma.TransactionClient, inpu
     }
     await tx.notaFiscalItem.update({ where: { id: item.id }, data: { status: "CONCILIADO", destino: acao.destino, insumoId: acao.destino === "ESTOQUE" ? acao.insumoId : null,
       categoriaFinanceiraId: categorias.get(item.id), quantidadeConciliada: acao.destino === "ESTOQUE" ? acao.quantidade : null,
-      valorTotalConciliado: acao.valorTotal, movimentacaoEstoqueId: movimentoId, dataRecebimento: recebimentos[item.id] ? new Date(recebimentos[item.id] + "T12:00:00Z") : null, ...(custos.composicoes.has(item.id) ? { composicaoCusto: json(custos.composicoes.get(item.id)) } : {}),
+      valorTotalConciliado: valorCobradoItem(acao), semCobranca: itemSemCobranca(acao), movimentacaoEstoqueId: movimentoId, dataRecebimento: recebimentos[item.id] ? new Date(recebimentos[item.id] + "T12:00:00Z") : null, ...(custos.composicoes.has(item.id) ? { composicaoCusto: json(custos.composicoes.get(item.id)) } : {}),
     } });
     if (acao.destino === "ESTOQUE" && nota.fornecedorCnpj) {
       const insumo = await tx.insumo.findUniqueOrThrow({ where: { id: acao.insumoId }, select: { unidade: true } });

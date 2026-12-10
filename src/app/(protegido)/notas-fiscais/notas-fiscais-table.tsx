@@ -108,7 +108,7 @@ export function NotasFiscaisTable({
       if (dataInicio && (!dataNota || dataNota < dataInicio)) return false;
       if (dataFim && (!dataNota || dataNota > dataFim)) return false;
       if (!termo) return true;
-      const alvoTexto = normalizar(nota.fornecedorNome ?? "");
+      const alvoTexto = normalizar([nota.fornecedorNome ?? "", nota.naturezaOperacao ?? ""].join(" "));
       const alvoDigitos = apenasDigitos([nota.fornecedorCnpj ?? "", nota.chaveAcesso].join(""));
       return alvoTexto.includes(termo) || (termoDigitos.length > 0 && alvoDigitos.includes(termoDigitos))
         || correspondeBuscaValor(query, nota.valorTotal ?? Number.NaN);
@@ -173,7 +173,7 @@ export function NotasFiscaisTable({
           aria-label="Buscar notas fiscais"
           value={query}
           onChange={setQuery}
-          placeholder="Fornecedor, CNPJ, chave de acesso ou valor"
+          placeholder="Fornecedor, CNPJ, natureza, chave de acesso ou valor"
           maxLength={120}
         />
         <FiltroOpcoesContadas nome="Situação das notas fiscais" valor={filtro} onValueChange={setFiltro}
@@ -238,6 +238,7 @@ export function NotasFiscaisTable({
                     Emissão
                   </SortableTableHead>
                   <TableHead className="hidden lg:table-cell">Documento</TableHead>
+                  <TableHead className="hidden lg:table-cell">Natureza</TableHead>
                   <SortableTableHead
                     active={ordenacao?.coluna === "manifestacao"}
                     direction={ordenacao?.direcao}
@@ -254,6 +255,7 @@ export function NotasFiscaisTable({
                     <TableCell>
                       <div className="font-medium">{nota.fornecedorNome ?? "—"}</div>
                       <div className="text-xs text-muted-foreground">{nota.fornecedorCnpj ?? nota.chaveAcesso}</div>
+                      {nota.naturezaOperacao && <div className="mt-1 text-xs text-muted-foreground lg:hidden">{nota.naturezaOperacao}</div>}
                       <div className="mt-1 lg:hidden"><Badge variant={nota.temXmlCompleto ? "secondary" : "muted"}>{nota.temXmlCompleto ? "Completo" : "Resumo"}</Badge></div>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
@@ -264,6 +266,11 @@ export function NotasFiscaisTable({
                     </TableCell>
                     <TableCell className="hidden lg:table-cell">
                       <Badge variant={nota.temXmlCompleto ? "secondary" : "muted"}>{nota.temXmlCompleto ? "Completo" : "Resumo"}</Badge>
+                    </TableCell>
+                    <TableCell className="hidden max-w-56 text-sm lg:table-cell">
+                      {nota.naturezaOperacao
+                        ? <span className="line-clamp-2 break-words" title={nota.naturezaOperacao}>{nota.naturezaOperacao}</span>
+                        : <span className="text-muted-foreground">—</span>}
                     </TableCell>
                     <TableCell>
                       <Badge variant={CATEGORIA_BADGE_VARIANT[categoriaDaNota(nota.ultimaManifestacao, nota.tratamentoLocal)]}>

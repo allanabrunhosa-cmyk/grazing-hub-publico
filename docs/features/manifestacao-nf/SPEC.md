@@ -69,6 +69,16 @@ Não alterar competência/parcelas históricas, emitir/cancelar notas de fornece
 executar manifestações reais para testar ou restaurar banco sobre operações novas.
 O fallback anterior de competência NFS-e sem emissão nem competência é preservado.
 
+## Efeito por item e coluna Natureza — 10/12/2026
+
+Cada item pendente do aceite escolhe entre Estoque, Uso e consumo, Sem cobrança
+(bonificação, brinde, amostra: estoque a custo zero, sem despesa) e Sem efeito
+(remessa, garantia, conserto: nada é lançado). O CFOP do item apenas pré-seleciona a
+opção e a tela informa a sugestão; nada é salvo antes de "Confirmar aceite". Parcelas
+só valem quando algum item gera despesa. Na correção de nota aceita não há "Sem efeito".
+A lista ganhou a coluna Natureza entre Documento e Manifestação. Regras e arquivos:
+[Fiscal](../../modulos/fiscal.md#efeito-por-item-no-aceite-e-coluna-natureza--10122026).
+
 ## Destino financeiro da NFS-e — 06/11/2026
 
 - No aceite, escolher **Gerar despesa** ou **Somente registro fiscal**. A primeira

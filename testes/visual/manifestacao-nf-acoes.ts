@@ -31,11 +31,17 @@ export async function obterItensNotaFiscalAction(notaFiscalId: string) {
   const tributos: DetalhamentoTributos = { icmsIncluso: 0, fcpIncluso: 0, pisIncluso: 0, cofinsIncluso: 0, icmsSt: 0, icmsMonofasicoRetido: 0, fcpSt: 0, impostoImportacao: 0, pisSt: 0, cofinsSt: 0, ipiDevolvido: 0 };
   const custo = { produtos: 100, frete: 0, ipi: 0, seguro: 0, outrasDespesas: 0, outrosTributos: 0, abatimentos: 0, desconto: 10, tributos };
   const custos: CustosNotaFiscal | null = comDesconto ? { ...custo, itens: [{ ...custo, numeroItem: 1 }], totalNota: 90 } : null;
+  // Nota mista: compra (5102), bonificação (5910) e remessa em garantia (5949) no mesmo documento.
+  const mista = notaFiscalId === "mista";
+  const itensMistos: ItemConciliacaoRow[] = [["5102", "Queijo comprado de exemplo", 100], ["5910", "Queijo bonificado de exemplo", 50], ["5949", "Peça em garantia de exemplo", 30]].map(([cfop, descricaoProduto, valor], indice) => ({
+    ...item, id: `item-mista-${indice + 1}`, numeroItem: indice + 1, cfop: String(cfop), descricaoProduto: String(descricaoProduto),
+    valorUnitarioComercial: Number(valor), valorTotalItem: Number(valor), destino: "ESTOQUE", insumoId: "insumo-visual", insumoNome: "Item de exemplo",
+  }));
   return {
-    itens: [item], custos, cartoes: [],
+    itens: mista ? itensMistos : [item], custos, cartoes: [],
     duplicatas: [{ id: `parcela-${notaFiscalId}`, numero: "001", dataVencimento: "2026-11-20", valor: comDesconto ? 90 : 100, formaPagamento: "BOLETO" as const }],
     detalhes: {
-      naturezaOperacao: consumo ? "Venda de material para uso e consumo" : "Retorno de equipamento",
+      naturezaOperacao: mista ? "VENDA DE MERCADORIA / REMESSA EM BONIFICACAO E GARANTIA" : consumo ? "Venda de material para uso e consumo" : "Retorno de equipamento",
       modelo: "55", serie: "1", numero: "123", codigoUnico: "000001", versao: "4.00",
       emitenteCnpj: null, emitenteNome: "Fornecedor fictício da prévia",
       emitenteEndereco: { logradouro: null, numero: null, bairro: null, municipio: null, uf: null },

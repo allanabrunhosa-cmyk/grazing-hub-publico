@@ -127,6 +127,19 @@ export type DetalhesFiscaisNFe = {
   emitenteEndereco: EmitenteEnderecoNFe;
 };
 
+// Natureza da operação (<natOp>) para a cópia de leitura gravada na nota. Nunca lança:
+// um XML ilegível só deixa a coluna da lista vazia.
+export function extrairNaturezaOperacao(xmlCompleto: string | null | undefined): string | null {
+  if (!xmlCompleto) return null;
+  try {
+    const natureza = parser.parse(xmlCompleto)?.nfeProc?.NFe?.infNFe?.ide?.natOp;
+    const texto = natureza != null ? String(natureza).replace(/\s+/g, " ").trim() : "";
+    return texto ? texto.slice(0, 60) : null;
+  } catch {
+    return null;
+  }
+}
+
 // Dados de cabeçalho pra exibição na tela de conciliação — nunca persistidos, sempre
 // reparseados do XML sob demanda (é barato, e evita ficar defasado de mudanças no XML).
 export function extrairDetalhesFiscaisNFe(xmlCompleto: string): DetalhesFiscaisNFe {

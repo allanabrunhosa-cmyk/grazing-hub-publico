@@ -182,6 +182,44 @@ test("uso e consumo exige recebimento e preserva a data quando o aceite falha", 
   await capturar(page, info, "uso-consumo-erro");
 });
 
+test("nota mista sugere o efeito pelo CFOP e aceita compra, bonificação e remessa no mesmo documento", async ({ page }, info) => {
+  await abrir(page, info, "mista=1");
+  await expect(page.getByRole("columnheader", { name: "Natureza", exact: true })).toBeVisible({ visible: Number(info.project.metadata.largura) >= 1024 });
+  await capturar(page, info, "lista-natureza");
+  await abrirNfe(page, "Fornecedor fictício com bonificação");
+  const efeito = (produto: string) => page.getByRole("group", { name: `Efeito de ${produto}`, exact: true });
+  const pressionado = (produto: string, botao: string) => efeito(produto).getByRole("button", { name: botao, exact: true });
+  await expect(pressionado("Queijo comprado de exemplo", "Estoque")).toHaveAttribute("aria-pressed", "true");
+  await expect(pressionado("Queijo bonificado de exemplo", "Sem cobrança")).toHaveAttribute("aria-pressed", "true");
+  await expect(pressionado("Peça em garantia de exemplo", "Sem efeito")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Sugestão pelo CFOP 5910: sem cobrança. Confira antes de aceitar.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Sugestão pelo CFOP 5949: sem efeito. Confira antes de aceitar.", { exact: true })).toBeVisible();
+  // A escolha é de quem aceita: a peça em garantia pode virar entrada e voltar a ficar sem efeito.
+  const semEfeito = pressionado("Peça em garantia de exemplo", "Sem efeito");
+  await pressionado("Peça em garantia de exemplo", "Estoque").click();
+  await expect(semEfeito).toHaveAttribute("aria-pressed", "false");
+  await semEfeito.focus(); await semEfeito.press("Enter");
+  await expect(semEfeito).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("Data de entrada no estoque", { exact: true }).fill("2026-11-03");
+  await expect(page.getByTestId("chamadas-simuladas")).toHaveText("[]");
+  await page.getByRole("button", { name: "Aceitar nota", exact: true }).click();
+  const confirmar = page.getByRole("button", { name: "Confirmar aceite", exact: true });
+  await expect(confirmar).toBeEnabled();
+  await efeito("Queijo bonificado de exemplo").scrollIntoViewIfNeeded();
+  await capturar(page, info, "efeito-por-item");
+  await efeito("Peça em garantia de exemplo").scrollIntoViewIfNeeded();
+  await capturar(page, info, "efeito-sem-efeito");
+  await confirmar.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(async () => JSON.parse(await page.getByTestId("chamadas-simuladas").textContent() ?? "[]")).toEqual([
+    { acao: "ACEITAR_NFE", entrada: expect.objectContaining({ itens: [
+      expect.objectContaining({ notaFiscalItemId: "item-mista-1", acao: "CONCILIAR", destino: "ESTOQUE", valorTotal: 100 }),
+      expect.objectContaining({ notaFiscalItemId: "item-mista-2", acao: "CONCILIAR", destino: "ESTOQUE", semCobranca: true }),
+      { notaFiscalItemId: "item-mista-3", acao: "IGNORAR" },
+    ], duplicatas: [expect.objectContaining({ valor: 100 })] }) },
+  ]);
+});
+
 async function escolherDestinoNfse(page: Page, destino: "Gerar despesa" | "Somente registro fiscal") {
   const seletor = page.getByRole("combobox", { name: "Destino financeiro", exact: true });
   await seletor.click();

@@ -4,6 +4,7 @@ import { consultarCorrecaoNota } from "@/lib/notas-fiscais/correcao-nota";
 import { chaveCompra } from "@/lib/financeiro/cancelamento-compra";
 import { obterItensNotaFiscalAction, sincronizarAction } from "@/app/(protegido)/notas-fiscais/actions";
 import { prepararConciliacaoFornecedorAction } from "@/app/(protegido)/notas-fiscais/conciliar-fornecedor-actions";
+import { sugerirEfeitoItem } from "@/lib/notas-fiscais/efeito-item";
 import { ErroMcp } from "./politica";
 import { enfileirarEfeitoExterno } from "./efeito-externo";
 import type { AdaptadorMcp } from "./negocio";
@@ -43,13 +44,15 @@ export const ADAPTADORES_NOTAS: Record<NomeNotasMcp, AdaptadorMcp> = {
     if (!nota) throw new ErroMcp("invalid_request", 404, "Nota fiscal não encontrada.");
     return {
       id: nota.id, chaveAcesso: nota.chaveAcesso, tipo: nota.tipo, xmlCompleto: !!nota.xml, fornecedorCnpj: nota.fornecedorCnpj, fornecedorNome: nota.fornecedorNome,
-      valorTotal: nota.valorTotal?.toFixed(2) ?? null, dataEmissao: dia(nota.dataEmissao), ultimaManifestacao: nota.ultimaManifestacao,
+      valorTotal: nota.valorTotal?.toFixed(2) ?? null, dataEmissao: dia(nota.dataEmissao), naturezaOperacao: nota.naturezaOperacao, ultimaManifestacao: nota.ultimaManifestacao,
       manifestacoes: manifestacoes.map(m => ({ tipo: m.tipo, sucesso: m.sucesso, protocolo: m.protocolo, cStat: m.cStat, motivo: m.xMotivo, justificativa: m.justificativa, em: m.createdAt.toISOString() })),
       tratamentoLocal: nota.tratamentoLocal, dataDevolucao: dia(nota.dataDevolucao), motivoTratamentoLocal: nota.motivoTratamentoLocal, tratamentoLocalVersao: nota.tratamentoLocalVersao,
       compraCancelada: !!cancelamento, versaoCorrecao: estado.versao,
       itensPreparados: nota.itens.length > 0,
       itens: nota.itens.map(i => ({ id: i.id, numeroItem: i.numeroItem, codigoProdutoFornecedor: i.codigoProdutoFornecedor, descricao: i.descricaoProduto, ncm: i.ncm, cfop: i.cfop, unidade: i.unidadeComercial,
-        quantidade: String(i.quantidadeComercial), valorTotal: i.valorTotalItem.toFixed(2), status: i.status, destino: i.destino, insumoId: i.insumoId, insumoNome: i.insumo?.nome ?? null,
+        quantidade: String(i.quantidadeComercial), valorTotal: i.valorTotalItem.toFixed(2), status: i.status, destino: i.destino, semCobranca: i.semCobranca,
+        // Só sugestão pelo CFOP: COMPRA, SEM_COBRANCA (estoque a custo zero, sem despesa) ou SEM_EFEITO (acao IGNORAR).
+        efeitoSugerido: sugerirEfeitoItem(i.cfop), insumoId: i.insumoId, insumoNome: i.insumo?.nome ?? null,
         categoriaFinanceiraId: i.categoriaFinanceiraId, quantidadeConciliada: i.quantidadeConciliada != null ? String(i.quantidadeConciliada) : null, valorTotalConciliado: i.valorTotalConciliado?.toFixed(2) ?? null,
         localId: i.movimentacaoEstoque?.localId ?? null, entrouNoEstoque: !!i.movimentacaoEstoqueId, lancamentos: i.lancamentos.length })),
       duplicatas: nota.duplicatas.map(p => ({ id: p.id, numero: p.numero, dataVencimento: dia(p.dataVencimento), valor: p.valor.toFixed(2), formaPagamento: p.formaPagamento, cartaoCreditoId: p.cartaoCreditoId, dataCompra: dia(p.dataCompra), parcelaCartao: p.parcelaCartao })),

@@ -16,9 +16,12 @@ const notaBase: NotaFiscalRow = {
   dataEmissao: "2026-11-02T12:00:00.000Z", createdAt: "2026-11-02T12:00:00.000Z",
   ultimaManifestacao: null, temXmlCompleto: true, manifestacoes: [],
   tratamentoLocal: null, dataDevolucao: null, motivoTratamentoLocal: null,
-  tratamentoLocalEm: null, tratamentoLocalVersao: 0,
+  tratamentoLocalEm: null, tratamentoLocalVersao: 0, naturezaOperacao: "RETORNO DE EQUIPAMENTO",
 };
-const notasNfeIniciais: NotaFiscalRow[] = parametros.has("desconto") ? [
+const notasNfeIniciais: NotaFiscalRow[] = parametros.has("mista") ? [
+  { ...notaBase, id: "mista", chaveAcesso: "5".repeat(44), fornecedorNome: "Fornecedor fictício com bonificação", valorTotal: 180, naturezaOperacao: "VENDA DE MERCADORIA / REMESSA EM BONIFICACAO E GARANTIA" },
+  { ...notaBase, id: "consumo", chaveAcesso: "1".repeat(44), fornecedorNome: "Fornecedor fictício de material de consumo", naturezaOperacao: null },
+] : parametros.has("desconto") ? [
   { ...notaBase, id: "desconto", chaveAcesso: "4".repeat(44), fornecedorNome: "Fornecedor fictício com desconto", valorTotal: 90 },
 ] : [
   notaBase,
