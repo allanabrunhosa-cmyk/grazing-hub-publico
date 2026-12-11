@@ -41,7 +41,7 @@ export function exigenciasDaFuncaoMcp(f: typeof FUNCOES_MCP[number]): { recurso:
   if (["pedidos_programacao", "pedidos_agenda"].includes(f.nome) || f.modulo === "Financeiro de pedidos" || f.modulo === "Custos de entrega" || f.modulo === "Estoque de pedidos") mais("vendas.pedidos");
   if (f.modulo === "Estoque de pedidos") mais("inventario", "editar");
   if (["faturas_correspondencias", "faturas_vincular", "faturas_recompor_item", "faturas_criar_despesa", "faturas_concluir_despesas"].includes(f.nome)) mais("financeiro.movimentacoes");
-  if (f.nome === "faturas_criar_despesa") mais("financeiro.movimentacoes", "adicionar");
+  if (f.nome === "faturas_criar_despesa" || f.nome === "nfse_lancar_despesa") mais("financeiro.movimentacoes", "adicionar");
   if (f.nome === "faturas_recompor_item") { mais("financeiro.movimentacoes", "editar"); mais("financeiro.baixas", "editar"); }
   if (f.nome === "faturas_concluir_despesas") mais("financeiro.baixas", "editar");
   if (["faturas_selecionar_pagamento", "faturas_pagar", "faturas_reverter_pagamento"].includes(f.nome)) mais("financeiro.faturas");
