@@ -82,5 +82,12 @@ export function interpretarRecuperacaoFiscalBrasilNfe(evidencia: EvidenciaConsul
   // atômica nem de idempotência. Este adaptador jamais retorna NAO_ENCONTRADO.
   const codigos = [...new Set(todas.map(n => n.codigoResposta).filter((codigo): codigo is number => codigo !== null && codigo >= 200))].slice(0, 5);
   const motivos = codigos.map(codigo => mensagemCodigoSefaz(codigo, "EMISSAO")).join(" ");
-  return respostaFiscalBrasilNfe(i, { status: "PENDENTE_CONFERENCIA", erro: `${motivos ? `${motivos} ` : ""}Consulta não comprova um único resultado fiscal seguro; conferir todas as tentativas sem reenviar.` });
+  // O texto diz o que o emissor respondeu, para a pessoa saber se basta aguardar
+  // ou se precisa conferir no painel do emissor. Nenhum dos casos libera reenvio.
+  const situacao = !evidencia.encontrada
+    ? "O emissor ainda não localizou esta nota: a transmissão pode estar em processamento ou não ter chegado. Aguarde alguns minutos e use Consultar resultado. Nenhuma nota é reenviada enquanto o resultado estiver incerto."
+    : todas.length > 1 || autorizacoes.length > 1
+      ? "O emissor registra mais de uma tentativa para esta nota e elas não apontam um único resultado. Confira todas as tentativas no painel do emissor, sem reenviar."
+      : "O emissor recebeu esta nota, mas ainda não informou autorização nem rejeição definitiva. Aguarde alguns minutos e use Consultar resultado, sem reenviar.";
+  return respostaFiscalBrasilNfe(i, { status: "PENDENTE_CONFERENCIA", erro: `${motivos ? `${motivos} ` : ""}${situacao}` });
 }

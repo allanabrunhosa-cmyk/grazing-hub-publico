@@ -232,6 +232,20 @@ describe("Operações técnicas Brasil NFe, exclusivamente simuladas", () => {
     expect(r).toMatchObject({ status: "PENDENTE_CONFERENCIA", protocoloCancelamento: CANCELAMENTO });
     expect(r).not.toHaveProperty("protocolo"); expect(m.transporte).toHaveBeenCalledTimes(2);
   });
+  it("envio aguarda a SEFAZ por 30 s antes de desistir; não cai no prazo curto das consultas", async () => {
+    vi.useFakeTimers();
+    try {
+      const transporte = vi.fn<typeof fetch>().mockImplementation(() => new Promise(() => {}));
+      const a = new AdaptadorBrasilNfeM1(new ClienteBrasilNfe({ token: TOKEN }, { fetch: transporte }), "00000000000000", porta());
+      let estado = "pendente";
+      const envio = a.enviar(identidade(), {}).catch((erro: { codigo?: string }) => { estado = erro.codigo ?? "erro"; });
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(estado).toBe("pendente");
+      await vi.advanceTimersByTimeAsync(1_100);
+      await envio;
+      expect(estado).toBe("TIMEOUT"); expect(transporte).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
   it("timeout do envio/cancelamento não repete operação nem expõe causa", async () => {
     const transporte = vi.fn<typeof fetch>().mockImplementation(() => new Promise(() => {}));
     const c = new ClienteBrasilNfe({ token: TOKEN }, { fetch: transporte, timeoutMs: 2 });

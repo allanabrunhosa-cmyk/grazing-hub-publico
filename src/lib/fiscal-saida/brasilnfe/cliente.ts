@@ -80,6 +80,10 @@ export class ErroHttpBrasilNfe extends Error {
 const ORIGEM = "https://api.brasilnfe.com.br";
 const LIMITE_BYTES = 1024 * 1024;
 const TIMEOUT_MS = 10_000;
+/** Envio e cancelamento aguardam a SEFAZ dentro da mesma chamada. Desistir cedo
+ * deixa a transmissão sem resposta e o documento em conferência; por isso o prazo
+ * é maior que o das consultas e continua abaixo do lease de 120 s da fila. */
+const TIMEOUT_TRANSMISSAO_MS = 30_000;
 const CAMINHOS = {
   empresa: "/services/empresa/BuscarEmpresa",
   servicos: "/services/empresa/ConsultarServicos",
@@ -229,6 +233,7 @@ export class ClienteBrasilNfe {
   #userToken?: string;
   #fetch: typeof fetch;
   #timeoutMs: number;
+  #timeoutTransmissaoMs: number;
   #ambienteNota: 1 | 2;
 
   /** Injeção de transporte/prazo só é permitida na suíte, nunca muda origem ou endpoints. */
@@ -244,6 +249,7 @@ export class ClienteBrasilNfe {
     this.#userToken = credenciais.userToken;
     this.#fetch = opcoes.fetch ?? fetch;
     this.#timeoutMs = timeout;
+    this.#timeoutTransmissaoMs = opcoes.timeoutMs ?? TIMEOUT_TRANSMISSAO_MS;
   }
 
   async #chamar(consulta: ConsultaPermitida, corpo?: object | string): Promise<unknown> {
@@ -260,7 +266,7 @@ export class ClienteBrasilNfe {
       timer = setTimeout(() => {
         controller.abort();
         rejeitar(new ErroHttpBrasilNfe("TIMEOUT", undefined, { categoria: "TIMEOUT", httpStatus: httpStatusRecebido }));
-      }, this.#timeoutMs);
+      }, consulta === "envio" || consulta === "cancelamento" ? this.#timeoutTransmissaoMs : this.#timeoutMs);
     });
     const executar = async () => {
       let resposta: Response;
