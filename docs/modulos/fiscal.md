@@ -1,5 +1,19 @@
 # Fiscal
 
+## Prazo da transmissão e mensagem da consulta inconclusiva — 11/12/2026
+
+`brasilnfe/cliente.ts` espera 30 s por envio e cancelamento (`TIMEOUT_TRANSMISSAO_MS`);
+as demais chamadas continuam em 10 s. O envio normal responde em 1,5–5 s, mas em
+11/12/2026 duas NF-e passaram de 10 s: o HUB desistiu, a consulta automática feita
+logo depois ainda não achou resultado e os pedidos ficaram em conferência. O prazo
+maior permanece abaixo do lease de 120 s de `servico.ts`.
+
+Consulta sem resultado único (`interpretarRecuperacaoFiscalBrasilNfe`) continua
+`PENDENTE_CONFERENCIA` e sem reenvio, mas o texto distingue: nota ainda não
+localizada pelo emissor, nota recebida sem autorização/rejeição definitiva, ou mais
+de uma tentativa registrada. Nos dois primeiros casos basta aguardar e usar
+Consultar resultado. Ausência persistente segue sem liberar novo envio.
+
 ## NFS-e pelo MCP — 10/12/2026
 
 A conexão MCP aceita, recusa e altera o destino financeiro de NFS-e por `nfse_decidir`,

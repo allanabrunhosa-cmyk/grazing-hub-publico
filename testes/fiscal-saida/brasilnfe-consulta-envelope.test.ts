@@ -28,7 +28,10 @@ describe("Contrato exclusivo do envelope ConsultarNotaFiscal", () => {
     const dto = await consultar({ Encontrada: false, Nota: null, Historico: [], status: 1, erros: [{ codigo: "BR0008", descricao: token, correcao: userToken }], avisos: [token] });
     expect(dto).toMatchObject({ status: 1, Encontrada: false, erros: [{ codigo: "BR0008" }], avisos: [], avisosPresentes: true }); expect(JSON.stringify(dto)).not.toMatch(/token-consulta|usertoken-consulta/);
     const e = interpretarConsultaBrasilNfe(dto, identidadeFicticia); expect(e).toMatchObject({ encontrada: false, statusConsulta: 1, codigoAusencia: "BR0008", permiteReenvio: false, autorizacoes: [] });
-    expect(interpretarRecuperacaoFiscalBrasilNfe(e, identidadeFicticia).status).toBe("PENDENTE_CONFERENCIA");
+    const r = interpretarRecuperacaoFiscalBrasilNfe(e, identidadeFicticia);
+    expect(r.status).toBe("PENDENTE_CONFERENCIA");
+    // Depois de um envio sem resposta, a pessoa precisa saber que basta consultar de novo.
+    expect(r.erro).toContain("ainda não localizou esta nota"); expect(r.erro).toContain("Consultar resultado");
   });
   it.each([2, 3, -1, true, "1", null])("não aceita status %s como consulta processada", async status => {
     await expect(consultar({ ...respostaFicticia(), status })).rejects.toBeInstanceOf(ErroHttpBrasilNfe);
