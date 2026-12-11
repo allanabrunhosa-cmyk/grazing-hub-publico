@@ -316,6 +316,13 @@ para a conexão que consentiu `nfse_decidir`, o nome do prestador pessoa jurídi
 descrição do serviço seguem dependendo de "Detalhes do financeiro"). Função nova:
 conexões existentes precisam ser reautorizadas.
 
+Desde 11/12/2026, `nfse_lancar_despesa` (`financeiro.nfse` com edição e
+`financeiro.movimentacoes` com inclusão, como a tela) chama `lancarNfse`
+(`src/lib/nfse/servico.ts`): nota aceita com destino financeiro vira despesa em título
+único ou em parcelas, com a mesma validação de soma, cartão e vínculo a despesa recorrente
+pendente. Também executa direto, sem revisão no HUB, por pedido do responsável. A correção
+de nota já lançada continua só na tela.
+
 **Notas sem revisão humana.** Por decisão do responsável em 03/12/2026, nenhuma função
 `notas_*` passa pela página de revisão: a chamada `{ chave, dados }` valida, enfileira e
 executa logo após o commit. Continuam valendo permissões, travas e validações da tela, execução

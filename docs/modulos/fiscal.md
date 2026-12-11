@@ -5,7 +5,8 @@
 A conexão MCP aceita, recusa e altera o destino financeiro de NFS-e por `nfse_decidir`,
 que chama `decidirNfse` (`src/lib/nfse/situacao.ts`), a mesma regra da tela Manifesto de
 NFS-e. Mudança nessa regra precisa manter `src/lib/mcp/canais-fiscal.ts` e
-`registro-canais-fiscal.ts` em dia. O lançamento da despesa continua só na tela. Detalhes
+`registro-canais-fiscal.ts` em dia. Desde 11/12/2026 `nfse_lancar_despesa` lança a despesa
+por `lancarNfse` (`src/lib/nfse/servico.ts`); a correção de nota lançada continua só na tela. Detalhes
 em [MCP — operação](../features/mcp/OPERACAO.md).
 
 ## Efeito por item no aceite e coluna Natureza — 10/12/2026

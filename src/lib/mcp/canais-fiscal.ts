@@ -5,6 +5,7 @@ import { registrarConferenciaIfood } from "@/lib/ifood/reconciliacao";
 import type { AcaoIfoodNome } from "@/lib/ifood/dominio";
 import type { EntradaAcaoIfood } from "@/lib/ifood/negociacao";
 import { decidirNfse } from "@/lib/nfse/situacao";
+import { lancarNfse } from "@/lib/nfse/servico";
 import { ErroMcp } from "./politica";
 import { descricaoServicoNfse, LIMITACAO_DETALHES, somenteCnpj, textoSeguro } from "./detalhes-financeiros";
 import type { AdaptadorMcp } from "./negocio";
@@ -34,6 +35,14 @@ export const ADAPTADORES_CANAIS_FISCAL: Record<NomeCanaisFiscalMcp, AdaptadorMcp
     const r = await decidirNfse({ nfseId: d.nfseId as string, decisao: d.decisao as "ACEITAR" | "RECUSAR" | "ALTERAR_DESTINO_FINANCEIRO", ...(d.destinoFinanceiro ? { destinoFinanceiro: d.destinoFinanceiro as "FINANCEIRO" | "SOMENTE_FISCAL" } : {}), ...(d.destinoFinanceiroAnterior !== undefined ? { destinoFinanceiroAnterior: d.destinoFinanceiroAnterior as "FINANCEIRO" | "SOMENTE_FISCAL" | null } : {}), ...(d.dataVencimento ? { dataVencimento: d.dataVencimento as string } : {}), autorNome: a.sessao.nome });
     if ("erro" in r) throw new ErroMcp("invalid_request", 422, String(r.erro).replace("Atualize a página.", "Consulte nfse_consultar e confira a situação atual."));
     const nota = await prisma.notaFiscalServico.findUnique({ where: { id: d.nfseId as string }, select: { id: true, status: true, destinoFinanceiro: true, dataVencimento: true } });
-    return { ...nota, limitacao: "Decisão local do HUB; não há envio a órgão externo. Nota aceita com destino FINANCEIRO ainda precisa ter a despesa lançada na tela Manifesto de NFS-e." };
+    return { ...nota, limitacao: "Decisão local do HUB; não há envio a órgão externo. Nota aceita com destino FINANCEIRO ainda precisa ter a despesa lançada (nfse_lancar_despesa ou tela Manifesto de NFS-e)." };
+  },
+  nfse_lancar_despesa: async (d, a) => {
+    if (a.acesso.restricoes.contas !== null || a.acesso.restricoes.lancamentos !== null) throw new ErroMcp("insufficient_scope", 403, "Manifesto integral não é compatível com restrições financeiras de registros.");
+    const parcelas = (d.parcelas as Record<string, unknown>[] | undefined)?.map(p => ({ numero: p.numero as string, valor: Number(p.valor), dataVencimento: p.dataVencimento as string, formaPagamento: p.formaPagamento as "BOLETO" | "PIX" | "CARTAO", cartaoCreditoId: (p.cartaoCreditoId as string | null | undefined) ?? null, dataCompra: (p.dataCompra as string | null | undefined) ?? null, ...(p.parcelaCartao !== undefined ? { parcelaCartao: p.parcelaCartao as number } : {}) }));
+    const r = await lancarNfse({ nfseId: d.nfseId as string, categoriaId: d.categoriaId as string, descricao: d.descricao as string, dataVencimento: d.dataVencimento as string, ...(parcelas ? { parcelas } : {}), autorId: a.sessao.userId, autorNome: a.sessao.nome });
+    if ("erro" in r) throw new ErroMcp("invalid_request", 422, String(r.erro).replace("Atualize a página antes de lançar.", "Consulte nfse_consultar e confira a situação atual."));
+    const lancamentos = await prisma.notaFiscalServicoLancamento.findMany({ where: { notaFiscalServicoId: d.nfseId as string }, select: { lancamentoFinanceiro: { select: { id: true, valor: true, dataVencimento: true, status: true } } }, orderBy: { lancamentoFinanceiro: { dataVencimento: "asc" } } });
+    return { id: d.nfseId, status: "LANCADA", vinculadaARecorrente: "vinculadaARecorrenteId" in r, lancamentos: lancamentos.map(l => ({ ...l.lancamentoFinanceiro, valor: l.lancamentoFinanceiro.valor.toFixed(2), dataVencimento: l.lancamentoFinanceiro.dataVencimento?.toISOString().slice(0, 10) ?? null })) };
   },
 };
