@@ -19,13 +19,19 @@ describe("Recuperação de rejeição única com identidade fiscal comprovada", 
   it.each([209, 215, 225, 229, 230, 231, 232, 233, 234, 237, 383, 386, 462, 463, 464, 591, 600, 611, 725, 777, 778, 787, 788, 789, 796])("aceita rejeição %s da lista restrita em uma única tentativa", codigo => {
     expect(recuperar(rejeitada(codigo)).retorno.status).toBe("REJEITADO");
   });
-  it.each([182, 204, 539, 105, 108, 999])("código não incluído %s exige conferência", codigo => {
+  it.each([182, 204, 539, 105, 108])("código não incluído %s exige conferência", codigo => {
     expect(recuperar(rejeitada(codigo)).retorno.status).toBe("PENDENTE_CONFERENCIA");
   });
   it.each([204, 539])("consulta explica a duplicidade %s e preserva bloqueio de reenvio", codigo => {
     const r = recuperar(rejeitada(codigo));
     expect(r.retorno).toMatchObject({ status: "PENDENTE_CONFERENCIA", erro: expect.stringContaining("Duplicidade") });
     expect(r.retorno.erro).toContain(String(codigo)); expect(r.evidencia.permiteReenvio).toBe(false);
+  });
+  it("999 em tentativa única vira rejeição e orienta nova emissão; com outra tentativa ou sem prova do emitente, não", () => {
+    const r = recuperar(rejeitada(999)).retorno;
+    expect(r).toMatchObject({ status: "REJEITADO", erro: expect.stringContaining("SEFAZ 999") }); expect(r.erro).toContain("Emita novamente"); expect(r).not.toHaveProperty("protocolo");
+    expect(recuperar(rejeitada(999), [{ ...rejeitada(999), Chave: chaveFicticia(55, "000000124"), Numero: "124" }]).retorno.status).toBe("PENDENTE_CONFERENCIA");
+    expect(recuperar({ ...rejeitada(999), Chave: null }).retorno.status).toBe("PENDENTE_CONFERENCIA");
   });
   it("rejeição recuperada conserva motivo do CFOP da NFC-e", () => {
     expect(recuperar(rejeitada(725)).retorno).toMatchObject({ status: "REJEITADO", erro: expect.stringContaining("CFOP inválido para NFC-e") });

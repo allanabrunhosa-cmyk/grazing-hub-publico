@@ -12,7 +12,10 @@ import { mensagemRejeicaoXmlNfe } from "./texto-xml";
 const rejeicoesComprovadas = new Set([209, 215, 225, 229, 230, 231, 232, 233, 234, 237, 383, 386, 462, 463, 464, 591, 600, 611, 725, 777, 778, 787, 788, 789, 796]);
 // Exclusivo da recuperação: NT 2026.007 v1.10, RV 12E02-10/cStat 181.
 // Não altera a aceitação do envelope nem presume rejeição para código desconhecido.
-const rejeicoesConsultaComprovadas = new Set([181, ...rejeicoesComprovadas]);
+// 999 (erro não catalogado; no painel do emissor aparece como falha não tratada): decisão de 11/12/2026 aceita
+// como rejeição somente na consulta, com as mesmas provas de tentativa única, sem
+// protocolo e não emitida. No retorno direto do envio continua em conferência.
+const rejeicoesConsultaComprovadas = new Set([181, 999, ...rejeicoesComprovadas]);
 const denegacoes = new Set([110, 301, 302, 303]);
 export type DadosAutorizacaoBrasilNfe = { chave: string; numero: string; serie: string; protocolo: string; protocoloCancelamento?: string; cancelamentoPendente?: boolean };
 type Projecao = Pick<RespostaFiscalSaida, "status" | "referencia" | "chave" | "numero" | "serie" | "protocolo" | "protocoloCancelamento" | "erro">;
@@ -76,6 +79,7 @@ export function interpretarRecuperacaoFiscalBrasilNfe(evidencia: EvidenciaConsul
     return respostaFiscalBrasilNfe(i, { status: "REJEITADO", ...(r.chave ? { chave: r.chave, referencia: r.chave } : {}), ...(r.numero ? { numero: r.numero } : {}), ...(r.serie ? { serie: r.serie } : {}),
       erro: r.codigoResposta === 0 ? mensagemRejeicaoXmlNfe(r.motivoValidacaoXml) : r.codigoResposta === 181
         ? "SEFAZ rejeitou a nota: CNPJ do destinatário não cadastrado na Receita Federal (código 181). Corrigir o cenário e revisar nova transmissão; reenvio automático permanece bloqueado."
+        : r.codigoResposta === 999 ? `${mensagemCodigoSefaz(999, "EMISSAO")} A consulta confirma uma única tentativa, sem autorização. Emita novamente; se o erro se repetir, aguarde alguns minutos.`
         : `${mensagemCodigoSefaz(r.codigoResposta, "EMISSAO")} Consulta identifica uma rejeição fiscal única. Revise os parâmetros aprovados; não reenviar automaticamente.` }, r.codigoResposta);
   }
   // Encontrada:false/Status2/rejeição no histórico não são provas de inexistência

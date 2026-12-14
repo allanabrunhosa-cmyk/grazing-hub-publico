@@ -57,7 +57,7 @@ describe("XML fiscal e nova revisão após rejeição comprovada", () => {
     expect(r.erro).not.toContain("DADO-PRIVADO");
     expect(rejeicaoFiscalCorrigivel({ status: r.status, protocolo: r.protocolo, chaveFiscal: r.chave } as never)).toBe(true);
   });
-  it.each([204, 539, 999])("mantém código %s não conclusivo em conferência", codigo => {
+  it.each([204, 539])("mantém código %s não conclusivo em conferência", codigo => {
     const wire = rejeitada(); wire.Nota.CodStatusResposta = codigo;
     expect(interpretarRecuperacaoFiscalBrasilNfe(interpretarConsultaBrasilNfe(wire, identidadeFicticia), identidadeFicticia).status).toBe("PENDENTE_CONFERENCIA");
   });

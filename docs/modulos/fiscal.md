@@ -726,3 +726,10 @@ Regressões em `testes/notas-fiscais/parcelamento-cartao.test.ts`,
 `parcelas-interface.test.tsx`, `rateio-parcelas.test.ts`, `acoes.test.ts` e
 `custos-integracao.test.ts`. A prévia `testes/visual/parcelamento-cartao.html` usa
 dados sintéticos; as capturas permanecem Em revisão.
+
+## Versão da configuração, habilitação e código 999 — 14/12/2026
+
+- `ConfiguracaoBrasilNfe.versao` sobe tanto ao substituir credenciais quanto a cada diagnóstico (`validarConexaoBrasilNfe`). Só a troca de credenciais muda a conta do emissor. Por isso a habilitação manual e a autorização de uma nota valem enquanto a versão registrada estiver entre a última `CREDENCIAIS_SUBSTITUIDAS` (`versaoCredenciaisBrasilNfe`, em `configuracao.ts`) e a versão atual, com o mesmo `emitenteHash` (`versaoConfiguracaoVigenteBrasilNfe`, em `operacional-dominio.ts`). Antes, um diagnóstico pelo botão da integração suspendia toda a emissão e bloqueava a consulta das notas em conferência.
+- Trocar token/UserToken ou alterar os dados do emitente continua invalidando a habilitação e exige nova aprovação. Sem evento de credenciais legível, a regra exige a versão exata.
+- Código 999 na **consulta**, com tentativa única, sem protocolo, não emitida e emitente comprovado, vira `REJEITADO` e libera nova emissão (`resposta-fiscal.ts`). No retorno direto do envio, 999 segue em conferência.
+- Testes: `brasilnfe-operacional-dominio`, `brasilnfe-configuracao-integracao` (opt-in `BRASILNFE_BANCO_TESTE=1`, banco local `teste_*`), `brasilnfe-recuperacao-rejeicao`.

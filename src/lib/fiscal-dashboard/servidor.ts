@@ -1,4 +1,5 @@
 import "server-only";
+import { versaoCredenciaisBrasilNfe } from "../fiscal-saida/brasilnfe/configuracao";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { exigirPermissao, podeAcessar } from "@/lib/permissoes/servidor";
@@ -189,7 +190,8 @@ export async function obterDashboardFiscal(parametros: Record<string, string | s
   // nem exige a permissão administrativa reservada à edição da integração.
   const habilitacoes = leituraConfiguracao.tabelaDisponivel && Number.isSafeInteger(configuracao?.versao) && (configuracao?.versao ?? 0) > 0
     ? await prisma.eventoConfiguracaoBrasilNfe.findMany({ where: { configuracaoId: "singleton", tipo: "EMISSAO_MANUAL_HABILITACAO" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100, select: { id: true, dados: true, createdAt: true } }).catch(() => []) : [];
-  const integracao = resumirIntegracaoDashboard(configuracao, loja, filtros.ambiente, habilitacoes);
+  const versaoCredenciais = habilitacoes.length ? await versaoCredenciaisBrasilNfe(prisma, configuracao!.versao!).catch(() => undefined) : undefined;
+  const integracao = resumirIntegracaoDashboard(configuracao, loja, filtros.ambiente, habilitacoes, versaoCredenciais);
   integracao.certificado = resumirCertificadoDashboard(certificado, agora);
   if (!integracao.emissaoManual?.nfe) agregados.pendencias.push({ codigo: "EMISSAO_BLOQUEADA", titulo: "NF-e manual não habilitada", descricao: "Conferir homologação e habilitação manual do modelo 55 para este ambiente e emitente. Conexão administrativa e serviço contratado não substituem essas evidências.", quantidade: null, href: links.configuracao });
   if (!integracao.emissaoManual?.nfce) agregados.pendencias.push({ codigo: "NFCE_MANUAL_BLOQUEADA", titulo: "NFC-e manual não habilitada", descricao: "O modelo 65 exige sua própria homologação e habilitação neste ambiente. A liberação da NF-e não libera NFC-e.", quantidade: null, href: links.configuracao });
