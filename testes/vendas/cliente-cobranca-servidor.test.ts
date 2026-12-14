@@ -21,6 +21,21 @@ describe("cobrança canônica conferida antes da transação", () => {
     expect(preparado.entrada).toMatchObject({ nome: "Fantasia Sintética", razaoSocial: "Razão Oficial Sintética", inscricaoEstadual: "ISENTO", enderecos: [{ logradouro: "Avenida Oficial", numero: "42", codigoMunicipio: "3550308" }] });
     expect(() => conferirPreparacaoCliente(normalizarClienteParaSalvar(preparado.entrada, null), null, preparado.comprovacao)).not.toThrow();
   });
+  it("conserva a abreviação quando o texto oficial passa do limite da nota fiscal", async () => {
+    const longo = (prefixo: string) => `${prefixo} ${"x".repeat(70)}`;
+    sim.consultar.mockResolvedValue({ cadastro: { razaoSocial: longo("Associacao"), endereco: { ...oficial.endereco, logradouro: longo("Avenida"), bairro: "Bairro Oficial" } } });
+    // Sem abreviação informada, o cadastro segue recusado com o aviso.
+    await expect(prepararClienteParaSalvar({ ...base, razaoSocial: longo("Associacao") })).rejects.toThrow(/Razão social: abrevie para até 60/);
+    const entrada = { ...base, razaoSocial: "Assoc. Abreviada", enderecos: [{ ...endereco, logradouro: "Av. Abreviada", bairro: "Bairro digitado" }] };
+    const preparado = await prepararClienteParaSalvar(entrada);
+    // O que cabe na nota continua vindo da fonte oficial.
+    expect(preparado.entrada).toMatchObject({ razaoSocial: "Assoc. Abreviada", enderecos: [{ razaoSocial: "Assoc. Abreviada", logradouro: "Av. Abreviada", bairro: "Bairro Oficial", numero: "42" }] });
+    // Depois de salvo, o cadastro abreviado não é reconsultado nem volta ao texto longo.
+    const atual = salvo(preparado.entrada); sim.ler.mockResolvedValue(atual); sim.consultar.mockClear();
+    const repetido = await prepararClienteParaSalvar({ ...atual, dataNascimento: null, nome: "Outro fantasia" });
+    expect(sim.consultar).not.toHaveBeenCalled();
+    expect(repetido.entrada.razaoSocial).toBe("Assoc. Abreviada");
+  });
   it("a prova não pode ser forjada, transplantada, alterada nem usada em outra versão", async () => {
     const preparado = await prepararClienteParaSalvar(base);
     expect(() => conferirPreparacaoCliente(preparado.entrada, null, {})).toThrow(/Confira/);

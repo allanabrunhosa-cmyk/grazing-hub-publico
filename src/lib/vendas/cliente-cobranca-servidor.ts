@@ -7,6 +7,7 @@ import { chaveEnderecoPostal, camposEnderecoObrigatorios, pendenciaEnderecoPosta
 import { consultarCnpjVenda } from "./cnpj";
 import { ErroCadastroVenda, validarCliente, validarLivroEnderecosClienteCompleto, type ClienteEntrada, type EnderecoVenda } from "./dominio";
 import { formatarNomesClienteNovo, preservarNomesNaMudancaTipo } from "./clientes-identidade";
+import { LIMITE_TEXTO_FISCAL } from "./limites-fiscais";
 
 /** Só objetos emitidos neste processo comprovam consulta anterior à transação. */
 export type ClientePreparado = { entrada: ClienteEntrada; comprovacao: object };
@@ -17,6 +18,12 @@ const identidadePostal = (e: EnderecoVenda) => JSON.stringify([e.tipo, e.documen
 function cobrancasAlteradas(cliente: ClienteEntrada, antes: ClienteVenda | null) {
   const anteriores = new Set(cobrancasAnteriores(antes).map(identidadePostal));
   return cobrancasDoCliente(cliente).map(e => e.tipo === "PJ" && !anteriores.has(identidadePostal(e)));
+}
+
+/** Texto oficial que não cabe na NF-e cede à abreviação informada; sem ela, o cadastro segue recusado com o aviso para abreviar. */
+function textoOficialOuAbreviado(oficial: string, informado: string | null | undefined) {
+  const abreviado = informado?.trim() ?? "";
+  return oficial.trim().length > LIMITE_TEXTO_FISCAL && abreviado && abreviado.length <= LIMITE_TEXTO_FISCAL ? abreviado : oficial;
 }
 
 export function normalizarClienteParaSalvar(entrada: unknown, antes: ClienteVenda | null): ClienteEntrada {
@@ -47,8 +54,12 @@ export async function prepararClienteParaSalvar(entrada: unknown): Promise<Clien
     if (!resultado.cadastro) throw new ErroCadastroVenda(resultado.erro || "Não foi possível conferir o endereço do CNPJ. Tente novamente antes de salvar.");
     const pendencia = pendenciaEnderecoPostal(resultado.cadastro.endereco);
     if (pendencia) throw new ErroCadastroVenda(`O cadastro oficial do CNPJ não possui endereço completo. ${pendencia}`);
-    enderecos[indice] = { ...endereco, ...resultado.cadastro.endereco, razaoSocial: resultado.cadastro.razaoSocial };
-    if (indice === 0) cliente = { ...cliente, razaoSocial: resultado.cadastro.razaoSocial };
+    const oficial = resultado.cadastro.endereco;
+    const razaoSocial = textoOficialOuAbreviado(resultado.cadastro.razaoSocial, endereco.razaoSocial);
+    enderecos[indice] = { ...endereco, ...oficial, razaoSocial,
+      logradouro: textoOficialOuAbreviado(oficial.logradouro, endereco.logradouro), complemento: textoOficialOuAbreviado(oficial.complemento ?? "", endereco.complemento),
+      bairro: textoOficialOuAbreviado(oficial.bairro ?? "", endereco.bairro), cidade: textoOficialOuAbreviado(oficial.cidade, endereco.cidade) };
+    if (indice === 0) cliente = { ...cliente, razaoSocial };
   }
   cliente = normalizarClienteParaSalvar({ ...cliente, enderecos }, antes);
   // O parser histórico aceita país ausente. A escrita nova deve recebê-lo ou comprová-lo no CNPJ.
