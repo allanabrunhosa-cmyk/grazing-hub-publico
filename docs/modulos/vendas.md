@@ -9,7 +9,11 @@ na emissão (`fiscal-saida/brasil-nfe-destinatario.ts`); agora o cadastro recusa
 Nome Completo de PF, Razão social e os quatro campos de endereço de cada cobrança. As telas
 limitam a digitação (`identidade-cobranca-form`, `novo-cliente-pedido` e
 `CamposEnderecoPedido` com `limiteFiscal`); texto longo vindo da consulta de CNPJ mostra o
-aviso para abreviar. Endereço de entrega e Nome Fantasia não entram na nota e mantêm os limites
+aviso para abreviar. A conferência oficial do CNPJ no salvamento
+(`prepararClienteParaSalvar`, em `cliente-cobranca-servidor.ts`) conserva a abreviação
+informada quando a razão social, o logradouro, o complemento, o bairro ou a cidade oficiais
+passam do limite; o que cabe na nota continua vindo da fonte oficial. Sem isso a abreviação era
+trocada de volta pelo texto longo e o cadastro nunca salvava (14/12/2026). Endereço de entrega e Nome Fantasia não entram na nota e mantêm os limites
 anteriores.
 
 Cuidados: `validarIdentidadeCobranca` continua aceitando 160 para não travar a edição de
