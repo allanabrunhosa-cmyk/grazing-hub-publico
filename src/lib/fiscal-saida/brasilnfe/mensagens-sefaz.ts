@@ -30,6 +30,7 @@ const emissao: Record<number, string> = {
   787: "NFC-e sem identificação obrigatória do destinatário nesta operação. Complete o cadastro fiscal do destinatário.",
   788: "NFC-e de entrega sem endereço obrigatório do destinatário. Complete o endereço fiscal com CEP, município e UF.",
   789: "NFC-e para destinatário contribuinte de ICMS. Confira a condição tributária do cliente e o modelo fiscal da operação.",
+  999: "Erro interno da SEFAZ ao processar a nota (erro não catalogado). A nota não foi autorizada.",
   796: "Empresa sem chave de segurança para o QR-Code. Confira o CSC e o ambiente da NFC-e no emissor.",
 };
 /** Cancelamento aceito pela SEFAZ: 135 no prazo; 155 homologado fora de prazo (MOC, evento 110111). */

@@ -18,6 +18,12 @@ describe("Emissão manual: autorização exata e ambientes separados", () => {
     const d = { ambiente: "PRODUCAO", habilitada: true, revisao: 1, versaoConfiguracao: 9, emitenteHash: "a".repeat(64), modelos: [55] };
     const h = restaurarHabilitacaoEmissaoBrasilNfe("evento-ficticio", { ...d, token: "nao-projetado" }, new Date("2026-10-14T12:00:00Z"))!;
     expect(h).not.toHaveProperty("token"); expect(habilitacaoCorrespondeBrasilNfe(h, { versao: 9, emitenteHash: d.emitenteHash }, "PRODUCAO", 55)).toBe(true);
+    // Diagnóstico incrementa a versão sem trocar credenciais: a habilitação continua valendo.
+    expect(habilitacaoCorrespondeBrasilNfe(h, { versao: 11, versaoCredenciais: 9, emitenteHash: d.emitenteHash }, "PRODUCAO", 55)).toBe(true);
+    // Credenciais substituídas depois da habilitação, ou versão futura, invalidam.
+    expect(habilitacaoCorrespondeBrasilNfe(h, { versao: 11, versaoCredenciais: 10, emitenteHash: d.emitenteHash }, "PRODUCAO", 55)).toBe(false);
+    expect(habilitacaoCorrespondeBrasilNfe(h, { versao: 8, versaoCredenciais: 8, emitenteHash: d.emitenteHash }, "PRODUCAO", 55)).toBe(false);
+    expect(habilitacaoCorrespondeBrasilNfe(h, { versao: 11, versaoCredenciais: 9, emitenteHash: "b".repeat(64) }, "PRODUCAO", 55)).toBe(false);
     for (const [c, ambiente, modelo] of [[{ versao: 10, emitenteHash: d.emitenteHash }, "PRODUCAO", 55], [{ versao: 9, emitenteHash: "b".repeat(64) }, "PRODUCAO", 55], [{ versao: 9, emitenteHash: d.emitenteHash }, "HOMOLOGACAO", 55], [{ versao: 9, emitenteHash: d.emitenteHash }, "PRODUCAO", 65]] as const) expect(habilitacaoCorrespondeBrasilNfe(h, c, ambiente, modelo)).toBe(false);
     expect(restaurarHabilitacaoEmissaoBrasilNfe("e", { ...d, revisao: "1" }, new Date())).toBeNull();
   });

@@ -48,6 +48,15 @@ async function ler(tx: Prisma.TransactionClient) {
   const loja = await tx.configuracaoLoja.findUnique({ where: { id: "singleton" }, select: selectEmitente });
   return { config, loja };
 }
+/** Versão em que as credenciais foram substituídas pela última vez. O diagnóstico
+ * também incrementa `versao`, mas não troca a conta do emissor: habilitação e
+ * autorizações dadas desde esta versão continuam valendo. Sem registro legível,
+ * devolve a versão atual, que é a leitura mais restritiva. */
+export async function versaoCredenciaisBrasilNfe(tx: Prisma.TransactionClient, versaoAtual: number): Promise<number> {
+  const ultimo = await tx.eventoConfiguracaoBrasilNfe.findFirst({ where: { configuracaoId: "singleton", tipo: "CREDENCIAIS_SUBSTITUIDAS" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { dados: true } });
+  const v = ultimo && typeof ultimo.dados === "object" && ultimo.dados && !Array.isArray(ultimo.dados) ? (ultimo.dados as Record<string, unknown>).versao : null;
+  return typeof v === "number" && Number.isSafeInteger(v) && v >= 1 && v <= versaoAtual ? v : versaoAtual;
+}
 const registro = (v: unknown): Record<string, unknown> => v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
 function instante(v: unknown): string | null {
   return typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(v) && Number.isFinite(Date.parse(v)) ? v : null;
@@ -145,7 +154,7 @@ export async function obterClienteHomologacaoBrasilNfe(sessao: SessaoAtual, ambi
     const s = await ler(tx);
     if (!s.config?.tokenCifrado || !s.loja?.cnpj || s.config.ambiente !== "HOMOLOGACAO") throw new ErroConfiguracaoBrasilNfe("Configure a empresa e a credencial protegida de homologação.");
     return { cliente: new ClienteBrasilNfe({ token: decifrar(s.config.tokenCifrado, contextoToken), ...(s.config.userTokenCifrado ? { userToken: decifrar(s.config.userTokenCifrado, contextoUserToken) } : {}) }, { ambienteNota: ambiente === "PRODUCAO" ? 1 : 2 }),
-      versao: s.config.versao, emitenteHash: hashEmitente(s.loja), emitenteCnpj: cnpj(s.loja.cnpj) };
+      versao: s.config.versao, versaoCredenciais: await versaoCredenciaisBrasilNfe(tx, s.config.versao), emitenteHash: hashEmitente(s.loja), emitenteCnpj: cnpj(s.loja.cnpj) };
   });
 }
 export async function salvarConfiguracaoBrasilNfe(entrada: unknown, sessao: SessaoAtual) {

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { restaurarPreRequisitosBrasilNfe } from "../fiscal-saida/brasilnfe/pre-requisitos-dominio";
-import { habilitacaoCorrespondeBrasilNfe, restaurarHabilitacaoEmissaoBrasilNfe } from "../fiscal-saida/brasilnfe/operacional-dominio";
+import { habilitacaoCorrespondeBrasilNfe, restaurarHabilitacaoEmissaoBrasilNfe, versaoConfiguracaoVigenteBrasilNfe } from "../fiscal-saida/brasilnfe/operacional-dominio";
 import type { IntegracaoDashboardFiscal, AmbienteDashboardFiscal, EstadoServicoDashboardFiscal } from "./tipos";
 
 export type EmitenteIntegracaoDashboard = { id: string; nome: string | null; cnpj: string | null; enderecoEstruturado: unknown };
@@ -9,7 +9,7 @@ export type EventoHabilitacaoDashboard = { id: string; dados: unknown; createdAt
 const objeto = (v: unknown): Record<string, unknown> => v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
 const instante = (v: unknown): string | null => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(v) && Number.isFinite(Date.parse(v)) ? v : null;
 /** Reconhece somente o diagnóstico administrativo persistido e ainda ligado ao emitente. */
-export function resumirIntegracaoDashboard(config: ConfiguracaoIntegracaoDashboard | null, loja: EmitenteIntegracaoDashboard | null, ambiente: AmbienteDashboardFiscal, eventosHabilitacao: EventoHabilitacaoDashboard[] = []): IntegracaoDashboardFiscal {
+export function resumirIntegracaoDashboard(config: ConfiguracaoIntegracaoDashboard | null, loja: EmitenteIntegracaoDashboard | null, ambiente: AmbienteDashboardFiscal, eventosHabilitacao: EventoHabilitacaoDashboard[] = [], versaoCredenciais?: number): IntegracaoDashboardFiscal {
   const base: IntegracaoDashboardFiscal = {
     ambienteConfigurado: config?.ambiente ?? null, configurada: !!config,
     credenciaisConfiguradas: !!config?.tokenConfigurado && !!config.userTokenConfigurado,
@@ -25,9 +25,9 @@ export function resumirIntegracaoDashboard(config: ConfiguracaoIntegracaoDashboa
     const ultimo = [...eventosHabilitacao].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))
       .find(e => objeto(e.dados).ambiente === ambiente);
     const habilitacao = ultimo ? restaurarHabilitacaoEmissaoBrasilNfe(ultimo.id, ultimo.dados, ultimo.createdAt) : null;
-    const contexto = { versao: config!.versao!, emitenteHash: hashEmitente };
+    const contexto = { versao: config!.versao!, versaoCredenciais, emitenteHash: hashEmitente };
     const nfe = habilitacaoCorrespondeBrasilNfe(habilitacao, contexto, ambiente, 55), nfce = habilitacaoCorrespondeBrasilNfe(habilitacao, contexto, ambiente, 65);
-    const correspondente = habilitacao?.versaoConfiguracao === contexto.versao && habilitacao.emitenteHash === contexto.emitenteHash;
+    const correspondente = !!habilitacao && versaoConfiguracaoVigenteBrasilNfe(habilitacao.versaoConfiguracao, contexto) && habilitacao.emitenteHash === contexto.emitenteHash;
     base.emissaoManual = { nfe, nfce, atualizadaEm: correspondente ? habilitacao.criadaEm : null };
     base.emissaoHabilitada = nfe || nfce;
   }

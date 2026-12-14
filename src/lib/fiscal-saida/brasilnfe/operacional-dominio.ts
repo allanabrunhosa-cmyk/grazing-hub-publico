@@ -114,6 +114,12 @@ export function restaurarHabilitacaoEmissaoBrasilNfe(id: string, dados: unknown,
   return { id, revisao: d.revisao as number, ambiente: contexto.ambiente, habilitada: d.habilitada,
     versaoConfiguracao: contexto.versaoConfiguracao, emitenteHash: contexto.emitenteHash, modelos: d.modelos as (55 | 65)[], criadaEm: criadaEm.toISOString(), ...(decisao ? { decisaoProducao65: decisao } : {}) };
 }
-export function habilitacaoCorrespondeBrasilNfe(h: HabilitacaoEmissaoBrasilNfe | null, c: { versao: number; emitenteHash: string }, ambiente: AmbienteEmissaoBrasilNfe, modelo: 55 | 65) {
-  return !!h?.habilitada && h.ambiente === ambiente && h.versaoConfiguracao === c.versao && h.emitenteHash === c.emitenteHash && h.modelos.includes(modelo);
+/** Uma versão registrada continua valendo enquanto as credenciais não forem
+ * substituídas: o diagnóstico incrementa a versão sem trocar a conta do emissor.
+ * Sem `versaoCredenciais`, exige a versão exata. */
+export function versaoConfiguracaoVigenteBrasilNfe(registrada: unknown, c: { versao: number; versaoCredenciais?: number }) {
+  return typeof registrada === "number" && Number.isSafeInteger(registrada) && registrada <= c.versao && registrada >= (c.versaoCredenciais ?? c.versao);
+}
+export function habilitacaoCorrespondeBrasilNfe(h: HabilitacaoEmissaoBrasilNfe | null, c: { versao: number; versaoCredenciais?: number; emitenteHash: string }, ambiente: AmbienteEmissaoBrasilNfe, modelo: 55 | 65) {
+  return !!h?.habilitada && h.ambiente === ambiente && versaoConfiguracaoVigenteBrasilNfe(h.versaoConfiguracao, c) && h.emitenteHash === c.emitenteHash && h.modelos.includes(modelo);
 }
