@@ -6,7 +6,8 @@ describe("Motivos locais da SEFAZ", () => {
     expect(mensagemCodigoSefaz(codigo, "EMISSAO")).toContain(motivo);
   });
   it("preserva código desconhecido sem inventar seu motivo", () => {
-    expect(mensagemCodigoSefaz(999, "EMISSAO")).toContain("código 999. O motivo ainda não possui tradução no HUB");
+    expect(mensagemCodigoSefaz(998, "EMISSAO")).toContain("código 998. O motivo ainda não possui tradução no HUB");
+    expect(mensagemCodigoSefaz(999, "EMISSAO")).toContain("A nota não foi autorizada");
     expect(mensagemCodigoSefaz(null, "EMISSAO")).toBeNull();
   });
 });

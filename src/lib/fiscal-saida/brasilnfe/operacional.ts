@@ -21,7 +21,7 @@ import { completarArquivosAposAutorizacao } from "./arquivos-autorizados";
 import { conferirTotaisDocumentoXmlBrasilNfe } from "./conferencia-totais-xml";
 import { criarPortaTecnicaBrasilNfe } from "./porta-tecnica";
 import { conferirIdentidadeBrasilNfe, ErroConsultaBrasilNfe } from "./consulta";
-import { obterClienteHomologacaoBrasilNfe, conferirAcessoOperacaoBrasilNfe } from "./configuracao";
+import { obterClienteHomologacaoBrasilNfe, conferirAcessoOperacaoBrasilNfe, versaoCredenciaisBrasilNfe } from "./configuracao";
 import { ErroHttpBrasilNfe } from "./cliente";
 import { sanitizarMetadadosErroBrasilNfe } from "./diagnostico-http";
 import { obterPreRequisitosBrasilNfe, obterPreRequisitosEmissaoBrasilNfe } from "./pre-requisitos";
@@ -37,7 +37,7 @@ import type { ComplementosDocumentoBrasilNfe } from "./regras-tributarias-domini
 import { registrarCapacidadeEmissaoManualBrasilNfe } from "./capacidade-operacional";
 import { consultarNumeracaoFiscalBrasilNfe, obterNumeracaoFiscalBrasilNfe, type NumeracaoFiscalBrasilNfeDto } from "./numeracao";
 import { executarComAutorizacaoManualBrasilNfe, exigirTransmissaoBrasilNfeLiberada, liberacaoTransmissaoBrasilNfe } from "./bloqueio-transmissao";
-import { ErroEmissaoPedidoBrasilNfe, habilitacaoCorrespondeBrasilNfe, restaurarHabilitacaoEmissaoBrasilNfe, validarComandoEmissaoPedidoBrasilNfe, validarDecisaoProducao65BrasilNfe, selarDecisaoProducao65BrasilNfe, type DecisaoProducao65BrasilNfe, type AmbienteEmissaoBrasilNfe, type HabilitacaoEmissaoBrasilNfe } from "./operacional-dominio";
+import { ErroEmissaoPedidoBrasilNfe, habilitacaoCorrespondeBrasilNfe, versaoConfiguracaoVigenteBrasilNfe, restaurarHabilitacaoEmissaoBrasilNfe, validarComandoEmissaoPedidoBrasilNfe, validarDecisaoProducao65BrasilNfe, selarDecisaoProducao65BrasilNfe, type DecisaoProducao65BrasilNfe, type AmbienteEmissaoBrasilNfe, type HabilitacaoEmissaoBrasilNfe } from "./operacional-dominio";
 export { ErroEmissaoPedidoBrasilNfe } from "./operacional-dominio";
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
 const objeto = (v: unknown): Record<string, unknown> => v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
@@ -130,7 +130,7 @@ export async function obterHabilitacaoEmissaoBrasilNfe(sessao: SessaoAtual): Pro
     await conferirAcessoOperacaoBrasilNfe(tx, sessao, "visualizar"); await conferirAcesso(tx, sessao, ["consultar", "fiscal"]);
     const config = await tx.configuracaoBrasilNfe.findUnique({ where: { id: "singleton" }, select: { versao: true } });
     const loja = await tx.configuracaoLoja.findUnique({ where: { id: "singleton" }, select: { id: true, nome: true, cnpj: true, enderecoEstruturado: true } });
-    return { versao: config?.versao ?? 0, emitenteHash: createHash("sha256").update(JSON.stringify(loja)).digest("hex"), emitenteCnpj: String(loja?.cnpj ?? "").replace(/[.\/-]/g, "") };
+    return { versao: config?.versao ?? 0, versaoCredenciais: await versaoCredenciaisBrasilNfe(tx, config?.versao ?? 0), emitenteHash: createHash("sha256").update(JSON.stringify(loja)).digest("hex"), emitenteCnpj: String(loja?.cnpj ?? "").replace(/[.\/-]/g, "") };
   });
   const controle = await prisma.$transaction(async tx => {
     await conferirAcessoOperacaoBrasilNfe(tx, sessao, "visualizar");
@@ -138,7 +138,7 @@ export async function obterHabilitacaoEmissaoBrasilNfe(sessao: SessaoAtual): Pro
     const documentos = await tx.documentoFiscalSaida.findMany({ where: { provedor: "BRASIL_NFE", ambiente: "HOMOLOGACAO", modeloDocumento: { in: [55, 65] }, status: "AUTORIZADO", chaveFiscal: { not: null }, protocolo: { not: null }, xml: { not: null }, OR: [{ pdf: { not: null } }, { html: { not: null } }], eventos: { some: { tipo: { in: ["HOMOLOGACAO_CONSULTA_CONFIRMADA", "EMISSAO_MANUAL_CONSULTA_CONFIRMADA"] } } } }, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: 50, select: { id: true, modeloDocumento: true, numero: true, serie: true, chaveFiscal: true, protocolo: true, payload: true, planoBrasilNfe: { select: { emitenteHash: true } }, eventos: { where: { tipo: { in: ["ARQUIVOS_PROVEDOR", "HOMOLOGACAO_CONSULTA_CONFIRMADA", "EMISSAO_MANUAL_CONSULTA_CONFIRMADA"] } }, select: { tipo: true, dados: true }, take: 100 } } });
     const documentosHomologados = documentos.filter(d => possuiProvaConsultaHomologacao(d) && objeto(objeto(d.payload).emitente).cnpj === contexto.emitenteCnpj && (d.planoBrasilNfe || objeto(d.payload).versao === 2)).map(d => ({ id: d.id, modelo: d.modeloDocumento as 55 | 65, numero: d.numero, serie: d.serie }));
     const homologacao = await habilitacao(tx, "HOMOLOGACAO"), producao = await habilitacao(tx, "PRODUCAO");
-    const corresponde = (h: HabilitacaoEmissaoBrasilNfe | null) => !!h && h.versaoConfiguracao === contexto.versao && h.emitenteHash === contexto.emitenteHash;
+    const corresponde = (h: HabilitacaoEmissaoBrasilNfe | null) => !!h && versaoConfiguracaoVigenteBrasilNfe(h.versaoConfiguracao, contexto) && h.emitenteHash === contexto.emitenteHash;
     return { homologacao, producao, documentosHomologados, correspondentes: { homologacao: corresponde(homologacao), producao: corresponde(producao) }, automatica: false as const, callback: false as const };
   });
   const requisitos: ControleEmissaoBrasilNfeDto["requisitos"] = [];
@@ -434,7 +434,7 @@ export async function obterAdaptadorOperacionalBrasilNfe(sessao: SessaoAtual, do
       // que um diagnóstico posterior conserve a versão histórica da emissão.
       const cancelamento = await tx.eventoFiscalSaida.findUnique({ where: { chave: `cancelamento-manual-autorizado:${documentoId}` }, select: { dados: true } });
       const a = objeto(cancelamento?.dados ?? (await tx.eventoFiscalSaida.findUnique({ where: { chave: `emissao-manual-autorizada:${documentoId}` } }))?.dados);
-      if (d.provedor !== "BRASIL_NFE" || d.ambiente !== ambiente || a.hashSnapshot !== d.hashPayload || a.emitenteHash !== atual.emitenteHash || a.versaoConfiguracao !== atual.versao) return falhar("Leitura não corresponde à identidade originalmente autorizada. Preserve o resultado e faça conferência administrativa.");
+      if (d.provedor !== "BRASIL_NFE" || d.ambiente !== ambiente || a.hashSnapshot !== d.hashPayload || a.emitenteHash !== atual.emitenteHash || !versaoConfiguracaoVigenteBrasilNfe(a.versaoConfiguracao, atual)) return falhar("Leitura não corresponde à identidade originalmente autorizada. Preserve o resultado e faça conferência administrativa.");
     });
   } }, ambiente);
   const conferirFalha = async <T>(operacao: string, acao: () => Promise<T>): Promise<T> => {

@@ -87,6 +87,12 @@ describe.skipIf(process.env.BRASILNFE_BANCO_TESTE !== "1")("Brasil NFe administr
     for (const nome of ["leitorEmissao", "semFiscal"]) await expect(obterClienteHomologacaoBrasilNfe(sessoes[nome], "PRODUCAO", "operacao")).rejects.toThrow("acesso");
     expect(await obterClienteHomologacaoBrasilNfe(editor, "PRODUCAO", "operacao")).toMatchObject({ versao: 1 });
   });
+  it("diagnóstico incrementa a versão sem mudar a versão das credenciais; substituir o token muda", async () => {
+    await salvo(); await validarConexaoBrasilNfe({ versao: 1 }, editor);
+    expect(await obterClienteHomologacaoBrasilNfe(editor, "PRODUCAO", "operacao")).toMatchObject({ versao: 2, versaoCredenciais: 1 });
+    await salvarConfiguracaoBrasilNfe({ versao: 2, tokenSubstituicao: token }, editor);
+    expect(await obterClienteHomologacaoBrasilNfe(editor, "PRODUCAO", "operacao")).toMatchObject({ versao: 3, versaoCredenciais: 3 });
+  });
   it("sem UserToken indica exatamente consultas indisponíveis sem alegar autenticação", async () => {
     await salvarConfiguracaoBrasilNfe({ versao: 0, tokenSubstituicao: token }, editor);
     const d = await validarConexaoBrasilNfe({ versao: 1 }, editor);
