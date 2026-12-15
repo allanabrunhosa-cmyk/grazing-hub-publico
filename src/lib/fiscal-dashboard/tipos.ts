@@ -57,6 +57,7 @@ export type DashboardFiscalDto = {
   ultimosDocumentos: DocumentoDashboardFiscal[];
   saidasSemArquivos?: SaidaSemArquivosDashboardFiscal[];
   recuperacaoArquivosSaidaPermitida?: boolean;
+  exportacaoReceitaPermitida?: boolean;
   documentosPorTipo?: Record<TipoDocumentoDashboardFiscal, number>;
   pendencias: PendenciaDashboardFiscal[];
   integracao: IntegracaoDashboardFiscal;

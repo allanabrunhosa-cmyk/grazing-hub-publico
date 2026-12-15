@@ -1,5 +1,14 @@
 # Fiscal — Visão geral em Financeiro
 
+## Download dos XML de receita — 15/12/2026
+
+**Baixar XML de receita**, ao lado do filtro de período, gera um ZIP para a contabilidade com os XML
+das mesmas notas somadas em **Faturamento** (NF-e e NFC-e autorizadas), no período e ambiente aplicados.
+Canceladas, rejeitadas e entradas ficam fora. `GET /api/fiscal-saida/exportar-xml` reaproveita a leitura
+e o `AgregadorDashboardFiscal` do painel, sem consultar o emissor. Autorizadas sem XML conferido não entram;
+a rota informa a quantidade em `X-Notas-Ausentes` e a tela avisa. Exige visualizar `financeiro.fiscal.painel`,
+`financeiro.fiscal.emissao` e `vendas.pedidos`. Limites: 2.000 notas e 50 MB (`exportacao-receita.ts`).
+
 ## Arquivos, períodos e datas — 13/11/2026
 
 A lista oferece acesso aos arquivos pelo painel de detalhe existente. PDF/DANFE,
