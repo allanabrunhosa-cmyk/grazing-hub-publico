@@ -45,6 +45,7 @@ function IdentificacaoDocumento({ documento: d }: { documento: DocumentoPedido }
 
 function DadosDocumento({ documento: d, editar, ocupado, consultar, arquivos, cancelar, mostrarIdentificacao = true }: { documento: DocumentoPedido; editar: boolean; ocupado: boolean; consultar: (id: string) => void; arquivos: (id: string) => void; cancelar?: (documento: DocumentoPedido) => void; mostrarIdentificacao?: boolean }) {
   const autorizado = ["AUTORIZADO", "CANCELADO"].includes(d.status);
+  const cancelamentoSemXml = d.status === "CANCELADO" && d.provedor === "BRASIL_NFE" && !!d.protocoloCancelamento && d.xmlCancelamentoDisponivel === false;
   // Momento do pedido de cancelamento registrado na auditoria; a prova fiscal é o protocolo.
   const pedidoCancelamento = d.status === "CANCELADO" ? d.eventos?.find(e => e.tipo === "CANCELAR")?.createdAt : undefined;
   const canceladaEm = pedidoCancelamento ? new Date(pedidoCancelamento).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
@@ -58,6 +59,7 @@ function DadosDocumento({ documento: d, editar, ocupado, consultar, arquivos, ca
       {canceladaEm && <p>Cancelamento solicitado em {canceladaEm}.</p>}
     </div></div>}
     {d.status === "AUTORIZADO" && (d.avisoArquivos || !d.formatoImpressao || d.xmlDisponivel === false) && <p role="status" className="text-sm text-muted-foreground">{d.avisoArquivos ?? (d.xmlDisponivel === false ? "O XML da nota autorizada ainda não está disponível no HUB. Use Obter documentos para baixar os arquivos; não emita outra nota." : "A impressão da nota autorizada ainda não está disponível. Use Obter documentos para tentar novamente.")}</p>}
+    {cancelamentoSemXml && <p role="status" className="text-sm text-muted-foreground">{d.avisoArquivos ?? "O XML do cancelamento ainda não está disponível no HUB. Use Obter XML do cancelamento para baixá-lo do emissor."}</p>}
     {d.numero && <p className="text-sm break-words">Número {d.numero} · Série {d.serie ?? "Não informada"}</p>}
     {d.protocolo && <p className="text-xs break-all">{d.status === "CANCELADO" ? "Protocolo de autorização" : "Protocolo"}: {d.protocolo}</p>}
     {d.chaveFiscal && <p className="text-xs break-all">Chave: {d.chaveFiscal}</p>}
@@ -69,7 +71,9 @@ function DadosDocumento({ documento: d, editar, ocupado, consultar, arquivos, ca
       {autorizado && <>
         {d.xmlDisponivel !== false && <Button variant="entrada-outline" nativeButton={false} role="link" render={<a href={`/api/fiscal-saida/${d.id}/arquivo?tipo=xml`} />}><FileCode2 aria-hidden="true" />Baixar XML</Button>}
         {d.formatoImpressao && <Button variant="entrada-outline" nativeButton={false} role="link" render={<a href={`/api/fiscal-saida/${d.id}/arquivo?tipo=${d.formatoImpressao === "HTML" ? "html" : "pdf"}&visualizar=1`} target="_blank" rel="noopener noreferrer" />}><FileText aria-hidden="true" />{d.formatoImpressao === "PDF" ? "Abrir PDF" : "Abrir DANFE"}</Button>}
-        {editar && (!d.formatoImpressao || d.xmlDisponivel === false) && <Button type="button" variant="outline" disabled={ocupado} onClick={() => arquivos(d.id)}><FileDown aria-hidden="true" />Obter documentos</Button>}
+        {d.status === "CANCELADO" && d.xmlCancelamentoDisponivel && <Button variant="entrada-outline" nativeButton={false} role="link" render={<a href={`/api/fiscal-saida/${d.id}/arquivo?tipo=cancelamento`} />}><FileCode2 aria-hidden="true" />XML do cancelamento</Button>}
+        {editar && cancelamentoSemXml && <Button type="button" variant="outline" disabled={ocupado} onClick={() => arquivos(d.id)}><FileDown aria-hidden="true" />Obter XML do cancelamento</Button>}
+        {editar && !cancelamentoSemXml && (!d.formatoImpressao || d.xmlDisponivel === false) && <Button type="button" variant="outline" disabled={ocupado} onClick={() => arquivos(d.id)}><FileDown aria-hidden="true" />Obter documentos</Button>}
         {d.status === "AUTORIZADO" && d.provedor === "BRASIL_NFE" && !d.cancelamentoSolicitado && !d.cancelamentoPendente && cancelar && <Button type="button" variant="saida-outline" title="Solicitar cancelamento da nota fiscal" disabled={ocupado || !d.chaveFiscal || !d.protocolo} onClick={() => cancelar(d)}><CircleX aria-hidden="true" />Cancelar NF</Button>}
       </>}
     </GrupoAcoes>

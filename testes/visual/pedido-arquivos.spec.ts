@@ -38,3 +38,11 @@ test("arquivo ausente preserva sucesso e permite tentar a obtenção novamente",
   await expect(page.getByRole("button", { name: /^Emitir NF/ })).toHaveCount(0);
   await capturar(page, info, "pedido-arquivo-pendente");
 });
+test("cancelada sem XML do evento oferece somente a obtenção do arquivo", async ({ page }, info) => {
+  await page.goto("/pedido-detalhe.html?fiscal=cancelada&tema=" + info.project.metadata.tema);
+  const obter = page.getByRole("button", { name: "Obter XML do cancelamento", exact: true });
+  await obter.scrollIntoViewIfNeeded(); await expect(obter).toBeEnabled();
+  await expect(page.getByText(/O XML do cancelamento ainda não está disponível/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancelar NF", exact: true })).toHaveCount(0);
+  await capturar(page, info, "pedido-cancelada-sem-evento");
+});

@@ -245,3 +245,16 @@ it("rejeição com chave permite outra revisão; protocolo impede nova transmiss
   rerender(<EmitirNotaPedido {...base} fiscal={{ editar: true, cancelar: true, documentos: [{ ...documento, status: "REJEITADO", tentativas: 1, chaveFiscal: "1".repeat(44), protocolo: "123456" }] }} />);
   expect(screen.getByRole("button", { name: /^Emitir/ }).hasAttribute("disabled")).toBe(false); expect(sim.emitir).not.toHaveBeenCalled();
 });
+it("cancelada sem o XML do evento permite obtê-lo e depois baixá-lo", async () => {
+  const cancelada = { ...autorizada, status: "CANCELADO", protocoloCancelamento: "135260000000002", xmlDisponivel: true, xmlCancelamentoDisponivel: false };
+  sim.documentos.mockResolvedValue({ ok: true, documento: { ...cancelada, xmlCancelamentoDisponivel: true } });
+  const { unmount } = render(<EmitirNotaPedido {...base} fiscal={{ editar: true, cancelar: true, documentos: [cancelada] }} />);
+  expect(screen.getByText(/O XML do cancelamento ainda não está disponível no HUB/)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Obter XML do cancelamento" }));
+  expect(sim.documentos).toHaveBeenCalledExactlyOnceWith(cancelada.id);
+  expect((await screen.findByRole("link", { name: "XML do cancelamento" })).getAttribute("href")).toBe(`/api/fiscal-saida/${cancelada.id}/arquivo?tipo=cancelamento`);
+  expect(screen.queryByRole("button", { name: "Obter XML do cancelamento" })).toBeNull();
+  expect(sim.cancelar).not.toHaveBeenCalled(); unmount();
+  render(<EmitirNotaPedido {...base} fiscal={{ editar: false, cancelar: false, documentos: [cancelada] }} />);
+  expect(screen.queryByRole("button", { name: "Obter XML do cancelamento" })).toBeNull();
+});

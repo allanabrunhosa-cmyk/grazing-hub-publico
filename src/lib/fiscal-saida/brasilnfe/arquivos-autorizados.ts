@@ -28,3 +28,21 @@ export async function completarArquivosAposAutorizacao(adaptador: AdaptadorFisca
     return { ...documento, avisoArquivos: "A nota está autorizada, mas não foi possível baixar todos os arquivos agora. Use Obter documentos para tentar novamente; não emita outra nota." };
   }
 }
+
+/** Arquiva o XML do evento de um cancelamento já confirmado. Não solicita cancelamento.
+ * O retorno do emissor traz somente o protocolo; sem esta etapa o XML não fica no HUB. */
+export async function completarArquivosAposCancelamento(obterAdaptador: () => Promise<AdaptadorFiscalSaida | null>, documento: DocumentoPedido, sessao: SessaoAtual): Promise<DocumentoPedidoComArquivos> {
+  if (documento.status !== "CANCELADO" || !documento.protocoloCancelamento || documento.xmlCancelamentoDisponivel) return documento;
+  const avisoArquivos = "A nota está cancelada, mas o XML do cancelamento ainda não está no HUB. Use Obter XML do cancelamento para tentar novamente; não repita o cancelamento.";
+  try {
+    const adaptador = await obterAdaptador();
+    if (!adaptador) return { ...documento, avisoArquivos };
+    await obterArquivosFiscalSaidaManual(adaptador, documento.id, sessao);
+    const atualizado = (await consultarFiscalSaida(documento.pedidoId, sessao)).find(d => d.id === documento.id);
+    if (!atualizado) throw new Error("Documento indisponível após a obtenção de arquivos.");
+    return atualizado.xmlCancelamentoDisponivel ? atualizado : { ...atualizado, avisoArquivos };
+  } catch {
+    // A falha de download não desfaz o cancelamento confirmado na SEFAZ.
+    return { ...documento, avisoArquivos };
+  }
+}
