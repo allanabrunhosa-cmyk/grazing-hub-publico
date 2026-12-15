@@ -1,5 +1,15 @@
 # Vendas
 
+## Ficha fiscal completa no cadastro do complemento — 15/12/2026
+
+A aba Fiscal de `catalogo/editor-complemento.tsx` mostra a ficha fiscal versionada
+(`FiscalProdutoUnificado`, a mesma do produto) para quem tem `vendas.fiscal`. Código e abas
+ficam no `cabecalho` do `EditorVenda`. Complemento sem categoria do tipo Opção usa
+`conteudoIndependente`: na aba Fiscal só existe o Salvar da ficha, fora do formulário comercial.
+Complemento em categoria Opção conserva na aba os campos "NCM em <categoria>", gravados pelo
+Salvar comercial, e a ficha aparece abaixo deles. Prévia: `testes/visual/vendas.html?secao=catalogo`.
+Detalhes fiscais em [Fiscal](fiscal.md).
+
 ## Limite fiscal nos cadastros de cliente — 27/11/2026
 
 A NF-e aceita até 60 caracteres no nome/razão social do destinatário e em logradouro,

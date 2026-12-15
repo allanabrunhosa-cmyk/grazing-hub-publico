@@ -1,5 +1,20 @@
 # Fiscal
 
+## CSOSN 900 em hortifrúti e ficha fiscal nos extras — 15/12/2026
+
+Pedido 194 (NF-e para não contribuinte) parou em "CSOSN 900 incompatível" no extra Morango (100g).
+As regras de hortifrúti de outubro usavam CSOSN 900 com segregação de revenda isenta; a SEFAZ só
+aceita 102, 103, 300, 400 ou 500 nesse destinatário (rejeição 600, `csosn-nao-contribuinte.ts`).
+Por decisão do responsável, `scripts/fiscal-csosn-hortifruti-102.ts` criou nova versão com CSOSN
+102 nas cinco regras (Morango (100g), Tomate cereja, Tomate Cereja (80g), Uva (100g) e grupo GF05),
+pelo serviço oficial de versões; CFOP, ICMS, PIS, COFINS e segregação ficaram idênticos.
+
+`fiscal_produto_atualizar` (MCP) não resolve esse caso: grava só o cadastro comercial, que não é
+a fonte da emissão. O extra é um `ProdutoVenda` como outro qualquer para o motor, mas seu editor
+(`vendas/catalogo/editor-complemento.tsx`) não tinha a ficha fiscal. A aba Fiscal do extra agora
+monta `FiscalProdutoUnificado` (a mesma ficha de Produtos → Fiscal), com as permissões
+`vendas.fiscal` visualizar/editar conferidas na página e de novo nas ações do servidor.
+
 ## Prazo da transmissão e mensagem da consulta inconclusiva — 11/12/2026
 
 `brasilnfe/cliente.ts` espera 30 s por envio e cancelamento (`TIMEOUT_TRANSMISSAO_MS`);

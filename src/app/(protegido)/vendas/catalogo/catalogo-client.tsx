@@ -21,8 +21,8 @@ import { SeletorFiscal } from "@/components/fiscal/seletor-fiscal";
 import { AJUDA_TIPO_COMPLEMENTO, tipoComplemento } from "@/lib/vendas/tipos-complemento";
 import { Campo, Texto, Check, EditorVenda } from "../componentes";
 
-export function CatalogoVenda({ dados, adicionar, editar, adicionarComplemento = false, editarComplemento = false, podeCadastrarInsumo = false }: { dados: DadosProdutos; adicionar: boolean; editar: boolean; adicionarComplemento?: boolean; editarComplemento?: boolean; podeCadastrarInsumo?: boolean }) {
-  return <ListaComplementos dados={dados} adicionar={adicionar} editar={editar} adicionarComplemento={adicionarComplemento} editarComplemento={editarComplemento} podeCadastrarInsumo={podeCadastrarInsumo} />;
+export function CatalogoVenda({ dados, adicionar, editar, adicionarComplemento = false, editarComplemento = false, podeCadastrarInsumo = false, podeVerFiscal = false, podeEditarFiscal = false }: { dados: DadosProdutos; adicionar: boolean; editar: boolean; adicionarComplemento?: boolean; editarComplemento?: boolean; podeCadastrarInsumo?: boolean; podeVerFiscal?: boolean; podeEditarFiscal?: boolean }) {
+  return <ListaComplementos dados={dados} adicionar={adicionar} editar={editar} adicionarComplemento={adicionarComplemento} editarComplemento={editarComplemento} podeCadastrarInsumo={podeCadastrarInsumo} podeVerFiscal={podeVerFiscal} podeEditarFiscal={podeEditarFiscal} />;
 }
 export function EditorCategoriaGrupo({ inicial, fechar, aoSalvar }: { inicial: CategoriaEntrada; fechar: () => void; aoSalvar?: (categoria: DadosCatalogo["categoriasGrupos"][number]) => void }) {
   const [d, setD] = useState(inicial);
