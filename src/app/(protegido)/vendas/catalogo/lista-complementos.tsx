@@ -31,8 +31,8 @@ const complementoNovo = (): ProdutoEntrada => ({ id: "", versao: 0, nome: "", es
 /** Lista única de complementos: Grupo › Categoria › Complemento. Cada grupo é um cartão; as categorias
  * ficam dentro dele, recolhíveis, com os complementos recuados. O tipo pertence à categoria e aparece
  * no título dela, por isso cada categoria reúne complementos de um único tipo. */
-export function ListaComplementos({ dados, adicionar, editar, adicionarComplemento, editarComplemento, podeCadastrarInsumo }: {
-  dados: DadosProdutos; adicionar: boolean; editar: boolean; adicionarComplemento: boolean; editarComplemento: boolean; podeCadastrarInsumo: boolean;
+export function ListaComplementos({ dados, adicionar, editar, adicionarComplemento, editarComplemento, podeCadastrarInsumo, podeVerFiscal = false, podeEditarFiscal = false }: {
+  dados: DadosProdutos; adicionar: boolean; editar: boolean; adicionarComplemento: boolean; editarComplemento: boolean; podeCadastrarInsumo: boolean; podeVerFiscal?: boolean; podeEditarFiscal?: boolean;
 }) {
   const [busca, setBusca] = useState("");
   const [tipo, setTipo] = useState<"TODOS" | TipoComplemento>("TODOS");
@@ -143,6 +143,6 @@ export function ListaComplementos({ dados, adicionar, editar, adicionarComplemen
     <style>{ESTILO_TABELA_CATALOGO}</style>
     {grupo && <EditorCategoriaGrupo inicial={grupo} fechar={() => setGrupo(null)} />}
     {categoria && <EditorGrupo inicial={categoria} produtos={dados.produtos} insumos={dados.insumos} afetados={dados.grupos.find(c => c.id === categoria.id)?.produtos.length ?? 0} categoriasGrupos={dados.categoriasGrupos} podeCriarCategoria={adicionar} fechar={() => setCategoria(null)} />}
-    {complemento && <EditorComplemento inicial={complemento} dados={dados} podeCadastrarInsumo={podeCadastrarInsumo} podeVincular={editar} fechar={() => setComplemento(null)} />}
+    {complemento && <EditorComplemento inicial={complemento} dados={dados} podeCadastrarInsumo={podeCadastrarInsumo} podeVincular={editar} podeVerFiscal={podeVerFiscal} podeEditarFiscal={podeEditarFiscal} fechar={() => setComplemento(null)} />}
   </div>;
 }

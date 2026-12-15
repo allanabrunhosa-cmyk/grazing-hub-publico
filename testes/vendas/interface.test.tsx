@@ -507,6 +507,31 @@ describe("Complementos e escopo da pausa", () => {
     await u.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(sim.salvar).toHaveBeenCalledWith(expect.objectContaining({ id: "pq40", ncmOpcoes: [{ opcaoId: "o0", ncm: "19053100" }] })));
   });
+  it("aba Fiscal do complemento abre a ficha fiscal completa sem gravar o cadastro comercial", async () => {
+    mockarCatalogoFiscal(); sim.salvar.mockResolvedValue({ ok: true });
+    const complemento = { ...catalogo.produtos[0], id: "extra1", nome: "Extra sintético", classificacao: "COMPLEMENTO" as const, classificacoes: ["COMPLEMENTO" as const], grupos: [], categorias: [] };
+    const dados = { ...catalogo, produtos: [...catalogo.produtos, complemento], grupos: [{ ...catalogo.grupos[0], opcoes: [{ ...catalogo.grupos[0].opcoes[0], nome: "Extra sintético", produtoId: "extra1" }] }] };
+    const { unmount } = render(<CatalogoVenda dados={dados} adicionar editar adicionarComplemento editarComplemento podeVerFiscal podeEditarFiscal />);
+    const u = userEvent.setup(); await u.click(screen.getByRole("button", { name: "Editar Extra sintético" }));
+    // A ficha consulta o servidor: só monta depois de abrir a aba.
+    expect(document.querySelector("[data-ficha-fiscal]")).toBeNull();
+    await u.click(screen.getByRole("tab", { name: "Fiscal" }));
+    const secao = await screen.findByRole("region", { name: "Configuração fiscal do complemento" });
+    expect(await within(secao).findByRole("combobox", { name: "Grupo fiscal" })).toBeTruthy();
+    expect(within(secao).getByRole("combobox", { name: "NCM" })).toBeTruthy();
+    // Na aba Fiscal só existe o Salvar da ficha, fora do formulário comercial.
+    expect(screen.getByRole("button", { name: "Salvar" }).closest("form")).toBeNull();
+    await u.type(within(secao).getByRole("combobox", { name: "NCM" }), "{Enter}");
+    expect(sim.salvar).not.toHaveBeenCalled();
+    await u.click(screen.getByRole("tab", { name: "Cadastro" }));
+    expect(screen.getByRole("textbox", { name: "Nome do complemento *" })).toHaveProperty("value", "Extra sintético");
+    expect(screen.getByRole("button", { name: "Salvar" }).closest("form")).not.toBeNull();
+    unmount();
+    // Sem permissão fiscal a aba conserva só a explicação.
+    render(<CatalogoVenda dados={dados} adicionar editar adicionarComplemento editarComplemento />);
+    await u.click(screen.getByRole("button", { name: "Editar Extra sintético" })); await u.click(screen.getByRole("tab", { name: "Fiscal" }));
+    expect(screen.queryByRole("region", { name: "Configuração fiscal do complemento" })).toBeNull();
+  });
   it("item sem cadastro próprio ganha cadastro pela lista, assumindo o item existente", async () => {
     sim.salvar.mockResolvedValue({ ok: true });
     render(<CatalogoVenda dados={catalogo} adicionar editar adicionarComplemento editarComplemento />);
