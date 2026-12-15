@@ -4,7 +4,8 @@
 
 **Baixar XML de receita**, ao lado do filtro de período, gera um ZIP para a contabilidade com os XML
 das mesmas notas somadas em **Faturamento** (NF-e e NFC-e autorizadas), no período e ambiente aplicados.
-Canceladas, rejeitadas e entradas ficam fora. `GET /api/fiscal-saida/exportar-xml` reaproveita a leitura
+As canceladas emitidas no período vão na pasta `Canceladas`, com o XML da nota e o do evento de
+cancelamento quando arquivado (`X-Cancelamentos-Ausentes` informa os que faltam). Rejeitadas e entradas ficam fora. `GET /api/fiscal-saida/exportar-xml` reaproveita a leitura
 e o `AgregadorDashboardFiscal` do painel, sem consultar o emissor. Autorizadas sem XML conferido não entram;
 a rota informa a quantidade em `X-Notas-Ausentes` e a tela avisa. Exige visualizar `financeiro.fiscal.painel`,
 `financeiro.fiscal.emissao` e `vendas.pedidos`. Limites: 2.000 notas e 50 MB (`exportacao-receita.ts`).

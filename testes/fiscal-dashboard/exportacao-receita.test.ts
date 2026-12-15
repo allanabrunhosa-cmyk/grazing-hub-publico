@@ -1,10 +1,10 @@
 import JSZip from "jszip";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const m = vi.hoisted(() => ({ sessao: vi.fn(), pode: vi.fn(), loja: vi.fn(), query: vi.fn() }));
+const m = vi.hoisted(() => ({ sessao: vi.fn(), pode: vi.fn(), loja: vi.fn(), query: vi.fn(), eventos: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/session", () => ({ getSession: m.sessao }));
 vi.mock("@/lib/permissoes/servidor", () => ({ exigirPermissao: vi.fn(), podeAcessar: m.pode }));
-vi.mock("@/lib/prisma", () => ({ prisma: { configuracaoLoja: { findUnique: m.loja }, $queryRaw: m.query } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { configuracaoLoja: { findUnique: m.loja }, documentoFiscalSaida: { findMany: m.eventos }, $queryRaw: m.query } }));
 import { GET } from "@/app/api/fiscal-saida/exportar-xml/route";
 import { cancelamentoDashboard, chaveDashboard, cnpjEmitenteDashboard, saidaDashboard, xmlDashboard } from "./fixtures";
 
@@ -26,11 +26,13 @@ describe("XML de receita do painel fiscal", () => {
     }
     expect(m.query).not.toHaveBeenCalled();
   });
-  it("entrega no ZIP somente as notas do faturamento, com o XML original", async () => {
-    const nfe = nota(1), nfce = nota(2, 65);
+  it("entrega no ZIP a receita na raiz e as canceladas em pasta própria, com o XML original", async () => {
+    const nfe = nota(1), nfce = nota(2, 65), cancelada = { ...nota(4), status: "CANCELADO" }, evento = cancelamentoDashboard({ chave: cancelada.chaveFiscal! });
+    m.eventos.mockResolvedValue([{ id: "n4", xmlCancelamento: evento }, { id: "n8", xmlCancelamento: null }]);
     m.query.mockResolvedValue([nfe, nfce,
       nota(3, 55, "2026-11-01T10:00:00-03:00"),
-      { ...nota(4), status: "CANCELADO", xml: nota(4).xml + cancelamentoDashboard() },
+      cancelada, { ...nota(8), status: "CANCELADO" },
+      { ...nota(9, 55, "2026-11-01T10:00:00-03:00"), status: "CANCELADO" }, { ...nota(10), status: "CANCELADO", xml: null },
       { ...nota(5), status: "REJEITADO" },
       { ...nota(6), ambiente: "HOMOLOGACAO" },
       { ...nota(7), xml: null }]);
@@ -39,9 +41,12 @@ describe("XML de receita do painel fiscal", () => {
     expect(resposta.headers.get("content-type")).toBe("application/zip");
     expect(resposta.headers.get("cache-control")).toBe("private, no-store");
     expect(resposta.headers.get("content-disposition")).toContain('filename="Grazing - XML receita 2026-10-01 a 2026-10-31.zip"');
-    expect(resposta.headers.get("x-notas-incluidas")).toBe("2"); expect(resposta.headers.get("x-notas-ausentes")).toBe("1");
+    expect(resposta.headers.get("x-notas-incluidas")).toBe("2"); expect(resposta.headers.get("x-notas-ausentes")).toBe("2");
+    expect(resposta.headers.get("x-notas-canceladas")).toBe("2"); expect(resposta.headers.get("x-cancelamentos-ausentes")).toBe("1");
     const zip = await JSZip.loadAsync(await resposta.arrayBuffer());
-    expect(Object.keys(zip.files).sort()).toEqual([`${nfe.chaveFiscal}-nfe.xml`, `${nfce.chaveFiscal}-nfce.xml`].sort());
+    expect(Object.values(zip.files).filter(f => !f.dir).map(f => f.name).sort()).toEqual([`${nfe.chaveFiscal}-nfe.xml`, `${nfce.chaveFiscal}-nfce.xml`,
+      `Canceladas/${cancelada.chaveFiscal}-nfe.xml`, `Canceladas/${cancelada.chaveFiscal}-nfe-cancelamento.xml`, `Canceladas/${nota(8).chaveFiscal}-nfe.xml`].sort());
+    expect(await zip.file(`Canceladas/${cancelada.chaveFiscal}-nfe-cancelamento.xml`)!.async("string")).toBe(evento);
     expect(await zip.file(`${nfe.chaveFiscal}-nfe.xml`)!.async("string")).toBe(nfe.xml);
   });
   it("percorre todas as páginas da consulta", async () => {

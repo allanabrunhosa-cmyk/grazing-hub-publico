@@ -33,8 +33,8 @@ export class AgregadorDashboardFiscal {
   private contadores = new Map<string, number>();
   private motivoSaidas: string | null = null;
   private motivoEntradas: string | null = null;
-  /** `aoSomarReceita` recebe exatamente as saídas que compõem o faturamento. */
-  constructor(readonly filtros: FiltrosDashboardFiscal, private emitenteCnpj: string | null, private aoSomarReceita?: (documento: SaidaParaDashboard, modelo: 55 | 65 | null) => void) {
+  /** `aoIncluirSaida` recebe as saídas que compõem o faturamento e as canceladas emitidas no período. */
+  constructor(readonly filtros: FiltrosDashboardFiscal, private emitenteCnpj: string | null, private aoIncluirSaida?: (documento: SaidaParaDashboard, modelo: 55 | 65 | null, cancelada: boolean) => void) {
     this.dias = new Map();
   }
   private movimento(dia: string) {
@@ -56,6 +56,8 @@ export class AgregadorDashboardFiscal {
   }
   /** Autorizadas sem data ou prova fiscal: podem pertencer ao período e não entram na receita. */
   get saidasSemComprovacao() { return this.saidas.datasAusentes + this.saidas.identidadesAusentes; }
+  /** Canceladas que podem pertencer ao período, sem XML de autorização conferido. */
+  canceladasForaDoArquivo = 0;
   indisponibilizarSaidas() { this.motivoSaidas = "Não foi possível ler os documentos de saída do HUB."; }
   indisponibilizarEntradas(motivo: string) { this.motivoEntradas = motivo; }
   adicionarSaida(documento: SaidaParaDashboard) {
@@ -82,6 +84,11 @@ export class AgregadorDashboardFiscal {
       if (!dataCancelamento) { this.canceladas.datasAusentes++; this.contar("CANCELADAS_SEM_DATA"); }
       else if (pertenceAoPeriodoDashboard(dataCancelamento, this.filtros)) somar(this.canceladas, evidencia.total);
       if (!autorizacaoVinculada && !dataCancelamento) this.contar("CANCELADAS_SEM_COMPROVACAO");
+      if (autorizacaoVinculada && pertinente) this.aoIncluirSaida?.(documento, evidencia.modelo, true);
+      else if (!autorizacaoVinculada) {
+        const chave = documento.chaveFiscal && /^\d{44}$/.test(documento.chaveFiscal) ? documento.chaveFiscal : null;
+        if (dia ? pertinente : !chave || mesCandidatoDashboard(`20${chave.slice(2, 4)}-${chave.slice(4, 6)}`, this.filtros)) this.canceladasForaDoArquivo++;
+      }
       if (autorizacaoVinculada && pertinente) this.recente({ id: documento.id, origem: "SAIDA", modelo: modeloPelaChave(documento.chaveFiscal), numero: documento.numero,
         status: "CANCELADO", dataFiscal: dia,
         valor: evidencia.total !== null ? moedaFiscal(evidencia.total) : null,
@@ -111,7 +118,7 @@ export class AgregadorDashboardFiscal {
       && !!this.emitenteCnpj && evidencia.emitenteCnpj === this.emitenteCnpj;
     if (!comprovado) { this.saidas.identidadesAusentes++; this.contar("SAIDAS_SEM_COMPROVACAO"); return; }
     somar(this.saidas, evidencia.total);
-    this.aoSomarReceita?.(documento, evidencia.modelo);
+    this.aoIncluirSaida?.(documento, evidencia.modelo, false);
     const movimento = this.movimento(dia);
     if (movimento) somar(movimento.saidas, evidencia.total);
     if (evidencia.modelo) somar(this.modelos.get(evidencia.modelo)!, evidencia.total);
