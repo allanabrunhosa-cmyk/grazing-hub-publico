@@ -155,20 +155,29 @@ async function lerServicos(agregador: AgregadorDashboardFiscal, cnpj: string | n
   }
 }
 
-/** XMLs das mesmas saídas somadas em Faturamento, com o filtro aplicado no painel.
+/** XMLs das mesmas saídas somadas em Faturamento, com o filtro aplicado no painel, e
+ * das canceladas emitidas no período, com o XML do evento de cancelamento.
  * Somente leitura local: nada é buscado no emissor. A rota confere as permissões. */
 export async function lerXmlsReceitaDashboard(parametros: Record<string, string | string[] | undefined>, agora = new Date()) {
   const filtros = normalizarFiltrosDashboard(parametros, agora);
   const loja = await prisma.configuracaoLoja.findUnique({ where: { id: "singleton" }, select: { cnpj: true } });
   const notas: XmlReceita[] = [];
+  const canceladas: (XmlReceita & { id: string })[] = [];
   let bytes = 0;
-  const agregador = new AgregadorDashboardFiscal(filtros, loja?.cnpj?.replace(/\D/g, "") ?? null, (documento, modelo) => {
-    bytes += Buffer.byteLength(documento.xml!);
-    if (notas.length >= LIMITE_NOTAS_RECEITA || bytes > LIMITE_BYTES_RECEITA) throw new ErroExportacaoReceita(`Selecione um período menor para baixar até ${LIMITE_NOTAS_RECEITA} notas por vez.`);
-    notas.push({ chave: documento.chaveFiscal!, modelo, xml: documento.xml! });
+  const conferirLimite = (xml: string) => {
+    bytes += Buffer.byteLength(xml);
+    if (notas.length + canceladas.length >= LIMITE_NOTAS_RECEITA || bytes > LIMITE_BYTES_RECEITA) throw new ErroExportacaoReceita(`Selecione um período menor para baixar até ${LIMITE_NOTAS_RECEITA} notas por vez.`);
+  };
+  const agregador = new AgregadorDashboardFiscal(filtros, loja?.cnpj?.replace(/\D/g, "") ?? null, (documento, modelo, cancelada) => {
+    conferirLimite(documento.xml!);
+    const nota = { chave: documento.chaveFiscal!, modelo, xml: documento.xml! };
+    if (cancelada) canceladas.push({ ...nota, id: documento.id }); else notas.push(nota);
   });
   await lerSaidas(agregador);
-  return { notas, ausentes: agregador.saidasSemComprovacao, periodo: limitesPeriodoDashboard(filtros), ambiente: filtros.ambiente };
+  const eventos = canceladas.length ? await prisma.documentoFiscalSaida.findMany({ where: { id: { in: canceladas.map(nota => nota.id) } }, select: { id: true, xmlCancelamento: true } }) : [];
+  const cancelamentos = new Map(eventos.map(evento => [evento.id, evento.xmlCancelamento?.trim() ? evento.xmlCancelamento : null]));
+  return { notas, canceladas: canceladas.map(({ id, ...nota }) => ({ ...nota, xmlCancelamento: cancelamentos.get(id) ?? null })),
+    ausentes: agregador.saidasSemComprovacao + agregador.canceladasForaDoArquivo, periodo: limitesPeriodoDashboard(filtros), ambiente: filtros.ambiente };
 }
 
 /** Fronteira autorizada de leitura. Nenhuma consulta externa ou escrita fiscal. */

@@ -14,13 +14,14 @@ export async function GET(requisicao: Request) {
   const consulta = new URL(requisicao.url).searchParams;
   const parametros = Object.fromEntries(["ambiente", "mes", "de", "ate"].map(nome => [nome, consulta.get(nome) ?? undefined]));
   try {
-    const { notas, ausentes, periodo, ambiente } = await lerXmlsReceitaDashboard(parametros);
-    if (!notas.length) return Response.json({ erro: "Nenhum XML de receita disponível neste período." }, { status: 404 });
-    const conteudo = await compactarXmlsReceita(notas);
+    const { notas, canceladas, ausentes, periodo, ambiente } = await lerXmlsReceitaDashboard(parametros);
+    if (!notas.length && !canceladas.length) return Response.json({ erro: "Nenhum XML de receita disponível neste período." }, { status: 404 });
+    const conteudo = await compactarXmlsReceita(notas, canceladas);
     return new Response(conteudo as BodyInit, { headers: {
       "Content-Type": "application/zip",
       "Content-Disposition": disposicaoArquivo(nomeZipReceita(periodo, ambiente)),
       "X-Notas-Incluidas": String(notas.length), "X-Notas-Ausentes": String(ausentes),
+      "X-Notas-Canceladas": String(canceladas.length), "X-Cancelamentos-Ausentes": String(canceladas.filter(nota => !nota.xmlCancelamento).length),
       "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
     } });
   } catch (erro) {
