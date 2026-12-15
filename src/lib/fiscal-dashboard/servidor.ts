@@ -15,6 +15,7 @@ import { tipoDocumentoDashboard } from "./periodo";
 import { limitesPeriodoDashboard } from "./periodo";
 import { NOTAS_NFSE_VISIVEIS } from "@/lib/nfse/visibilidade";
 import { evidenciaServicoDashboard } from "./servicos";
+import { ErroExportacaoReceita, LIMITE_BYTES_RECEITA, LIMITE_NOTAS_RECEITA, type XmlReceita } from "./exportacao-receita";
 import type { DashboardFiscalDto, FiltrosDashboardFiscal } from "./tipos";
 
 const tamanhoPagina = 100;
@@ -154,6 +155,22 @@ async function lerServicos(agregador: AgregadorDashboardFiscal, cnpj: string | n
   }
 }
 
+/** XMLs das mesmas saídas somadas em Faturamento, com o filtro aplicado no painel.
+ * Somente leitura local: nada é buscado no emissor. A rota confere as permissões. */
+export async function lerXmlsReceitaDashboard(parametros: Record<string, string | string[] | undefined>, agora = new Date()) {
+  const filtros = normalizarFiltrosDashboard(parametros, agora);
+  const loja = await prisma.configuracaoLoja.findUnique({ where: { id: "singleton" }, select: { cnpj: true } });
+  const notas: XmlReceita[] = [];
+  let bytes = 0;
+  const agregador = new AgregadorDashboardFiscal(filtros, loja?.cnpj?.replace(/\D/g, "") ?? null, (documento, modelo) => {
+    bytes += Buffer.byteLength(documento.xml!);
+    if (notas.length >= LIMITE_NOTAS_RECEITA || bytes > LIMITE_BYTES_RECEITA) throw new ErroExportacaoReceita(`Selecione um período menor para baixar até ${LIMITE_NOTAS_RECEITA} notas por vez.`);
+    notas.push({ chave: documento.chaveFiscal!, modelo, xml: documento.xml! });
+  });
+  await lerSaidas(agregador);
+  return { notas, ausentes: agregador.saidasSemComprovacao, periodo: limitesPeriodoDashboard(filtros), ambiente: filtros.ambiente };
+}
+
 /** Fronteira autorizada de leitura. Nenhuma consulta externa ou escrita fiscal. */
 export async function obterDashboardFiscal(parametros: Record<string, string | string[] | undefined>, agora = new Date()): Promise<DashboardFiscalDto> {
   const sessao = await exigirPermissao("financeiro.fiscal.painel");
@@ -197,7 +214,7 @@ export async function obterDashboardFiscal(parametros: Record<string, string | s
   if (!integracao.emissaoManual?.nfce) agregados.pendencias.push({ codigo: "NFCE_MANUAL_BLOQUEADA", titulo: "NFC-e manual não habilitada", descricao: "O modelo 65 exige sua própria homologação e habilitação neste ambiente. A liberação da NF-e não libera NFC-e.", quantidade: null, href: links.configuracao });
   for (const pendencia of agregados.pendencias) if (pendencia.codigo.startsWith("ENTRADAS_")) pendencia.href = links.notasRecebidas;
   const regimeFiscal = await obterRegimeFiscalEmpresaBrasilNfe(undefined, sessao);
-  return { filtros, regimeFiscal, emitente: { nome: loja?.nome ?? null, cnpj: loja?.cnpj ?? null }, ...agregados, recuperacaoArquivosSaidaPermitida: acessoFiscal && acessoPedidos && acessoEdicaoFiscal, integracao, links,
+  return { filtros, regimeFiscal, emitente: { nome: loja?.nome ?? null, cnpj: loja?.cnpj ?? null }, ...agregados, recuperacaoArquivosSaidaPermitida: acessoFiscal && acessoPedidos && acessoEdicaoFiscal, exportacaoReceitaPermitida: acessoFiscal && acessoPedidos, integracao, links,
     avisos: ["Saídas: documentos locais do HUB com XML autorizado, total vNF e data de emissão fiscal. Canceladas ficam fora do faturamento.",
       "Despesas: NF-e/NFC-e recebidas, deduplicadas por chave, e NFS-e do tomador nas fontes existentes. Usa a data de emissão e o valor fiscal do serviço; canceladas ficam fora da soma. Não representa pagamento financeiro.",
       "NFS-e sem comprovação de ambiente, XML ou valor tornam as despesas indisponíveis. A distribuição nacional automática existente comprova produção. Arquivos manuais exigem ambiente explícito.",

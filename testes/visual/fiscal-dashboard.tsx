@@ -23,6 +23,7 @@ if (parametros.get("estado") === "sem-xml") {
   dados.receitaPorDocumento = [{ modelo: 55, valor: recuperado ? "200.00" : null, quantidade: recuperado ? 2 : 1 }, { modelo: 65, valor: recuperado ? "0.00" : null, quantidade: 0 }];
   dados.pendencias = recuperado ? [] : [{ codigo: "SAIDAS_SEM_DATA", titulo: "Arquivo pendente", descricao: "Documento sintético sem XML local.", quantidade: 1, href: null }];
 }
+dados.exportacaoReceitaPermitida = true;
 const estadoCertificado = parametros.get("certificado");
 if (estadoCertificado === "ausente" || estadoCertificado === "vigente" || estadoCertificado === "vencido") {
   dados.integracao.certificado = resumirCertificadoDashboard(estadoCertificado === "ausente" ? null : { validoAte: new Date(estadoCertificado === "vencido" ? "2026-10-11T12:00:00Z" : "2026-12-07T12:00:00Z") }, new Date("2026-10-12T12:00:00Z"));

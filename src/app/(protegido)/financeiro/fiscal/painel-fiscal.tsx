@@ -17,6 +17,7 @@ import { limitesPeriodoDashboard, tipoDocumentoDashboard, TIPOS_DOCUMENTO_DASHBO
 import { GraficoMovimentoFiscal, GraficoReceitaFiscal } from "./graficos-fiscais";
 import { DetalheDocumentoFiscal } from "./documento-detalhe";
 import { formatarMoedaFiscal, formatarDataFiscal as dataFiscal } from "./formatacao";
+import { BaixarXmlReceita } from "./baixar-xml-receita";
 import { recuperarArquivosDocumentoDashboardAction } from "@/app/(protegido)/financeiro/fiscal/documento-actions";
 
 const situacoes: Record<string, string> = { AUTORIZADO: "Autorizada", CANCELADO: "Cancelada", REJEITADO: "Rejeitada", PREPARADO: "Preparada", PROCESSANDO: "Processando", INCERTO: "Retorno incerto", PENDENTE_CONFERENCIA: "Em conferência", SEM_EMISSOR: "Sem emissor", RECEBIDA: "Recebida", RESUMO: "Resumo SEFAZ", RESUMO_AUTORIZADO: "Resumo autorizado", CONFIRMADA: "Recebida" };
@@ -74,7 +75,7 @@ export function PainelFiscal({ dados, revisaoNcm }: { dados: DashboardFiscalDto;
   return <div className="min-w-0 space-y-4" aria-busy={carregando}>
     <section aria-label="Resumo fiscal e filtros" className="vidro-painel @container space-y-4 rounded-[var(--ds-cartao-raio)] p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-4"><div className="flex min-w-0 items-start gap-3"><div className="flex size-11 shrink-0 items-center justify-center rounded-[var(--ds-controle-raio)] bg-primary/10 text-primary"><BarChart3 aria-hidden="true" className="size-5" /></div><div className="min-w-0"><h1 className="font-heading text-display">Visão geral</h1><p className="mt-1 break-words text-sm text-muted-foreground">{dados.emitente.nome ?? "Emitente não informado"}{dados.emitente.cnpj ? ` · ${dados.emitente.cnpj}` : ""}</p></div></div><div className="space-y-1"><Label htmlFor="ambiente-fiscal" className="text-xs font-medium text-muted-foreground">Ambiente</Label><SelecaoFormulario id="ambiente-fiscal" value={dados.filtros.ambiente} disabled={carregando} onValueChange={valor => filtrar({ ambiente: valor === "HOMOLOGACAO" ? "HOMOLOGACAO" : "PRODUCAO" })}><option value="PRODUCAO">Produção</option><option value="HOMOLOGACAO">Homologação</option></SelecaoFormulario></div></div>
-      <FiltroPeriodo de={periodo.de} ate={periodo.ate} aoAlterar={valor => { definirPeriodo({ base: dados.filtros, ...valor }); if (!valor.de || !valor.ate || valor.de <= valor.ate) filtrar(valor); }} />
+      <FiltroPeriodo de={periodo.de} ate={periodo.ate} acoesDireita={<BaixarXmlReceita filtros={dados.filtros} permitido={dados.exportacaoReceitaPermitida === true} desabilitado={carregando} />} aoAlterar={valor => { definirPeriodo({ base: dados.filtros, ...valor }); if (!valor.de || !valor.ate || valor.de <= valor.ate) filtrar(valor); }} />
       {dados.filtros.ambiente === "HOMOLOGACAO" && <p role="status" className="flex items-center gap-2 text-sm text-warning"><TriangleAlert aria-hidden="true" className="size-4 shrink-0" />Ambiente de testes · valores sem efeito fiscal de produção.</p>}
     </section>
     {revisaoNcm}

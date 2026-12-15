@@ -33,7 +33,8 @@ export class AgregadorDashboardFiscal {
   private contadores = new Map<string, number>();
   private motivoSaidas: string | null = null;
   private motivoEntradas: string | null = null;
-  constructor(readonly filtros: FiltrosDashboardFiscal, private emitenteCnpj: string | null) {
+  /** `aoSomarReceita` recebe exatamente as saídas que compõem o faturamento. */
+  constructor(readonly filtros: FiltrosDashboardFiscal, private emitenteCnpj: string | null, private aoSomarReceita?: (documento: SaidaParaDashboard, modelo: 55 | 65 | null) => void) {
     this.dias = new Map();
   }
   private movimento(dia: string) {
@@ -53,6 +54,8 @@ export class AgregadorDashboardFiscal {
       grupos.set(chave, quantidade); return quantidade <= 8;
     });
   }
+  /** Autorizadas sem data ou prova fiscal: podem pertencer ao período e não entram na receita. */
+  get saidasSemComprovacao() { return this.saidas.datasAusentes + this.saidas.identidadesAusentes; }
   indisponibilizarSaidas() { this.motivoSaidas = "Não foi possível ler os documentos de saída do HUB."; }
   indisponibilizarEntradas(motivo: string) { this.motivoEntradas = motivo; }
   adicionarSaida(documento: SaidaParaDashboard) {
@@ -108,6 +111,7 @@ export class AgregadorDashboardFiscal {
       && !!this.emitenteCnpj && evidencia.emitenteCnpj === this.emitenteCnpj;
     if (!comprovado) { this.saidas.identidadesAusentes++; this.contar("SAIDAS_SEM_COMPROVACAO"); return; }
     somar(this.saidas, evidencia.total);
+    this.aoSomarReceita?.(documento, evidencia.modelo);
     const movimento = this.movimento(dia);
     if (movimento) somar(movimento.saidas, evidencia.total);
     if (evidencia.modelo) somar(this.modelos.get(evidencia.modelo)!, evidencia.total);
