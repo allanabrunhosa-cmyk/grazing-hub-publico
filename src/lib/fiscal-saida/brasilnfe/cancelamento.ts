@@ -6,7 +6,9 @@ import type { SessaoAtual } from "@/lib/session";
 import { conferirAcesso } from "@/lib/vendas/pedidos";
 import { exigirEfeitoOperacional } from "@/lib/ifood/acompanhamento";
 import { consultarFiscalSaida, executarFiscalSaidaManual } from "../servico";
+import { obterAdaptadorFiscalSaida } from "../provedor";
 import { AdaptadorBrasilNfeM1 } from "./adaptador";
+import { completarArquivosAposCancelamento } from "./arquivos-autorizados";
 import { criarPortaTecnicaBrasilNfe } from "./porta-tecnica";
 import { conferirAutorizacaoBrasilNfe } from "./resposta-fiscal";
 import { obterClienteHomologacaoBrasilNfe, conferirAcessoOperacaoBrasilNfe } from "./configuracao";
@@ -107,5 +109,6 @@ export async function cancelarNotaPedidoBrasilNfe(entrada: unknown, sessao: Sess
     // incerto na fila existente, com chave/protocolo e auditoria preservados.
     return acaoHTTP();
   }, { timeout: 20_000, maxWait: 5_000 }));
-  return (await consultarFiscalSaida(original.pedidoId, sessao)).find(d => d.id === original.id)!;
+  const documento = (await consultarFiscalSaida(original.pedidoId, sessao)).find(d => d.id === original.id)!;
+  return completarArquivosAposCancelamento(() => obterAdaptadorFiscalSaida({ sessao, documentoId: original.id }), documento, sessao);
 }

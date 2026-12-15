@@ -17,7 +17,7 @@ import { conferirCalculoAtualFiscalSaida, consultarFiscalSaida, executarFiscalSa
 import { obterAdaptadorFiscalSaida } from "../provedor";
 import { AdaptadorBrasilNfeM1 } from "./adaptador";
 import { conferirFciXmlBrasilNfe } from "./arquivos";
-import { completarArquivosAposAutorizacao } from "./arquivos-autorizados";
+import { completarArquivosAposAutorizacao, completarArquivosAposCancelamento } from "./arquivos-autorizados";
 import { conferirTotaisDocumentoXmlBrasilNfe } from "./conferencia-totais-xml";
 import { criarPortaTecnicaBrasilNfe } from "./porta-tecnica";
 import { conferirIdentidadeBrasilNfe, ErroConsultaBrasilNfe } from "./consulta";
@@ -555,7 +555,8 @@ async function resultadoPedido(id: string, sessao: SessaoAtual) {
 export async function consultarEmissaoPedidoBrasilNfe(id: string, sessao: SessaoAtual) {
   const a = await obterAdaptadorFiscalSaida({ sessao, documentoId: identidadeRegraBrasilNfe(id) }); if (!a) return falhar("Emissor ou configuração original não habilitados. Resultado preservado para conferência.");
   await executarFiscalSaidaManual(a, id, "CONSULTAR", "Consulta exclusiva do documento desta venda, sem reenvio.", sessao);
-  return completarArquivosAposAutorizacao(a, await resultadoPedido(id, sessao), sessao);
+  const documento = await resultadoPedido(id, sessao);
+  return documento.status === "CANCELADO" ? completarArquivosAposCancelamento(async () => a, documento, sessao) : completarArquivosAposAutorizacao(a, documento, sessao);
 }
 export async function obterDocumentosEmissaoPedidoBrasilNfe(id: string, sessao: SessaoAtual) {
   const a = await obterAdaptadorFiscalSaida({ sessao, documentoId: identidadeRegraBrasilNfe(id) }); if (!a) return falhar("Emissor ou configuração original não habilitados.");

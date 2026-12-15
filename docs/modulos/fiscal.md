@@ -748,3 +748,8 @@ dados sintéticos; as capturas permanecem Em revisão.
 - Trocar token/UserToken ou alterar os dados do emitente continua invalidando a habilitação e exige nova aprovação. Sem evento de credenciais legível, a regra exige a versão exata.
 - Código 999 na **consulta**, com tentativa única, sem protocolo, não emitida e emitente comprovado, vira `REJEITADO` e libera nova emissão (`resposta-fiscal.ts`). No retorno direto do envio, 999 segue em conferência.
 - Testes: `brasilnfe-operacional-dominio`, `brasilnfe-configuracao-integracao` (opt-in `BRASILNFE_BANCO_TESTE=1`, banco local `teste_*`), `brasilnfe-recuperacao-rejeicao`.
+
+## XML do evento de cancelamento — 15/12/2026
+
+- O retorno do cancelamento traz só o protocolo. `completarArquivosAposCancelamento` (`arquivos-autorizados.ts`) busca e arquiva o XML do evento logo após a confirmação e também ao consultar uma nota cancelada. Falha de download preserva o cancelamento e mostra aviso; nunca repete a solicitação.
+- Cancelada sem esse arquivo mostra **Obter XML do cancelamento** no bloco Fiscal do pedido (exige `financeiro.fiscal.emissao/editar`). Com ele, o pedido oferece **XML do cancelamento** e o ZIP do painel inclui o evento.
