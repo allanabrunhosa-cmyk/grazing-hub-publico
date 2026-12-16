@@ -7,6 +7,6 @@ export function SelecaoCanalVenda({ canais, valor, alterar, disabled = false }: 
     const { conhecido, nome } = apresentacaoCanalVenda(c.nome);
     const token = conhecido ? `--ds-canal-${conhecido}` : null;
     const selecionado = valor === c.id;
-    return <Button key={c.id} type="button" size="sm" variant={selecionado ? "default" : "outline"} disabled={disabled} aria-pressed={selecionado} title={c.nome} style={selecionado && token ? { backgroundColor: `var(${token})`, color: "var(--ds-canal-texto)" } : undefined} onClick={() => alterar(c.id)}>{conhecido === "gf" ? nome : c.nome}</Button>;
+    return <Button key={c.id} type="button" size="sm" variant={selecionado ? "default" : "outline"} disabled={disabled} aria-pressed={selecionado} title={c.nome} className={selecionado && conhecido === "gf" ? "dark:border-muted-foreground" : undefined} style={selecionado && token ? { backgroundColor: `var(${token})`, color: "var(--ds-canal-texto)" } : undefined} onClick={() => alterar(c.id)}>{conhecido === "gf" ? nome : c.nome}</Button>;
   })}</div>;
 }
