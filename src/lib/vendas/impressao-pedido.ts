@@ -1,6 +1,6 @@
 export type FormatoComanda = "80mm" | "A4";
 export type DadosComandaPedido = {
-  numero: number; versao?: number; titulo: string; situacao: string;
+  numero: number | string; versao?: number; titulo: string; situacao: string;
   inicioPreparo?: string | null;
   data: string | null; horario: string | null; atendimento?: string | null;
   comprador?: string; destinatario?: string | null; endereco?: string;

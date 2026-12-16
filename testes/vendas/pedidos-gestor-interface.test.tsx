@@ -727,10 +727,21 @@ describe("Interface do gestor de pedidos", () => {
     expect(within(linhaPrimeiro).getByText("Cliente Exemplo A")).toBeTruthy();
     expect(within(linhaPrimeiro).getByText("Para: Destinatário Exemplo")).toBeTruthy();
     expect(within(screen.getByRole("link", { name: "#102" }).closest("tr")!).queryByText(/^Para:/)).toBeNull();
-    for (const [numero, canal] of [[101, "Site"], [102, "iFood"], [103, "GF"], [104, "Parceiro iFood independente"], [105, "Sem canal"]] as const) {
+    for (const [numero, canal] of [[101, "Site"], [102, "iFood"], [103, "GFL"], [104, "Parceiro iFood independente"], [105, "Sem canal"]] as const) {
       expect(within(screen.getByRole("link", { name: `#${numero}` }).closest("tr")!).getByText(canal)).toBeTruthy();
     }
     expect(sim.mudar).not.toHaveBeenCalled();
+  });
+
+  it("mostra o número e a tag do canal lado a lado no topo do cartão", () => {
+    const props = criarGestorFixture();
+    props.resultado.pedidos[0].numeroCanal = "54321"; props.resultado.pedidos[2].numeroCanal = "A123";
+    render(<GestorPedidos {...props} />);
+    for (const [numero, canal] of [["54321", "Site"], ["102", "iFood"], ["A123", "GFL"]]) {
+      const topo = screen.getByLabelText(`Pedido #${numero}`).querySelector<HTMLElement>(".gestor-cartao-topo")!;
+      expect(within(topo).getByText(`#${numero}`).nextElementSibling?.textContent).toBe(canal);
+    }
+    expect(screen.queryByLabelText("Pedido #101")).toBeNull();
   });
 
   it("busca automaticamente após a pausa e preserva foco, cursor e filtros", async () => {

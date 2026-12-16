@@ -59,7 +59,7 @@ export async function processarEvento() {
         const pedido = await tx.pedidoVenda.create({ data: {
           ...p.dados, enderecoSnapshot: p.dados.enderecoSnapshot ?? Prisma.DbNull, modoFinanceiro: e.loja.modoOperacao === "ACOMPANHAMENTO" ? "EXTERNO" : "HUB", versaoFinanceiro: 1, status: "RECEBIDO_EXTERNO",
           fusoHorario: fuso, clienteId, canalId: e.loja.canalId, canalNomeSnapshot: e.loja.modoOperacao === "ACOMPANHAMENTO" ? ROTULO_ACOMPANHAMENTO_IFOOD : e.loja.ambiente === "TESTE" ? "iFood · Teste" : "iFood", chaveCriacao: chave, hashCriacao: hashIfood(p.snapshot),
-          referenciaOrigem: "IFOOD", referenciaEstabelecimento: `${e.loja.ambiente}:${e.loja.merchantId}`, referenciaPedido: p.externoId, criadoPorId: e.loja.integracao.criadoPorId,
+          referenciaOrigem: "IFOOD", referenciaEstabelecimento: `${e.loja.ambiente}:${e.loja.merchantId}`, referenciaPedido: p.externoId, numeroCanal: /^\d{4}$/.test(p.displayId) ? p.displayId : null, criadoPorId: e.loja.integracao.criadoPorId,
           itens: { create: p.itens.map(({ externoId, externalCode, ...i }) => {
             void externalCode;
             const destino = vinculos.find(v => v.chave === externoId)?.destinoId;

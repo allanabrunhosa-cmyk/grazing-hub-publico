@@ -489,7 +489,7 @@ no padrão de desconto de Produtos. Títulos text-title ficam fora das superfíc
 linhas de itens compactas conservam nomes acessíveis e observação expandível.
 SelecaoCanalVenda usa Button sm, seleção única aria-pressed e tokens tipados
 cor.canal.site/ifood/gf/texto; demo canais-venda no catálogo, Em revisão visual.
-Cores informadas pelo usuário: Site azul, iFood vermelho, GF roxo; os demais canais
+Cores informadas pelo usuário: Site azul, iFood vermelho, GFL roxo; os demais canais
 usam seleção primária padrão. A referência não altera contratos comerciais.
 
 No Novo Pedido, veículo e frete compõem uma linha responsiva após os produtos e
@@ -582,10 +582,10 @@ demonstrados sem operações reais em DemonstracaoPadrao (operacional-compacto).
   linha e destinatário com Para:. Itens ficam no detalhe/resumo/impressão, sem
   removê-los do snapshot. GrupoAcoes evita propagação da ação para o cartão.
 - TagCanalVenda identifica origem comercial, sem semântica de processo: Site
-  azul, iFood vermelho e GF roxo (Giuliana Flores). Reutiliza as paletas existentes
+  azul, iFood vermelho e GFL roxo (Giuliana Flores). Reutiliza as paletas existentes
   azul/violeta e destructive como cores de identidade; não deduz status dessas cores.
   Correspondência exata após caixa/acentos/espaços: site; ifood/i food/i-food;
-  gf/g f/g.f./giuliana flores/giulianaflores. Conhecidos usam Site/iFood/GF, title
+  gf/gfl/g f/g.f./giuliana flores/giulianaflores. Conhecidos usam Site/iFood/GFL, title
   preserva o nome original; desconhecidos mantêm o nome e ficam neutros. Ausência
   usa Sem canal. A largura é limitada e o texto completo permanece no DOM/title.
 

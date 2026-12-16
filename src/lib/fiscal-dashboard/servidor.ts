@@ -34,7 +34,7 @@ async function lerSaidas(agregador: AgregadorDashboardFiscal) {
     // O parser confirma a data original do XML com seu offset e a identidade fiscal.
     const pagina = await prisma.$queryRaw<SaidaParaDashboard[]>(Prisma.sql`
       SELECT d.id, d.ambiente, d.status, d."chaveFiscal", d.protocolo, d.numero, d.xml, d."modeloDocumento",
-        d."pedidoId", p.numero AS "pedidoNumero"
+        d."pedidoId", COALESCE(p."numeroCanal", p.numero::text) AS "pedidoNumero"
       FROM "DocumentoFiscalSaida" d
       JOIN "PedidoVenda" p ON p.id = d."pedidoId"
       WHERE d.id > ${cursor}

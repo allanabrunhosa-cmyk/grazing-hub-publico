@@ -1,4 +1,5 @@
 import "server-only";
+import { numeroPedido } from "@/lib/vendas/numero-canal";
 import { prisma } from "@/lib/prisma";
 import { diaNoFuso, somarDias } from "./pedidos-agenda-dominio";
 import type { PedidoEntrada } from "./pedidos-dominio";
@@ -19,7 +20,7 @@ export async function consultarGestorPedidos() {
     const comprador = d ? clientes.find(c => c.id === clienteId)?.nome ?? "Comprador não informado" : (p.compradorSnapshot as { nome?: string } | null)?.nome ?? "Comprador não informado";
     const endereco = (d?.endereco ?? p.enderecoSnapshot) as PedidoEntrada["endereco"];
     const destinatario = (d?.destinatario ?? p.destinatarioSnapshot) as PedidoEntrada["destinatario"];
-    return { id: p.id, numero: p.numero, versao: p.versao, atendimento: d?.atendimento ?? p.atendimento, referenciaPedido: p.referenciaPedido, status: p.status, etapa: p.statusOperacional, comprador,
+    return { id: p.id, numero: numeroPedido(p), versao: p.versao, atendimento: d?.atendimento ?? p.atendimento, referenciaPedido: p.referenciaPedido, status: p.status, etapa: p.statusOperacional, comprador,
       anteriores: Math.max(0, (contagens.find(c => c.clienteId === clienteId)?._count ?? 0) - (p.status === "CONFIRMADO" ? 1 : 0)),
       data: d?.previsaoData ?? p.previsaoData?.toISOString().slice(0, 10) ?? ((d?.prazo ?? p.prazo) === "IMEDIATO" ? diaNoFuso(p.confirmadoEm ?? p.createdAt, p.fusoHorario) : null),
       janela: d?.previsaoJanela ?? p.previsaoJanela, destinatario: destinatario?.nome && destinatario.nome.trim().toLocaleLowerCase() !== comprador.trim().toLocaleLowerCase() ? destinatario.nome : null,

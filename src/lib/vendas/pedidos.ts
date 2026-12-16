@@ -25,6 +25,7 @@ import { prepararClienteParaSalvar, type ClientePreparado } from "./cliente-cobr
 import { validarPagamentoComercial, type PagamentoComercialSnapshot } from "./pedidos-pagamento-comercial";
 import { exigirFormaPagamentoCliente, exigirLimiteCreditoCliente, exigirVencimentoBoletoCliente, saldoDevedorCliente } from "./pedidos-regras-pagamento";
 import { ErroPedidoVenda, erroComplementoIndisponivel, erroProdutoIndisponivel, exigirPedidoConfirmavel, exigirPagamentoConfirmacao, exigirTelefoneDestinatario, quantidadeComercial, validarEntradaPedido, type PedidoEntrada, type ItemPedidoEntrada } from "./pedidos-dominio";
+import { numeroPedido, pendenciaNumeroCanal } from "./numero-canal";
 
 import { liberarReservasCancelamento } from "./pedidos-fisico";
 import { executarAutomaticoGestorNaTransacao } from "./pedidos-fisico-gestor";
@@ -480,6 +481,17 @@ async function referenciaUnica(tx: Tx, d: PedidoEntrada, pedidoId?: string) {
   return campos;
 }
 
+/** O formato pertence ao canal escolhido; a confirmação também exige o preenchimento. */
+async function conferirNumeroCanal(tx: Tx, d: Pick<PedidoEntrada, "canalId" | "numeroCanal">, obrigatorio: boolean) {
+  const numeroCanal = d.numeroCanal || null;
+  if (!numeroCanal && !obrigatorio) return null;
+  const canal = d.canalId ? await tx.canalVenda.findUnique({ where: { id: d.canalId }, select: { nome: true } }) : null;
+  if (!canal) throw new ErroPedidoVenda("Escolha o canal de venda antes de informar o número do pedido.");
+  const pendencia = pendenciaNumeroCanal(canal.nome, numeroCanal, obrigatorio);
+  if (pendencia) throw new ErroPedidoVenda(pendencia);
+  return numeroCanal;
+}
+
 export async function criarRascunhoPedido(valor: unknown, operacao: unknown, sessao: SessaoAtual, modo: "HUB" | "EXTERNO" = "EXTERNO", versaoFinanceiro = 0): Promise<{ id: string; numero: number; versao: number; status: string; clienteId?: string | null; clienteVersao?: number }> {
   if (![0, 1].includes(versaoFinanceiro) || (versaoFinanceiro === 1 && modo !== "HUB")) throw new ErroPedidoVenda("Contrato financeiro inválido.");
   const d = validarEntradaPedido(valor), chaveOperacao = chave(operacao), resumo = hash({ tipo: "CRIADO", d, modo, ...(versaoFinanceiro ? { versaoFinanceiro } : {}) });
@@ -495,7 +507,7 @@ export async function criarRascunhoPedido(valor: unknown, operacao: unknown, ses
     const loja = await tx.configuracaoLoja.findUnique({ where: { id: "singleton" }, select: { fusoHorario: true } });
     const fusoHorario = loja?.fusoHorario ?? "America/Sao_Paulo";
     const salvo = { ...cadastroSalvo, dataCompra: d.dataCompra ?? diaNoFuso(new Date(), fusoHorario) };
-    const pedido = await tx.pedidoVenda.create({ data: { clienteId: salvo.clienteId, dataCompra: dataCivil(salvo.dataCompra), modoFinanceiro: modo, versaoFinanceiro, fusoHorario, ...await referenciaUnica(tx, salvo), chaveCriacao: chaveOperacao, hashCriacao: resumo, criadoPorId: autor.userId, rascunho: json(salvo) } });
+    const pedido = await tx.pedidoVenda.create({ data: { clienteId: salvo.clienteId, numeroCanal: await conferirNumeroCanal(tx, salvo, false), dataCompra: dataCivil(salvo.dataCompra), modoFinanceiro: modo, versaoFinanceiro, fusoHorario, ...await referenciaUnica(tx, salvo), chaveCriacao: chaveOperacao, hashCriacao: resumo, criadoPorId: autor.userId, rascunho: json(salvo) } });
     await evento(tx, pedido.id, "CRIADO", chaveOperacao, resumo, autor, null, 1, null, json({ rascunho: salvo, clienteVersao }));
     return { id: pedido.id, numero: pedido.numero, versao: pedido.versao, status: pedido.status, clienteId: salvo.clienteId, clienteVersao };
   }, { timeout: 30000 });
@@ -517,7 +529,7 @@ export async function salvarRascunhoPedido(pedidoId: unknown, versaoAtual: unkno
     await pagamentoComercial(tx, d);
     const { entrada: cadastroSalvo, clienteVersao } = await cadastrarClienteDoRascunho(tx, d, autor, clientePreparado);
     const salvo = { ...cadastroSalvo, ...(dataCompra ? { dataCompra } : {}) };
-    const atualizado = await tx.pedidoVenda.updateMany({ where: { id, versao: versaoPedido, status: "RASCUNHO" }, data: { clienteId: salvo.clienteId, dataCompra: dataCivil(dataCompra), ...await referenciaUnica(tx, salvo, id), rascunho: json(salvo), versao: { increment: 1 } } });
+    const atualizado = await tx.pedidoVenda.updateMany({ where: { id, versao: versaoPedido, status: "RASCUNHO" }, data: { clienteId: salvo.clienteId, numeroCanal: await conferirNumeroCanal(tx, salvo, false), dataCompra: dataCivil(dataCompra), ...await referenciaUnica(tx, salvo, id), rascunho: json(salvo), versao: { increment: 1 } } });
     exigirAtualizado(atualizado.count);
     const depois = await tx.pedidoVenda.findUniqueOrThrow({ where: { id }, select: { id: true, numero: true, versao: true, status: true, clienteId: true } });
     await evento(tx, id, "RASCUNHO_EDITADO", chaveOperacao, resumo, autor, versaoPedido, depois.versao, antes, json({ rascunho: salvo, clienteVersao }));
@@ -541,7 +553,7 @@ export async function confirmarPedido(pedidoId: unknown, versaoAtual: unknown, o
     exigirPagamentoConfirmacao(d, pedido.modoFinanceiro as "HUB" | "EXTERNO", !!condicao);
     if (pedido.modoFinanceiro === "EXTERNO") await conferirJanela(tx, d.previsaoData, d.previsaoJanela);
     const autor = await conferirAcesso(tx, sessao, ["confirmar", ...exigePermissoesComerciais(d)], id);
-    const calculado = { ...await calcularPedido(tx, d, pedido.pagamentoInformadoSnapshot), ...await referenciaUnica(tx, d, id) };
+    const calculado = { ...await calcularPedido(tx, d, pedido.pagamentoInformadoSnapshot), ...await referenciaUnica(tx, d, id), numeroCanal: await conferirNumeroCanal(tx, d, true) };
     if (d.pagamentoInformado) {
       const regras = await regrasClientePedido(tx, calculado.clienteId);
       exigirFormaPagamentoCliente(regras, d.pagamentoInformado.formaId);
@@ -592,14 +604,14 @@ export async function confirmarPedido(pedidoId: unknown, versaoAtual: unknown, o
     if (financeira) {
       const comprador = calculado.compradorSnapshot as { nome: string };
       for (const [indice, parcela] of financeira.parcelas.entries()) await tx.lancamentoFinanceiro.create({ data: {
-        tipo: "RECEITA", descricao: `Pedido #${pedido.numero} · parcela ${indice + 1}/${financeira.parcelas.length}`,
+        tipo: "RECEITA", descricao: `Pedido #${numeroPedido({ numero: pedido.numero, numeroCanal: calculado.numeroCanal })} · parcela ${indice + 1}/${financeira.parcelas.length}`,
         valor: parcela.valor, categoriaId: financeira.categoriaId, dataCompetencia: financeira.competencia, dataVencimento: parcela.vencimento,
         contraparteNome: comprador.nome, criadoPorId: autor.userId, pedidoVendaId: id, pedidoEfeitoChave: `titulo:${indice + 1}`,
         pedidoParcelaRaiz: parcela.raiz, pedidoValorOriginal: parcela.valor, formaPagamentoVendaId: parcela.forma.id, pedidoFormaSnapshot: parcela.formaSnapshot,
       } });
       if (financeira.credito.greaterThan(0)) {
         const dataAplicacao = new Date();
-        await tx.lancamentoFinanceiro.create({ data: { tipo: "RECEITA", descricao: `Pedido #${pedido.numero} · quitado com crédito do cliente`, valor: financeira.credito, categoriaId: financeira.categoriaId, dataCompetencia: financeira.competencia, dataVencimento: dataAplicacao, status: "BAIXADO", dataPagamento: dataAplicacao, contraparteNome: comprador.nome, criadoPorId: autor.userId, pedidoVendaId: id, pedidoEfeitoChave: `credito:${chaveOperacao}`, pedidoParcelaRaiz: `credito-${chaveOperacao}`, pedidoValorOriginal: financeira.credito, pedidoFormaSnapshot: json({ tipo: "CREDITO_CLIENTE", valor: financeira.credito.toFixed(2) }), pedidoQuitadoCredito: true } });
+        await tx.lancamentoFinanceiro.create({ data: { tipo: "RECEITA", descricao: `Pedido #${numeroPedido({ numero: pedido.numero, numeroCanal: calculado.numeroCanal })} · quitado com crédito do cliente`, valor: financeira.credito, categoriaId: financeira.categoriaId, dataCompetencia: financeira.competencia, dataVencimento: dataAplicacao, status: "BAIXADO", dataPagamento: dataAplicacao, contraparteNome: comprador.nome, criadoPorId: autor.userId, pedidoVendaId: id, pedidoEfeitoChave: `credito:${chaveOperacao}`, pedidoParcelaRaiz: `credito-${chaveOperacao}`, pedidoValorOriginal: financeira.credito, pedidoFormaSnapshot: json({ tipo: "CREDITO_CLIENTE", valor: financeira.credito.toFixed(2) }), pedidoQuitadoCredito: true } });
         await tx.creditoClienteMovimento.create({ data: { clienteId: d.clienteId!, tipo: "APLICACAO", valor: financeira.credito, pedidoAplicacaoId: id, data: dataAplicacao, chaveOperacao: `credito-aplicar:${chaveOperacao}`, hashOperacao: resumo, criadoPorId: autor.userId } });
       }
       await historicoFinanceiro(tx, id, chaveOperacao, resumo, "TITULOS_GERADOS", autor, { total: calculado.total, competencia: financeira.competencia.toISOString(), credito: financeira.credito.toString(), parcelas: financeira.parcelas.map(p => ({ raiz: p.raiz, valor: p.valor.toString(), vencimento: p.vencimento.toISOString(), formaId: p.forma.id })) });
@@ -620,6 +632,7 @@ function exigirComercialPreservado(pedido: PedidoEdicao, d: PedidoEntrada) {
   const normalizado = endereco ? validarEntradaPedido({ endereco, itens: [] }).endereco : null;
   if (jsonCanonico(normalizado) !== jsonCanonico(d.endereco)) recusar();
   for (const campo of ["referenciaOrigem", "referenciaEstabelecimento", "referenciaPedido"] as const) if ((d[campo] || null) !== pedido[campo]) recusar();
+  if (d.numeroCanal !== undefined && d.numeroCanal !== pedido.numeroCanal) recusar();
   const entrega = pedido.entregaSnapshot as { veiculoEntregaId?: string } | null;
   if (d.veiculoEntregaId !== undefined && d.veiculoEntregaId !== (entrega?.veiculoEntregaId ?? null)) recusar();
   const pagamento = pedido.pagamentoInformadoSnapshot as PagamentoComercialSnapshot | null;
@@ -706,9 +719,14 @@ async function editarInformacoesPedidoInterna(pedidoId: unknown, versaoAtual: un
       const atualizado = { ...rascunho, ...campos, ...(Object.hasOwn(d, "previsaoData") ? { prazo: dados.prazo } : {}), ...cobranca };
       dados.rascunho = json(validarEntradaPedido(atualizado));
     }
-    const antes = json({ previsaoData: pedido.previsaoData, previsaoJanela: pedido.previsaoJanela, prazo: pedido.prazo, cobrancaSnapshot: pedido.cobrancaSnapshot, destinatarioSnapshot: pedido.destinatarioSnapshot });
+    if (Object.hasOwn(d, "numeroCanal")) {
+      if (pedido.origem !== "INTERNO") throw new ErroPedidoVenda("O número deste pedido vem do sistema de origem e não pode ser alterado.");
+      const canalId = ["RASCUNHO", "DECLINADO"].includes(pedido.status) ? validarEntradaPedido(pedido.rascunho).canalId : pedido.canalId;
+      dados.numeroCanal = await conferirNumeroCanal(tx, { canalId, numeroCanal: d.numeroCanal }, true);
+    }
+    const antes = json({ numeroCanal: pedido.numeroCanal, previsaoData: pedido.previsaoData, previsaoJanela: pedido.previsaoJanela, prazo: pedido.prazo, cobrancaSnapshot: pedido.cobrancaSnapshot, destinatarioSnapshot: pedido.destinatarioSnapshot });
     exigirAtualizado((await tx.pedidoVenda.updateMany({ where: { id, versao: versaoPedido }, data: { ...dados, versao: { increment: 1 } } })).count);
-    const depois = await tx.pedidoVenda.findUniqueOrThrow({ where: { id }, select: { previsaoData: true, previsaoJanela: true, prazo: true, cobrancaSnapshot: true, destinatarioSnapshot: true } });
+    const depois = await tx.pedidoVenda.findUniqueOrThrow({ where: { id }, select: { numeroCanal: true, previsaoData: true, previsaoJanela: true, prazo: true, cobrancaSnapshot: true, destinatarioSnapshot: true } });
     await evento(tx, id, contexto.tipo, chaveOperacao, resumo, autor, versaoPedido, versaoPedido + 1, antes, json(depois), d.motivo);
     return tx.pedidoVenda.findUniqueOrThrow({ where: { id }, select: { id: true, numero: true, versao: true, status: true, statusOperacional: true } });
   }, { timeout: 30000 });
@@ -1016,7 +1034,7 @@ export async function registrarRecebimentoPedido(pedidoValor: unknown, tituloVal
       return resumoFinanceiro(tx, id);
     }
     await tx.$queryRaw`SELECT id FROM "PedidoVenda" WHERE id = ${id} FOR UPDATE`;
-    const pedido = await tx.pedidoVenda.findUnique({ where: { id }, select: { status: true, numero: true } });
+    const pedido = await tx.pedidoVenda.findUnique({ where: { id }, select: { status: true, numero: true, numeroCanal: true } });
     if (pedido?.status !== "CONFIRMADO") throw new ErroPedidoVenda("Somente pedido confirmado aceita recebimento.");
     const conta = await tx.contaBancaria.findUnique({ where: { id: contaId }, select: { ativo: true } });
     if (!conta?.ativo) throw new ErroPedidoVenda("Selecione uma conta ativa.");
@@ -1051,7 +1069,7 @@ export async function registrarRecebimentoPedido(pedidoValor: unknown, tituloVal
     if (taxa.greaterThan(0)) {
       const nomeForma = (titulo.pedidoFormaSnapshot as { nome?: unknown }).nome;
       const taxaLancamento = await tx.lancamentoFinanceiro.create({ data: {
-        tipo: "DESPESA", descricao: `Taxa do Pix do pedido #${pedido.numero}`, valor: taxa, categoriaId: categoriaTaxaId!,
+        tipo: "DESPESA", descricao: `Taxa do Pix do pedido #${numeroPedido(pedido)}`, valor: taxa, categoriaId: categoriaTaxaId!,
         dataCompetencia: data, dataVencimento: data, contraparteNome: typeof nomeForma === "string" ? nomeForma : null,
         criadoPorId: autor.userId, pedidoVendaId: id, pedidoEfeitoChave: `taxa-recebimento:${tituloId}:${chaveOperacao}`,
       } });
@@ -1216,7 +1234,7 @@ export async function registrarEntradaTardiaBoletoPedido(pedidoValor: unknown, c
     if (!cobranca || cobranca.pedidoId !== id || cobranca.tipo !== "BOLETO" || !["EXCECAO_PAGAMENTO_TARDIO", "CANCELADO_EXTERNAMENTE"].includes(cobranca.status)) throw new ErroPedidoVenda("Entrada tardia indisponível ou já registrada.");
     if (!await tx.contaBancaria.count({ where: { id: contaId, ativo: true } })) throw new ErroPedidoVenda("Selecione uma conta ativa.");
     const base = cobranca.titulo;
-    const titulo = await tx.lancamentoFinanceiro.create({ data: { tipo: "RECEITA", descricao: `Entrada tardia do boleto · Pedido #${pedido.numero}`, valor: cobranca.valorBruto, categoriaId: base.categoriaId, dataCompetencia: base.dataCompetencia, dataVencimento: data, contraparteNome: base.contraparteNome, criadoPorId: autor.userId, pedidoVendaId: id, pedidoEfeitoChave: `tardio:${cobrancaId}`, pedidoParcelaRaiz: `tardio-${cobrancaId}`, pedidoValorOriginal: cobranca.valorBruto, formaPagamentoVendaId: base.formaPagamentoVendaId, pedidoFormaSnapshot: base.pedidoFormaSnapshot as Prisma.InputJsonValue } });
+    const titulo = await tx.lancamentoFinanceiro.create({ data: { tipo: "RECEITA", descricao: `Entrada tardia do boleto · Pedido #${numeroPedido(pedido)}`, valor: cobranca.valorBruto, categoriaId: base.categoriaId, dataCompetencia: base.dataCompetencia, dataVencimento: data, contraparteNome: base.contraparteNome, criadoPorId: autor.userId, pedidoVendaId: id, pedidoEfeitoChave: `tardio:${cobrancaId}`, pedidoParcelaRaiz: `tardio-${cobrancaId}`, pedidoValorOriginal: cobranca.valorBruto, formaPagamentoVendaId: base.formaPagamentoVendaId, pedidoFormaSnapshot: base.pedidoFormaSnapshot as Prisma.InputJsonValue } });
     await baixarLancamento({ lancamentoId: titulo.id, contaBancariaId: contaId, dataPagamento: data, tx, origemPedido: true });
     await tx.pagamentoExternoPedido.update({ where: { id: cobrancaId }, data: { status: "PAGO_TARDIO", confirmadoEm: data } });
     if (pedido.status === "CONFIRMADO" && pedido.versaoFinanceiro === 1) await revisarObrigacoesPedido(tx, id, pedido.total, (await bloquearTitulos(tx, id)).filter(t => t.tipo === "RECEITA"), chaveOperacao, autor.userId);
@@ -1296,7 +1314,7 @@ export async function registrarRepasseCartaoPedido(pedidoValor: unknown, pagamen
     await baixarLancamento({ lancamentoId: titulo.id, contaBancariaId: contaId, dataPagamento: data, tx, origemPedido: true });
     let taxaLancamentoId: string | null = null;
     if (taxa.greaterThan(0)) {
-      const taxaLancamento = await tx.lancamentoFinanceiro.create({ data: { tipo: "DESPESA", descricao: `Taxa de repasse do pedido #${(await tx.pedidoVenda.findUniqueOrThrow({ where: { id }, select: { numero: true } })).numero}`, valor: taxa, categoriaId: categoriaTaxaId!, dataCompetencia: competenciaTaxa!, dataVencimento: data, contraparteNome: pagamento.referenciaExterna, criadoPorId: autor.userId, pedidoVendaId: id, pedidoEfeitoChave: `taxa-repasse:${chaveOperacao}` } });
+      const taxaLancamento = await tx.lancamentoFinanceiro.create({ data: { tipo: "DESPESA", descricao: `Taxa de repasse do pedido #${numeroPedido(await tx.pedidoVenda.findUniqueOrThrow({ where: { id }, select: { numero: true, numeroCanal: true } }))}`, valor: taxa, categoriaId: categoriaTaxaId!, dataCompetencia: competenciaTaxa!, dataVencimento: data, contraparteNome: pagamento.referenciaExterna, criadoPorId: autor.userId, pedidoVendaId: id, pedidoEfeitoChave: `taxa-repasse:${chaveOperacao}` } });
       // A taxa nasce pendente (provisão no dia do repasse); a baixa é manual em Movimentações.
       taxaLancamentoId = taxaLancamento.id;
     }
@@ -1385,7 +1403,7 @@ export async function concluirDevolucaoPedido(pedidoValor: unknown, tratamentoVa
     await tx.$queryRaw`SELECT id FROM "PedidoVenda" WHERE id = ${id} FOR UPDATE`;
     const tratamento = await tx.tratamentoFinanceiroPedido.findUnique({ where: { id: tratamentoId }, include: { alocacoes: true } });
     if (!tratamento || tratamento.pedidoId !== id || tratamento.tipo !== "DEVOLUCAO" || tratamento.status !== "PROCESSANDO") throw new ErroPedidoVenda("Devolução precisa estar em processamento.");
-    const pedido = await tx.pedidoVenda.findUniqueOrThrow({ where: { id }, select: { numero: true, versaoFinanceiro: true } });
+    const pedido = await tx.pedidoVenda.findUniqueOrThrow({ where: { id }, select: { numero: true, numeroCanal: true, versaoFinanceiro: true } });
     const competencia = pedido.versaoFinanceiro === 1
       ? (await tx.lancamentoFinanceiro.findFirstOrThrow({ where: { pedidoVendaId: id, tipo: "RECEITA" }, orderBy: { createdAt: "asc" }, select: { dataCompetencia: true } })).dataCompetencia
       : dataFinanceira(competenciaValor, "a competência da devolução");
@@ -1397,7 +1415,7 @@ export async function concluirDevolucaoPedido(pedidoValor: unknown, tratamentoVa
     const conta = await tx.contaBancaria.findUnique({ where: { id: contaId }, select: { ativo: true } });
     const categoria = await tx.categoriaFinanceira.findUnique({ where: { id: categoriaId } });
     if (!conta?.ativo || !categoria?.ativo || categoria.excluidoEm || categoria.grupo !== "DEDUCOES_RECEITA") throw new ErroPedidoVenda("Informe conta e categoria de dedução de receita ativas, validadas para esta devolução.");
-    const lancamento = await tx.lancamentoFinanceiro.create({ data: { tipo: "DESPESA", descricao: `Devolução do pedido #${pedido.numero}`, valor: tratamento.valor, categoriaId, dataCompetencia: competencia, dataVencimento: data, criadoPorId: autor.userId, pedidoVendaId: id, pedidoEfeitoChave: `devolucao:${tratamento.id}` } });
+    const lancamento = await tx.lancamentoFinanceiro.create({ data: { tipo: "DESPESA", descricao: `Devolução do pedido #${numeroPedido(pedido)}`, valor: tratamento.valor, categoriaId, dataCompetencia: competencia, dataVencimento: data, criadoPorId: autor.userId, pedidoVendaId: id, pedidoEfeitoChave: `devolucao:${tratamento.id}` } });
     await baixarLancamento({ lancamentoId: lancamento.id, contaBancariaId: contaId, dataPagamento: data, tx, origemPedido: true });
     const atualizado = await tx.tratamentoFinanceiroPedido.update({ where: { id: tratamentoId }, data: { status: "CONCLUIDA", evidenciaConclusao: evidencia, concluidoEm: data, devolucaoLancamentoId: lancamento.id } });
     await historicoFinanceiro(tx, id, chaveOperacao, resumo, "DEVOLUCAO_CONCLUIDA", autor, { tratamentoId, valor: tratamento.valor.toString(), retido: tratamento.retido.toString(), contaId, categoriaId, competencia: competencia.toISOString(), data: data.toISOString(), evidencia });
@@ -1531,7 +1549,7 @@ async function idsSemPrevisaoNoPeriodo(de: string | undefined, ate: string | und
 export async function listarPedidos(filtro?: FiltroPedidos) {
   const momentoConsulta: { consultadoEm?: string } = { consultadoEm: new Date().toISOString() };
   const where: Prisma.PedidoVendaWhereInput = filtro?.excluirCancelados ? { status: { not: "CANCELADO" } } : {};
-  if (filtro?.busca?.trim()) { const b = filtro.busca.trim().slice(0, 160); where.OR = [{ cliente: { nome: { contains: b, mode: "insensitive" } } }, { referenciaPedido: { contains: b, mode: "insensitive" } }, ...( /^\d{1,9}$/.test(b) ? [{ numero: Number(b) }] : [])]; }
+  if (filtro?.busca?.trim()) { const b = filtro.busca.trim().slice(0, 160); where.OR = [{ cliente: { nome: { contains: b, mode: "insensitive" } } }, { referenciaPedido: { contains: b, mode: "insensitive" } }, ...( /^\d{1,9}$/.test(b) ? [{ numero: Number(b) }] : []), ...(/^(?:\d{1,5}|[a-z]\d{1,3})$/i.test(b) ? [{ numeroCanal: { contains: b.toUpperCase() } }] : [])]; }
   if (filtro?.clienteId) where.clienteId = filtro.clienteId;
   if (filtro?.canalId) where.canalId = filtro.canalId;
   if (filtro?.produtoId) where.itens = { some: { produtoId: filtro.produtoId, vigente: true } };
@@ -1578,7 +1596,7 @@ export async function listarPedidos(filtro?: FiltroPedidos) {
   ]);
   const paginas = Math.ceil(quantidade / 50), pagina = Math.min(paginaSolicitada, Math.max(1, paginas));
   const pedidos = await prisma.pedidoVenda.findMany({ where, select: {
-    id: true, numero: true, versao: true, fusoHorario: true, modoFinanceiro: true, origem: true, referenciaPedido: true, clienteId: true, status: true, statusOperacional: true, atendimento: true, prazo: true, dataCompra: true,
+    id: true, numero: true, numeroCanal: true, versao: true, fusoHorario: true, modoFinanceiro: true, origem: true, referenciaPedido: true, clienteId: true, status: true, statusOperacional: true, atendimento: true, prazo: true, dataCompra: true,
     ifood: { select: { snapshotCifrado: true, acompanhamento: true, loja: { select: { modoOperacao: true } } } }, previsaoData: true, previsaoJanela: true, createdAt: true, confirmadoEm: true, entregueEm: true, subtotal: true, total: true, frete: true, desconto: true, outrosCustos: true, formaPagamentoInformada: true, observacoes: true,
     compradorSnapshot: true, pagamentoInformadoSnapshot: true, cobrancaSnapshot: true, destinatarioSnapshot: true, enderecoSnapshot: true, rascunho: true, canalNomeSnapshot: true, cliente: { select: { nome: true } },
     historico: { where: { tipo: { in: ["OPERACAO_PREPARAR", "OPERACAO_EXPEDIR", "OPERACAO_REVISAO", "OPERACAO_OCORRENCIA"] } }, select: { depois: true } },
@@ -1625,7 +1643,7 @@ export async function listarPedidos(filtro?: FiltroPedidos) {
       const apontado = (tipo: string) => quantidadeExecucao(p.historico, i.id, tipo).toString();
       return { ...(i.produtoId ? { produtoId: i.produtoId } : {}), ...fotoPrivadaGestor(i.produto?.fotoUrl), id: i.id, nome, quantidade: i.quantidade.toString(), observacoes: i.observacoes, unidade: i.unidadeSnapshot, precoUnitario: i.precoAplicado.toString(), total: i.totalLinha.toString(), complementos, preparado: apontado("PREPARAR"), expedido: apontado("EXPEDIR") };
     });
-    return { ...(horariosIfood?.criadoEm ? { criadoEmExterno: horariosIfood.criadoEm.toISOString() } : {}), acompanhamentoIfood: pedidoEmAcompanhamento(p.ifood), id: p.id, versao: p.versao, fusoHorario: p.fusoHorario, modoFinanceiro: p.modoFinanceiro, origem: p.origem, referenciaPedido: p.referenciaPedido, numero: ehPedidoHistorico(p) ? Number(p.referenciaPedido) : p.numero, cliente: comprador, compradorSnapshot, pagamentoInformadoSnapshot, pedidosAnteriores: Math.max(0, (contagens.find(c => c.clienteId === clienteId)?._count ?? 0) - (p.status === "CONFIRMADO" ? 1 : 0)), canal: d ? canais.find(c => c.id === d.canalId)?.nome ?? null : p.canalNomeSnapshot, status: p.status, operacional: p.statusOperacional, atendimento: d?.atendimento ?? p.atendimento, prazo, observacoes: d?.observacoes ?? p.observacoes,
+    return { ...(horariosIfood?.criadoEm ? { criadoEmExterno: horariosIfood.criadoEm.toISOString() } : {}), acompanhamentoIfood: pedidoEmAcompanhamento(p.ifood), id: p.id, versao: p.versao, fusoHorario: p.fusoHorario, modoFinanceiro: p.modoFinanceiro, origem: p.origem, referenciaPedido: p.referenciaPedido, numero: ehPedidoHistorico(p) ? Number(p.referenciaPedido) : p.numero, numeroCanal: p.numeroCanal, cliente: comprador, compradorSnapshot, pagamentoInformadoSnapshot, pedidosAnteriores: Math.max(0, (contagens.find(c => c.clienteId === clienteId)?._count ?? 0) - (p.status === "CONFIRMADO" ? 1 : 0)), canal: d ? canais.find(c => c.id === d.canalId)?.nome ?? null : p.canalNomeSnapshot, status: p.status, operacional: p.statusOperacional, atendimento: d?.atendimento ?? p.atendimento, prazo, observacoes: d?.observacoes ?? p.observacoes,
       destinatarioSnapshot: snapshotTexto(d?.destinatario ?? p.destinatarioSnapshot, ["nome", "primeiroNome", "sobrenome", "contato"]), enderecoSnapshot: snapshotTexto(d?.endereco ?? p.enderecoSnapshot, ["pais", "cep", "logradouro", "numero", "complemento", "bairro", "cidade", "uf", "codigoMunicipio"]), cobrancaSnapshot: snapshotTexto(d ? d.cobranca ?? null : p.cobrancaSnapshot, ["nome", "tipo", "nomeCompleto", "documento", "razaoSocial", "inscricaoEstadual", "inscricaoMunicipal", "telefone", "pais", "cep", "logradouro", "numero", "complemento", "bairro", "cidade", "uf", "codigoMunicipio"]),
       ...(p.dataCompra ? { dataCompra: dataCompraCivil(p.dataCompra) } : {}), previsaoData, dataGestor: previsaoData ?? (prazo === "IMEDIATO" ? diaNoFuso(p.confirmadoEm ?? p.createdAt, p.fusoHorario) : null), previsaoJanela: horariosIfood?.janela ?? d?.previsaoJanela ?? p.previsaoJanela, inicioPreparoIfood: horariosIfood?.inicioPreparo?.toISOString() ?? null, criadoEm: p.createdAt.toISOString(), confirmadoEm: p.confirmadoEm?.toISOString() ?? null, entregueEm: p.entregueEm?.toISOString() ?? null, subtotal: p.subtotal.toString(), total: p.total.toString(), frete: d?.frete ?? p.frete.toString(), desconto: d?.desconto ?? p.desconto.toString(), outrosCustos: d?.outrosCustos ?? p.outrosCustos.toString(), formaPagamentoInformada: d?.formaPagamentoInformada ?? p.formaPagamentoInformada, itens: itensDetalhes.length, itensDetalhes,
       itensSemComposicao: p.itens.filter(i => i.estadoComposicao !== "CONHECIDA").length, itensComDemandaNaoReservada: p.itens.filter(i => { const lotes = new Map(i.reservas.filter(r => r.reservada.gt(0) || r.consumida.gt(0)).map(r => [r.loteExecucao, r.quantidadeItem])); return [...lotes.values()].reduce((s, q) => s.plus(q), dinheiro("0")).lt(i.quantidade); }).length };

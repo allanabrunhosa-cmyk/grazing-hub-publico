@@ -21,6 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { diaNoFuso, somarDias } from "@/lib/vendas/pedidos-agenda-dominio";
 import { estadosOperacao } from "@/lib/vendas/pedidos-operacao-dominio";
 import type { listarPedidos } from "@/lib/vendas/pedidos";
+import { numeroPedido } from "@/lib/vendas/numero-canal";
 import type { ConfiguracaoMovimentacaoEstoqueGestor } from "@/lib/vendas/pedidos-operacao-dominio";
 import { mudarStatusGestorPedidoAction } from "./gestor-actions";
 import { ConfigurarEstoqueGestor } from "./configurar-estoque-gestor";
@@ -51,7 +52,7 @@ function StatusPedido({ p }: { p: PedidoGestor }) {
 }
 function enderecoFotografado(endereco: Record<string, string> | null | undefined) { return Object.entries(endereco ?? {}).filter(([k, v]) => k !== "nome" && v).map(([, v]) => v).join(", ") || "—"; }
 function enderecoPedido(p: PedidoGestor) { return enderecoFotografado(p.enderecoSnapshot); }
-function resumoPedido(p: PedidoGestor) { return { id: p.id, numero: p.numero, versao: p.versao, atendimento: p.atendimento, referenciaPedido: p.referenciaPedido, status: p.status, etapa: p.operacional, comprador: p.cliente, anteriores: p.pedidosAnteriores, data: p.dataGestor, janela: p.previsaoJanela, inicioPreparo: p.inicioPreparoIfood ? new Date(p.inicioPreparoIfood).toLocaleString("pt-BR", { timeZone: p.fusoHorario }) : null, endereco: enderecoPedido(p), destinatario: p.destinatarioSnapshot?.nome && p.destinatarioSnapshot.nome.trim().toLocaleLowerCase() !== p.cliente.trim().toLocaleLowerCase() ? p.destinatarioSnapshot.nome : null, observacoes: p.observacoes ?? "", itens: p.itensDetalhes.map(i => ({ nome: i.nome, quantidade: i.quantidade, unidade: i.unidade, escolhas: i.complementos, observacoes: i.observacoes ?? "" })) }; }
+function resumoPedido(p: PedidoGestor) { return { id: p.id, numero: numeroPedido(p), versao: p.versao, atendimento: p.atendimento, referenciaPedido: p.referenciaPedido, status: p.status, etapa: p.operacional, comprador: p.cliente, anteriores: p.pedidosAnteriores, data: p.dataGestor, janela: p.previsaoJanela, inicioPreparo: p.inicioPreparoIfood ? new Date(p.inicioPreparoIfood).toLocaleString("pt-BR", { timeZone: p.fusoHorario }) : null, endereco: enderecoPedido(p), destinatario: p.destinatarioSnapshot?.nome && p.destinatarioSnapshot.nome.trim().toLocaleLowerCase() !== p.cliente.trim().toLocaleLowerCase() ? p.destinatarioSnapshot.nome : null, observacoes: p.observacoes ?? "", itens: p.itensDetalhes.map(i => ({ nome: i.nome, quantidade: i.quantidade, unidade: i.unidade, escolhas: i.complementos, observacoes: i.observacoes ?? "" })) }; }
 
 export function GestorPedidos(props: GestorProps) {
   const router = useRouter();
@@ -124,7 +125,7 @@ export function GestorPedidos(props: GestorProps) {
     try {
       const r = await mudarStatusGestorPedidoAction(p.id, p.versao, direcao, chave);
       if ("erro" in r) setErros(v => ({ ...v, [p.id]: r.erro ?? "Não foi possível confirmar o status." }));
-      else { setDadosLocais(v => ({ ...v, pedidos: v.pedidos.map(item => item.id === p.id ? { ...item, versao: r.versao, operacional: r.statusOperacional } : item) })); setMensagem(`Pedido #${p.numero}: ${nomeStatusGestor(p.status, r.statusOperacional)}.`); router.refresh(); }
+      else { setDadosLocais(v => ({ ...v, pedidos: v.pedidos.map(item => item.id === p.id ? { ...item, versao: r.versao, operacional: r.statusOperacional } : item) })); setMensagem(`Pedido #${numeroPedido(p)}: ${nomeStatusGestor(p.status, r.statusOperacional)}.`); router.refresh(); }
     } catch { setErros(v => ({ ...v, [p.id]: "Resultado não confirmado. Atualize os pedidos antes de repetir." })); }
     finally { travas.current.delete(p.id); setSalvando(v => ({ ...v, [p.id]: false })); }
   }
@@ -132,7 +133,7 @@ export function GestorPedidos(props: GestorProps) {
     const ativo = !p.acompanhamentoIfood && p.origem !== "IFOOD" && p.status === "CONFIRMADO" && etapaDoPedido(p.status, p.operacional);
     const avancar = ativo && destinos[p.operacional] && (p.operacional === "PENDENTE" || p.operacional === "EM_PREPARO" ? capacidades.preparar : capacidades.expedir);
     if (!avancar) return null;
-    const labelAvancar = p.atendimento === "RETIRADA" && p.operacional === "PRONTO" ? `Registrar retirada do pedido #${p.numero}` : p.operacional === "PENDENTE" ? `Iniciar preparo do pedido #${p.numero}` : `Avançar pedido #${p.numero} para ${destinos[p.operacional]}`;
+    const labelAvancar = p.atendimento === "RETIRADA" && p.operacional === "PRONTO" ? `Registrar retirada do pedido #${numeroPedido(p)}` : p.operacional === "PENDENTE" ? `Iniciar preparo do pedido #${numeroPedido(p)}` : `Avançar pedido #${numeroPedido(p)} para ${destinos[p.operacional]}`;
     return <Button size="icon-sm" data-acao-gestor="" aria-label={labelAvancar} title={labelAvancar} disabled={salvando[p.id]} aria-busy={salvando[p.id] || undefined} onClick={() => void alterar(p, "avancar")}>{salvando[p.id] ? <Loader2 className="animate-spin" /> : p.operacional === "PENDENTE" ? <ChefHat /> : p.operacional === "EM_PREPARO" ? <Package /> : p.operacional === "PRONTO" && p.atendimento !== "RETIRADA" ? <Truck /> : <CheckCheck />}</Button>;
   }
   function abrirResumo(p: PedidoGestor, cancelar = false) {
@@ -145,28 +146,28 @@ export function GestorPedidos(props: GestorProps) {
   function abrirLinkPedido(e: MouseEvent<HTMLAnchorElement>, p: PedidoGestor) {
     if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) { e.preventDefault(); abrirResumo(p); }
   }
-  function erro(p: PedidoGestor) { return erros[p.id] ? <div className="mt-2 space-y-1"><p role="alert" className="whitespace-normal text-xs text-destructive">{erros[p.id]}</p><Button variant="link" size="sm" onClick={() => abrirResumo(p)} aria-label={`Ver pendência do pedido #${p.numero}`}>Ver pendência</Button></div> : null; }
+  function erro(p: PedidoGestor) { return erros[p.id] ? <div className="mt-2 space-y-1"><p role="alert" className="whitespace-normal text-xs text-destructive">{erros[p.id]}</p><Button variant="link" size="sm" onClick={() => abrirResumo(p)} aria-label={`Ver pendência do pedido #${numeroPedido(p)}`}>Ver pendência</Button></div> : null; }
   function imprimirProducao(p: PedidoGestor) { if (p.acompanhamentoIfood) return; setMensagem(imprimir(resumoPedido(p)) ? "Impressão de produção solicitada; confira o resultado na impressora." : "Permita a janela de impressão."); }
   function abrirDocumento(p: PedidoGestor) {
     if (pedidoCalendario === p.id) { documentoAposCalendario.current = p; setPedidoCalendario(null); }
     else setDocumento(p);
   }
   function consultar(p: PedidoGestor) {
-    if (p.origem === "HISTORICO_LEGADO") return <Button variant="outline" size="icon-sm" aria-label={`Ver pedido histórico #${p.numero}`} title="Ver pedido histórico" onClick={() => abrirResumo(p)}><History /></Button>;
+    if (p.origem === "HISTORICO_LEGADO") return <Button variant="outline" size="icon-sm" aria-label={`Ver pedido histórico #${numeroPedido(p)}`} title="Ver pedido histórico" onClick={() => abrirResumo(p)}><History /></Button>;
     const descricaoCancelamento = p.operacional === "ENTREGUE" ? "Pedido entregue. Retorne a uma etapa anterior para cancelar." : salvando[p.id] ? "Aguarde a atualização do pedido para cancelar." : "";
     const descricaoId = `bloqueio-cancelamento-gestor-${p.id}`;
-    return <GrupoAcoes nome={`Ações do pedido #${p.numero}`} className="gestor-consulta">
-    <DropdownMenu><DropdownMenuTrigger render={<Button variant="outline" size="icon-sm" data-acao-gestor="" />} aria-label={`Mais ações do pedido #${p.numero}`} title="Mais ações"><MoreHorizontal /></DropdownMenuTrigger><DropdownMenuContent align="end" className="min-w-56">
-      {!p.acompanhamentoIfood && p.origem !== "IFOOD" && p.status === "CONFIRMADO" && anteriores[p.operacional] && capacidades.expedir && <DropdownMenuItem disabled={salvando[p.id]} onClick={() => void alterar(p, "voltar")} aria-label={`Retornar pedido #${p.numero} para ${p.atendimento === "RETIRADA" && p.operacional === "ENTREGUE" ? "Pronto" : anteriores[p.operacional]}`}><ArrowLeft />Retornar para {p.atendimento === "RETIRADA" && p.operacional === "ENTREGUE" ? "Pronto" : anteriores[p.operacional]}</DropdownMenuItem>}
+    return <GrupoAcoes nome={`Ações do pedido #${numeroPedido(p)}`} className="gestor-consulta">
+    <DropdownMenu><DropdownMenuTrigger render={<Button variant="outline" size="icon-sm" data-acao-gestor="" />} aria-label={`Mais ações do pedido #${numeroPedido(p)}`} title="Mais ações"><MoreHorizontal /></DropdownMenuTrigger><DropdownMenuContent align="end" className="min-w-56">
+      {!p.acompanhamentoIfood && p.origem !== "IFOOD" && p.status === "CONFIRMADO" && anteriores[p.operacional] && capacidades.expedir && <DropdownMenuItem disabled={salvando[p.id]} onClick={() => void alterar(p, "voltar")} aria-label={`Retornar pedido #${numeroPedido(p)} para ${p.atendimento === "RETIRADA" && p.operacional === "ENTREGUE" ? "Pronto" : anteriores[p.operacional]}`}><ArrowLeft />Retornar para {p.atendimento === "RETIRADA" && p.operacional === "ENTREGUE" ? "Pronto" : anteriores[p.operacional]}</DropdownMenuItem>}
       <DropdownMenuItem onClick={() => abrirDocumento(p)}><FileText />Resumo do pedido</DropdownMenuItem>
       {capacidades.cancelar && p.status === "CONFIRMADO" && p.origem !== "IFOOD" && !p.acompanhamentoIfood && <><DropdownMenuSeparator /><DropdownMenuItem disabled={!!descricaoCancelamento} aria-label="Cancelar pedido" aria-describedby={descricaoCancelamento ? descricaoId : undefined} onClick={() => { if (!descricaoCancelamento) abrirResumo(p, true); }} className="pedido-detalhe-menu-cancelar"><X /><span>Cancelar pedido{descricaoCancelamento && <span id={descricaoId} className="mt-1 block max-w-56 whitespace-normal text-xs font-normal text-muted-foreground">{descricaoCancelamento}</span>}</span></DropdownMenuItem></>}
     </DropdownMenuContent></DropdownMenu>
   </GrupoAcoes>; }
-  function acoesPrincipais(p: PedidoGestor) { return <GrupoAcoes nome={`Fluxo e documentos do pedido #${p.numero}`} className="gestor-cartao-acoes">{proximoPasso(p)}{!p.acompanhamentoIfood && (p.status === "RASCUNHO" || p.status === "CONFIRMADO") && <Button variant="outline" size="icon-sm" data-acao-gestor="" aria-label={`Imprimir produção do pedido #${p.numero}`} title="Impressão de produção" onClick={() => imprimirProducao(p)}><Printer /></Button>}{consultar(p)}</GrupoAcoes>; }
+  function acoesPrincipais(p: PedidoGestor) { return <GrupoAcoes nome={`Fluxo e documentos do pedido #${numeroPedido(p)}`} className="gestor-cartao-acoes">{proximoPasso(p)}{!p.acompanhamentoIfood && (p.status === "RASCUNHO" || p.status === "CONFIRMADO") && <Button variant="outline" size="icon-sm" data-acao-gestor="" aria-label={`Imprimir produção do pedido #${numeroPedido(p)}`} title="Impressão de produção" onClick={() => imprimirProducao(p)}><Printer /></Button>}{consultar(p)}</GrupoAcoes>; }
   function valorPedido(p: PedidoGestor) { return p.status === "RASCUNHO" ? <span className="text-muted-foreground">Em orçamento</span> : moeda(p.total); }
   function cartao(p: PedidoGestor, compacto = false) {
     const etapa = etapaDoPedido(p.status, p.operacional);
-    return compacto ? <article key={p.id} className="gestor-status gestor-evento" data-status={p.status} data-etapa={etapa?.id} aria-label={`Pedido #${p.numero}`}>
+    return compacto ? <article key={p.id} className="gestor-status gestor-evento" data-status={p.status} data-etapa={etapa?.id} aria-label={`Pedido #${numeroPedido(p)}`}>
       <Popover open={pedidoCalendario === p.id} onOpenChange={aberto => setPedidoCalendario(aberto ? p.id : null)} onOpenChangeComplete={aberto => {
         if (!aberto && documentoAposCalendario.current) { setDocumento(documentoAposCalendario.current); documentoAposCalendario.current = null; }
         if (!aberto && destinoAposCalendario.current) {
@@ -175,21 +176,21 @@ export function GestorPedidos(props: GestorProps) {
           destinoAposCalendario.current = null;
         }
       }}>
-        <PopoverTrigger render={<Button variant="ghost" className="h-auto w-full flex-col items-stretch gap-0.5 p-0 text-left whitespace-normal" />} aria-label={`Expandir pedido #${p.numero}`}>
-          <span className="flex min-w-0 items-baseline gap-1"><span className="shrink-0 tabular-nums">#{p.numero}</span><span className="min-w-0 truncate text-sm" title={p.cliente}>{p.cliente}</span></span>
+        <PopoverTrigger render={<Button variant="ghost" className="h-auto w-full flex-col items-stretch gap-0.5 p-0 text-left whitespace-normal" />} aria-label={`Expandir pedido #${numeroPedido(p)}`}>
+          <span className="flex min-w-0 items-baseline gap-1"><span className="shrink-0 tabular-nums">#{numeroPedido(p)}</span><span className="min-w-0 truncate text-sm" title={p.cliente}>{p.cliente}</span></span>
           <span className="flex min-w-0 items-center justify-between gap-1"><span className="min-w-0 whitespace-normal text-xs font-normal tabular-nums">{p.previsaoJanela ?? "Sem horário"}</span><TagCanalVenda canal={p.acompanhamentoIfood ? "Acompanhamento — Takeat" : p.origem === "IFOOD" ? "iFood" : p.canal} /></span>
         </PopoverTrigger>
-        <PopoverContent className="gestor-pedidos w-80 p-0" aria-label={`Detalhes do pedido #${p.numero}`}>
+        <PopoverContent className="gestor-pedidos w-80 p-0" aria-label={`Detalhes do pedido #${numeroPedido(p)}`}>
           {cartao(p)}
         </PopoverContent>
       </Popover>
-    </article> : <Card key={p.id} size="sm" className="gestor-status gestor-cartao shrink-0" data-status={p.status} data-etapa={etapa?.id} data-selecionado={pedidoSelecionado === p.id || undefined} aria-label={`Pedido #${p.numero}`}>
-      <Link className="gestor-cartao-conteudo" aria-label={`#${p.numero}`} href={rotaPopupPedido(`${props.caminhoBase}/${p.id}`, retorno)} onClick={e => abrirLinkPedido(e, p)}>
-        <div className="gestor-cartao-topo"><strong className="gestor-numero">#{p.numero}</strong></div>
+    </article> : <Card key={p.id} size="sm" className="gestor-status gestor-cartao shrink-0" data-status={p.status} data-etapa={etapa?.id} data-selecionado={pedidoSelecionado === p.id || undefined} aria-label={`Pedido #${numeroPedido(p)}`}>
+      <Link className="gestor-cartao-conteudo" aria-label={`#${numeroPedido(p)}`} href={rotaPopupPedido(`${props.caminhoBase}/${p.id}`, retorno)} onClick={e => abrirLinkPedido(e, p)}>
+        <div className="gestor-cartao-topo"><strong className="gestor-numero">#{numeroPedido(p)}</strong>{(p.canal || p.acompanhamentoIfood || p.origem === "IFOOD") && <TagCanalVenda canal={p.acompanhamentoIfood || p.origem === "IFOOD" ? "iFood" : p.canal} className="min-w-0" />}</div>
         <div className="gestor-cartao-cliente"><p className="gestor-cliente" title={p.cliente}>{p.cliente}</p>{resumoPedido(p).destinatario && <p className="gestor-destinatario" title={`Para: ${resumoPedido(p).destinatario}`}>Para: {resumoPedido(p).destinatario}</p>}</div>
         <p className="gestor-cartao-agenda"><CalendarDays aria-hidden /><span>{p.dataGestor ? dataEntrega(p.dataGestor) : "Sem data"}{p.previsaoJanela ? ` · ${p.previsaoJanela}` : " · Sem horário"}</span></p>
         <div className="gestor-cartao-tipo"><span>{p.atendimento === "RETIRADA" ? <ShoppingBag /> : <Bike />}{p.atendimento === "RETIRADA" ? "Retirada" : p.atendimento === "LOCAL" ? "No local" : "Entrega"}</span><span>{p.itens} {p.itens === 1 ? "item" : "itens"}</span></div>
-        <div className="gestor-cartao-produtos"><MiniaturasPedido itens={p.itensDetalhes} numero={p.numero} /><strong className="gestor-cartao-valor">{valorPedido(p)}</strong></div>
+        <div className="gestor-cartao-produtos"><MiniaturasPedido itens={p.itensDetalhes} numero={numeroPedido(p)} /><strong className="gestor-cartao-valor">{valorPedido(p)}</strong></div>
         {p.acompanhamentoIfood && <TagCanalVenda canal="Acompanhamento — Takeat" />}
       </Link>
       <div className="gestor-cartao-menu">{acoesPrincipais(p)}</div>
@@ -253,11 +254,11 @@ export function GestorPedidos(props: GestorProps) {
         {agenda.visao === "mes" && Array.from({ length: (7 - (agenda.dias.length + deslocamento) % 7) % 7 }, (_, n) => <div key={`vazio-final-${n}`} aria-hidden="true" className="gestor-dia gestor-dia-vazio" />)}
       </div></div><p className="mt-2 text-xs text-muted-foreground">Datas no fuso {agenda.fuso}. {resultado.paginas > 1 ? "A contagem e os pedidos do calendário correspondem à página atual." : ""}</p>{semData.length > 0 && <section className="mt-4 space-y-3"><h2 className="font-semibold">Pedidos sem data de entrega</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{semData.map(p => cartao(p))}</div></section>}</section>}
       {modo === "lista" && <section aria-label="Lista de pedidos"><div className="gestor-painel-lista rounded-[var(--ds-cartao-raio)] border bg-card"><Table className="gestor-lista"><TableHeader><TableRow>{["Pedido", "Criação", "Cliente", "Canal", "Itens", "Entrega / retirada", "Total", "Status", "Ações"].map(t => <TableHead key={t} className={t === "Total" ? "text-right" : undefined}>{t}</TableHead>)}</TableRow></TableHeader><TableBody>{pedidos.map(p => <TableRow key={p.id} className="gestor-status" data-status={p.status} data-etapa={etapaDoPedido(p.status, p.operacional)?.id} data-selecionado={pedidoSelecionado === p.id || undefined} onClick={e => { if (!(e.target as HTMLElement).closest("button,a,[role=menuitem]")) abrirResumo(p); }}>
-          <TableCell><div className="gestor-lista-identificador"><Link className="gestor-numero text-title font-semibold hover:text-primary hover:underline" onClick={e => abrirLinkPedido(e, p)} href={rotaPopupPedido(`${props.caminhoBase}/${p.id}`, retorno)}>#{p.numero}</Link>{p.referenciaPedido && <span className="gestor-referencia text-xs text-muted-foreground" title={p.referenciaPedido}>{p.referenciaPedido}</span>}</div></TableCell>
+          <TableCell><div className="gestor-lista-identificador"><Link className="gestor-numero text-title font-semibold hover:text-primary hover:underline" onClick={e => abrirLinkPedido(e, p)} href={rotaPopupPedido(`${props.caminhoBase}/${p.id}`, retorno)}>#{numeroPedido(p)}</Link>{p.referenciaPedido && <span className="gestor-referencia text-xs text-muted-foreground" title={p.referenciaPedido}>{p.referenciaPedido}</span>}</div></TableCell>
           <TableCell className="tabular-nums"><span className="font-medium">{dataPedidoGestor(instantePedidoGestor(p), p.fusoHorario)}</span><p className="text-xs text-muted-foreground">{horaPedidoGestor(instantePedidoGestor(p), p.fusoHorario)}</p></TableCell>
           <TableCell className="gestor-texto-coluna"><p className="font-semibold">{p.cliente}</p>{resumoPedido(p).destinatario && <p className="text-xs text-muted-foreground">Para: {resumoPedido(p).destinatario}</p>}<p className="text-xs text-muted-foreground">{p.origem === "HISTORICO_LEGADO" ? "Modalidade não comprovada" : p.atendimento === "RETIRADA" ? "Retirada" : p.atendimento === "LOCAL" ? "No local" : "Entrega"}</p></TableCell>
           <TableCell><TagCanalVenda canal={p.acompanhamentoIfood ? "Acompanhamento — Takeat" : p.origem === "IFOOD" ? "iFood" : p.canal} /></TableCell>
-          <TableCell className="gestor-texto-coluna"><div className="gestor-itens-lista"><MiniaturasPedido itens={p.itensDetalhes} numero={p.numero} /><span className="text-xs text-muted-foreground">{p.itens} {p.itens === 1 ? "item" : "itens"}</span></div></TableCell>
+          <TableCell className="gestor-texto-coluna"><div className="gestor-itens-lista"><MiniaturasPedido itens={p.itensDetalhes} numero={numeroPedido(p)} /><span className="text-xs text-muted-foreground">{p.itens} {p.itens === 1 ? "item" : "itens"}</span></div></TableCell>
           <TableCell className="tabular-nums"><span className="font-medium">{p.dataGestor ? dataEntrega(p.dataGestor) : "Sem data"}</span><p className="text-xs text-muted-foreground">{p.previsaoJanela ?? "Sem horário"}</p></TableCell>
           <TableCell className="text-right font-semibold tabular-nums">{valorPedido(p)}</TableCell>
           <TableCell><StatusPedido p={p} /></TableCell>

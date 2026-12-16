@@ -17,6 +17,7 @@ import { enderecoPedidoVazio } from "@/app/(protegido)/vendas/pedidos/endereco-p
 import "@/app/globals.css";
 const parametros = new URLSearchParams(location.search);
 const fixture = fixtureGestorVisual;
+fixture.resultado.pedidos.forEach((p, n) => { p.numeroCanal = p.canal === "Site" ? String(10452 + n) : p.canal === "iFood" ? String(7310 + n) : p.canal === "Giuliana Flores" ? `B${120 + n}` : null; });
 fixture.filtros.modo = parametros.get("modo") ?? undefined;
 for (const chave of ["busca", "clienteId", "canalId", "produtoId", "status", "etapaGestor", "operacional"] as const) if (parametros.has(chave)) fixture.filtros[chave] = parametros.get(chave) ?? undefined;
 function operacional(p: PedidoGestor) { return p.status === "CONFIRMADO" && p.operacional !== "INTERROMPIDO" || p.status === "RECEBIDO_EXTERNO" && p.origem === "IFOOD"; }
@@ -34,7 +35,7 @@ function detalheFixture(p: PedidoGestor): PedidoDetalhado {
   const base = criarDetalheFixture();
   const forma = p.formaPagamentoInformada;
   const formaPagamentoInformada = forma === "PIX" || forma === "BOLETO" || forma === "CARTAO_CREDITO" || forma === "CARTAO_DEBITO" ? forma : null;
-  return { ...base, id: p.id, numero: p.numero, versao: p.versao, status: p.status, statusOperacional: p.operacional, origem: p.origem, createdAt: p.criadoEm, fusoHorario: p.fusoHorario, modoFinanceiro: p.modoFinanceiro, compradorSnapshot: p.compradorSnapshot,
+  return { ...base, id: p.id, numero: p.numero, numeroCanal: p.numeroCanal, versao: p.versao, status: p.status, statusOperacional: p.operacional, origem: p.origem, createdAt: p.criadoEm, fusoHorario: p.fusoHorario, modoFinanceiro: p.modoFinanceiro, compradorSnapshot: p.compradorSnapshot,
     destinatarioSnapshot: p.destinatarioSnapshot ? { ...p.destinatarioSnapshot, nome: p.destinatarioSnapshot.nome ?? "", contato: p.destinatarioSnapshot.contato ?? "" } : null,
     enderecoSnapshot: p.enderecoSnapshot ? { ...enderecoPedidoVazio(), ...p.enderecoSnapshot } : null,
     cobrancaSnapshot: p.cobrancaSnapshot ? { ...enderecoPedidoVazio(), ...p.cobrancaSnapshot, tipo: p.cobrancaSnapshot.tipo === "PF" || p.cobrancaSnapshot.tipo === "PJ" ? p.cobrancaSnapshot.tipo : undefined } : undefined,
@@ -67,7 +68,7 @@ function PreviaGestor() {
     window.addEventListener("gestor-consulta-simulada", consultar);
     return () => window.removeEventListener("gestor-consulta-simulada", consultar);
   }, []);
-  return <><GestorPedidos {...dados} configurarIfood />{pedidoAberto && <ModalPedido key={pedidoAberto.id} detalhe protegerAlteracoes titulo={`Pedido #${pedidoAberto.numero}`} descricao="Acompanhe cliente, entrega, pagamento e itens do pedido." retorno={retorno}><DetalhePedido key={`${pedidoAberto.id}:${abrirCancelamentoInicial ? "cancelar" : "detalhe"}`} pedido={detalheFixture(pedidoAberto)} dados={dadosDoDetalhe(pedidoAberto)} capacidades={capacidadesDetalhe} preparar responsavel="Operador Exemplo" abrirCancelamentoInicial={abrirCancelamentoInicial} /></ModalPedido>}</>;
+  return <><GestorPedidos {...dados} configurarIfood />{pedidoAberto && <ModalPedido key={pedidoAberto.id} detalhe protegerAlteracoes titulo={`Pedido #${pedidoAberto.numeroCanal ?? pedidoAberto.numero}`} descricao="Acompanhe cliente, entrega, pagamento e itens do pedido." retorno={retorno}><DetalhePedido key={`${pedidoAberto.id}:${abrirCancelamentoInicial ? "cancelar" : "detalhe"}`} pedido={detalheFixture(pedidoAberto)} dados={dadosDoDetalhe(pedidoAberto)} capacidades={capacidadesDetalhe} preparar responsavel="Operador Exemplo" abrirCancelamentoInicial={abrirCancelamentoInicial} /></ModalPedido>}</>;
 }
 document.body.dataset.identidade = "pedidos";
 createRoot(document.getElementById("root")!).render(<ThemeProvider attribute="class" defaultTheme={parametros.has("escuro") ? "dark" : "light"}><ProvedorAcesso acesso={{ admin: true, permissoes: {}, excecoes: {} }}><div className="estrutura-sistema"><div className="painel-sistema"><CabecalhoConteudo identidade="pedidos" sessao={{ nome: "Equipe Exemplo", email: "equipe@example.com", admin: true }} /><main className="conteudo-sistema"><PreviaGestor /></main></div></div></ProvedorAcesso></ThemeProvider>);

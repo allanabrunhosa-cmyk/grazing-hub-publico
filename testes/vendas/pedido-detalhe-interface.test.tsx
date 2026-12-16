@@ -212,6 +212,20 @@ describe("Pedido confirmado simplificado", () => {
     expect(screen.queryByLabelText("Motivo")).toBeNull();
     expect(screen.getByText(/Caixa Grazing média/)).toBeTruthy();
   });
+  it("informa o número do canal em pedido antigo e só libera o formato correto", async () => {
+    sim.editar.mockResolvedValue({ ok: true, versao: 3 });
+    const p = { ...criarDetalheFixture(), canalNomeSnapshot: "Giuliana Flores", numeroCanal: null };
+    tela(p);
+    const secao = within(screen.getByRole("region", { name: "Número do pedido" }));
+    expect(secao.getByText(/Número interno/)).toBeTruthy();
+    await userEvent.click(secao.getByRole("button", { name: "Editar número do pedido" }));
+    await userEvent.type(secao.getByRole("textbox", { name: "Número do pedido" }), "a12");
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Número informado pelo canal" } });
+    expect(screen.getByRole("button", { name: "Salvar alterações" }).hasAttribute("disabled")).toBe(true);
+    await userEvent.type(secao.getByRole("textbox", { name: "Número do pedido" }), "3");
+    await userEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    expect(sim.editar).toHaveBeenCalledExactlyOnceWith(p.id, 2, { numeroCanal: "A123", motivo: "Número informado pelo canal" }, expect.any(String));
+  });
   it("salva a agenda sem validar cobrança aberta que não foi alterada nem será enviada", async () => {
     sim.editar.mockResolvedValue({ ok: true, versao: 3 });
     tela();

@@ -656,7 +656,7 @@ it("confirma sem condição financeira e mostra o crédito do cliente selecionad
   vi.mocked(salvarRascunhoPedidoAction).mockClear(); vi.mocked(confirmarPedidoVendaAction).mockClear();
   vi.mocked(salvarRascunhoPedidoAction).mockResolvedValueOnce({ ok: true, id: "rascunho-hub", numero: 9, versao: 2, status: "RASCUNHO" });
   vi.mocked(confirmarPedidoVendaAction).mockResolvedValueOnce({ erro: "Defina a categoria de receita do canal SITE em Canais de venda antes de confirmar." });
-  const pedido = { id: "rascunho-hub", numero: 9, versao: 1, status: "RASCUNHO", modoFinanceiro: "HUB", versaoFinanceiro: 1, historico: [], historicoFinanceiro: [], itens: [], rascunho: { clienteId: "cliente-ficticio", canalId: "site", atendimento: "RETIRADA", prazo: "IMEDIATO", observacoes: "", desconto: "0", frete: "0", itens: [{ produtoId: "principal", quantidade: "1", escolhas: { tamanho: 1 }, precoManual: null }], pagamentoInformado: { formaId: "pix", parcelas: 1, vencimentos: [] } } } as unknown as React.ComponentProps<typeof EditorPedido>["pedido"];
+  const pedido = { id: "rascunho-hub", numero: 9, versao: 1, status: "RASCUNHO", modoFinanceiro: "HUB", versaoFinanceiro: 1, historico: [], historicoFinanceiro: [], itens: [], rascunho: { clienteId: "cliente-ficticio", canalId: "site", numeroCanal: "12345", atendimento: "RETIRADA", prazo: "IMEDIATO", observacoes: "", desconto: "0", frete: "0", itens: [{ produtoId: "principal", quantidade: "1", escolhas: { tamanho: 1 }, precoManual: null }], pagamentoInformado: { formaId: "pix", parcelas: 1, vencimentos: [] } } } as unknown as React.ComponentProps<typeof EditorPedido>["pedido"];
   const dados = { ...dadosFormulario, catalogo: catalogoComplementos, canais: [{ id: "site", nome: "SITE" }] } as unknown as React.ComponentProps<typeof EditorPedido>["dados"];
   render(<EditorPedido dados={dados} pedido={pedido} capacidades={capacidades} />);
   const geral = within(screen.getByRole("heading", { name: "Informações gerais" }).closest("section")!);
@@ -685,4 +685,19 @@ it("conserva preço e rótulo da escolha histórica após remover outro item", a
   expect(screen.getByLabelText("Quantidade de Médio no produto 1")).toHaveProperty("value", "1");
   expect(screen.getByLabelText("Preço de Médio no produto 1")).toHaveProperty("value", "5,00");
   expect(screen.getByText("Valor total").parentElement?.textContent).toContain("135,00");
+});
+it("pede o número após a escolha do canal, limpa na troca e bloqueia a confirmação sem ele", async () => {
+  vi.mocked(confirmarPedidoVendaAction).mockClear();
+  const dados = { ...dadosFormulario, catalogo: catalogoComplementos, canais: [{ id: "site", nome: "SITE" }, { id: "gf", nome: "GIULIANA FLORES" }] } as unknown as React.ComponentProps<typeof EditorPedido>["dados"];
+  const pedido = { id: "rascunho-numero", numero: 9, versao: 1, status: "RASCUNHO", modoFinanceiro: "HUB", versaoFinanceiro: 1, historico: [], historicoFinanceiro: [], itens: [], rascunho: { clienteId: "cliente-ficticio", canalId: null, atendimento: "RETIRADA", prazo: "IMEDIATO", observacoes: "", desconto: "0", frete: "0", itens: [{ produtoId: "principal", quantidade: "1", escolhas: { tamanho: 1 }, precoManual: null }], pagamentoInformado: { formaId: "pix", parcelas: 1, vencimentos: [] } } } as unknown as React.ComponentProps<typeof EditorPedido>["pedido"];
+  render(<EditorPedido dados={dados} pedido={pedido} capacidades={capacidades} />);
+  const u = userEvent.setup(), campo = () => screen.getByRole("textbox", { name: "Número do pedido" }) as HTMLInputElement;
+  expect(screen.queryByRole("textbox", { name: "Número do pedido" })).toBeNull();
+  await u.click(screen.getByRole("button", { name: "SITE" })); await u.type(campo(), "12x3456"); expect(campo().value).toBe("12345");
+  await u.click(screen.getByRole("button", { name: "GFL" })); expect(campo().value).toBe("");
+  await u.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+  expect(await screen.findByText("Informe o número do pedido no canal GFL: 1 letra e 3 dígitos.")).toBeTruthy();
+  await u.type(campo(), "a1"); await u.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+  expect(await screen.findByText("O número do pedido no canal GFL deve ter 1 letra e 3 dígitos.")).toBeTruthy();
+  expect(confirmarPedidoVendaAction).not.toHaveBeenCalled();
 });

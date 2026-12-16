@@ -9,14 +9,14 @@ import { PrecoItemPedido } from "@/app/(protegido)/vendas/pedidos/preco-item-ped
 afterEach(cleanup);
 const formas = [{ id: "boleto", nome: "Boleto cadastrado", tipo: "BOLETO", permiteParcelamento: true, maximoParcelas: 2 }, { id: "credito", nome: "Crédito cadastrado", tipo: "CARTAO_CREDITO", permiteParcelamento: true, maximoParcelas: 6 }];
 describe("campos comerciais compactos", () => {
-  it("canais selecionam pelo ID e usam as cores registradas, abreviando somente GF", () => {
+  it("canais selecionam pelo ID e usam as cores registradas, abreviando somente Giuliana Flores", () => {
     const alterar = vi.fn();
     const canais = [{ id: "site", nome: "SITE" }, { id: "ifood", nome: "iFood" }, { id: "gf", nome: "Giuliana Flores" }];
     const { rerender } = render(<SelecaoCanalVenda canais={canais} valor="site" alterar={alterar} />);
     expect(screen.getByRole("button", { name: "SITE" }).style.backgroundColor).toBe("var(--ds-canal-site)");
-    fireEvent.click(screen.getByRole("button", { name: "GF" })); expect(alterar).toHaveBeenCalledWith("gf");
+    fireEvent.click(screen.getByRole("button", { name: "GFL" })); expect(alterar).toHaveBeenCalledWith("gf");
     rerender(<SelecaoCanalVenda canais={canais} valor="gf" alterar={alterar} />);
-    expect(screen.getByRole("button", { name: "GF" }).style.backgroundColor).toBe("var(--ds-canal-gf)");
+    expect(screen.getByRole("button", { name: "GFL" }).style.backgroundColor).toBe("var(--ds-canal-gf)");
     expect(screen.getByRole("button", { name: "iFood" }).getAttribute("aria-pressed")).toBe("false");
   });
   it("preço fica somente leitura e a tag habilita a exceção autorizada, sem salvar por blur", () => {

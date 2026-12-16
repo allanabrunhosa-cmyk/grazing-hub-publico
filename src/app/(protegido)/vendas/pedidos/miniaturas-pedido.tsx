@@ -19,7 +19,7 @@ function Miniatura({ item }: { item: ItemMiniatura }) {
 }
 
 /** A foto atual identifica o produto; valores e composição continuam nos snapshots. */
-export function MiniaturasPedido({ itens, numero, limite = 3 }: { itens: readonly ItemMiniatura[]; numero: number; limite?: number }) {
+export function MiniaturasPedido({ itens, numero, limite = 3 }: { itens: readonly ItemMiniatura[]; numero: number | string; limite?: number }) {
   const agrupados = new Map<string, ItemMiniatura>();
   for (const item of itens) {
     const chave = item.produtoId || item.id;

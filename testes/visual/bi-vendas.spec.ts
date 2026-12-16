@@ -402,14 +402,14 @@ test("faixa de CEP aplica somente valores completos e preserva agrupamento", asy
   await expect(page.getByText("CEP: 01234000 — 09999999", { exact: true })).toHaveCount(0);
 });
 
-test("Canal apresenta Site, iFood e GF e preserva a identidade na URL e na exportação", async ({ page }) => {
+test("Canal apresenta Site, iFood e GFL e preserva a identidade na URL e na exportação", async ({ page }) => {
   await page.goto("/bi-vendas.html?de=2026-01-01&ate=2026-09-30");
   await page.getByRole("combobox", { name: "Canal", exact: true }).click();
-  for (const nome of ["Site", "iFood", "GF", "Não identificado"]) await expect(page.getByRole("option", { name: nome, exact: true })).toBeVisible();
-  await page.getByRole("option", { name: "GF", exact: true }).click();
+  for (const nome of ["Site", "iFood", "GFL", "Não identificado"]) await expect(page.getByRole("option", { name: nome, exact: true })).toBeVisible();
+  await page.getByRole("option", { name: "GFL", exact: true }).click();
   await expect(page).toHaveURL(/canal=gf/);
-  await expect(page.getByRole("combobox", { name: "Canal", exact: true })).toContainText("GF");
-  await expect(page.getByText("Canal: GF", { exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Canal", exact: true })).toContainText("GFL");
+  await expect(page.getByText("Canal: GFL", { exact: true })).toBeVisible();
   const url = new URL(await page.getByRole("link", { name: "Exportar", exact: true }).getAttribute("href") ?? "", page.url());
   expect(url.searchParams.get("canal")).toBe("gf"); expect(url.searchParams.get("de")).toBe("2026-01-01"); expect(url.searchParams.get("ate")).toBe("2026-09-30");
 });
