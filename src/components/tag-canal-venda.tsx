@@ -16,5 +16,5 @@ export type TagCanalVendaProps = Omit<ComponentProps<typeof Badge>, "children" |
 /** Origem comercial em texto, com as mesmas cores da seleção de canal; a paleta não implica estado ou ação do pedido. */
 export function TagCanalVenda({ canal, className, ...props }: TagCanalVendaProps) {
   const { nomeOriginal, conhecido, nome } = apresentacaoCanalVenda(canal);
-  return <Badge variant="muted" data-canal={conhecido ?? "outro"} title={nomeOriginal} className={cn("max-w-28", conhecido && CORES[conhecido], className)} {...props}><span className="min-w-0 truncate">{nome}</span></Badge>;
+  return <Badge variant="muted" data-canal={conhecido ?? "outro"} title={nomeOriginal} className={cn("max-w-[min(7rem,100%)] uppercase leading-none", conhecido && CORES[conhecido], className)} {...props}><span className="min-w-0 truncate leading-4">{nome}</span></Badge>;
 }
