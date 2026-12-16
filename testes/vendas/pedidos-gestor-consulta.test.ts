@@ -72,6 +72,16 @@ describe("Consulta compartilhada do gestor", () => {
     expect(sim.clientes).not.toHaveBeenCalled();
     expect(JSON.stringify(pedidos)).not.toContain("não-serializar");
   });
+  it("entrega pessoa jurídica, posição no cliente e situação da nota sem expor o documento fiscal", async () => {
+    const pedido = (await sim.listar())[0];
+    sim.ids.mockResolvedValue([{ id: "pedido-ficticio", posicao: 4 }]);
+    sim.listar.mockResolvedValue([{ ...pedido, cliente: { nome: "Empresa fictícia", tipo: "PJ" }, documentosSaida: [{ status: "AUTORIZADO", ambiente: "PRODUCAO" }] }]);
+    const { pedidos } = await listarPedidos();
+    expect(pedidos[0]).toMatchObject({ pessoaJuridica: true, ordemNoCliente: 4, situacaoNota: "EMITIDA" });
+    expect(pedidos[0]).not.toHaveProperty("documentosSaida");
+    sim.listar.mockResolvedValue([{ ...pedido, compradorSnapshot: { nome: "Pessoa fictícia", tipo: "PF" }, cliente: { nome: "Pessoa fictícia", tipo: "PJ" }, documentosSaida: [] }]);
+    expect((await listarPedidos()).pedidos[0]).toMatchObject({ pessoaJuridica: false, situacaoNota: null });
+  });
   it("mantém busca/período e sem data, separa preparo e pagina a coorte filtrada", async () => {
     const resultado = await listarPedidos({ busca: "Kit", baseData: "entrega", de: "2026-10-01", ate: "2026-10-31", etapaGestor: "preparo", incluirSemData: true, pagina: 2 });
     const consulta = sim.listar.mock.calls[0][0];

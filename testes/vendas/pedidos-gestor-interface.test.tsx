@@ -733,6 +733,18 @@ describe("Interface do gestor de pedidos", () => {
     expect(sim.mudar).not.toHaveBeenCalled();
   });
 
+  it("sinaliza pessoa jurídica, recorrência e nota fiscal no cartão", () => {
+    const props = criarGestorFixture();
+    Object.assign(props.resultado.pedidos[0], { pessoaJuridica: true, ordemNoCliente: 15, situacaoNota: "EMITIDA" });
+    Object.assign(props.resultado.pedidos[1], { pessoaJuridica: false, ordemNoCliente: 1, situacaoNota: "CANCELADA" });
+    Object.assign(props.resultado.pedidos[2], { pessoaJuridica: false, ordemNoCliente: null, situacaoNota: null });
+    render(<GestorPedidos {...props} />);
+    const nomes = (numero: number) => [...screen.getByLabelText(`Pedido #${numero}`).querySelectorAll(".gestor-cliente-pj, .gestor-recorrencia, .gestor-cartao-fechamento [data-slot=badge]")].map(e => e.getAttribute("aria-label"));
+    expect(nomes(101)).toEqual(["Pessoa jurídica", "15º pedido do cliente na loja", "Nota fiscal emitida"]);
+    expect(nomes(102)).toEqual(["Cliente novo: primeiro pedido na loja", "Nota fiscal cancelada"]);
+    expect(nomes(103)).toEqual([]);
+  });
+
   it("mostra o número e a tag do canal lado a lado no topo do cartão", () => {
     const props = criarGestorFixture();
     props.resultado.pedidos[0].numeroCanal = "54321"; props.resultado.pedidos[2].numeroCanal = "A123";

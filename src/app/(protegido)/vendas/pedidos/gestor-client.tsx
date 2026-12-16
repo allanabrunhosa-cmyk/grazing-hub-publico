@@ -16,6 +16,7 @@ import { SeletorVisualizacaoOperacional } from "@/components/seletor-visualizaca
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { IconePessoaJuridica, SeloNotaFiscal, SeloRecorrencia } from "./indicadores-pedido";
 import { imprimir } from "./quadros";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { diaNoFuso, somarDias } from "@/lib/vendas/pedidos-agenda-dominio";
@@ -187,10 +188,10 @@ export function GestorPedidos(props: GestorProps) {
     </article> : <Card key={p.id} size="sm" className="gestor-status gestor-cartao shrink-0" data-status={p.status} data-etapa={etapa?.id} data-selecionado={pedidoSelecionado === p.id || undefined} aria-label={`Pedido #${numeroPedido(p)}`}>
       <Link className="gestor-cartao-conteudo" aria-label={`#${numeroPedido(p)}`} href={rotaPopupPedido(`${props.caminhoBase}/${p.id}`, retorno)} onClick={e => abrirLinkPedido(e, p)}>
         <div className="gestor-cartao-topo"><strong className="gestor-numero">#{numeroPedido(p)}</strong>{(p.canal || p.acompanhamentoIfood || p.origem === "IFOOD") && <TagCanalVenda canal={p.acompanhamentoIfood || p.origem === "IFOOD" ? "iFood" : p.canal} className="min-w-0" />}</div>
-        <div className="gestor-cartao-cliente"><p className="gestor-cliente" title={p.cliente}>{p.cliente}</p>{resumoPedido(p).destinatario && <p className="gestor-destinatario" title={`Para: ${resumoPedido(p).destinatario}`}>Para: {resumoPedido(p).destinatario}</p>}</div>
+        <div className="gestor-cartao-cliente"><div className="gestor-cliente-linha">{p.pessoaJuridica && <IconePessoaJuridica />}<p className="gestor-cliente" title={p.cliente}>{p.cliente}</p><SeloRecorrencia ordem={p.ordemNoCliente} /></div>{resumoPedido(p).destinatario && <p className="gestor-destinatario" title={`Para: ${resumoPedido(p).destinatario}`}>Para: {resumoPedido(p).destinatario}</p>}</div>
         <p className="gestor-cartao-agenda"><CalendarDays aria-hidden /><span>{p.dataGestor ? dataEntrega(p.dataGestor) : "Sem data"}{p.previsaoJanela ? ` · ${p.previsaoJanela}` : " · Sem horário"}</span></p>
         <div className="gestor-cartao-tipo"><span>{p.atendimento === "RETIRADA" ? <ShoppingBag /> : <Bike />}{p.atendimento === "RETIRADA" ? "Retirada" : p.atendimento === "LOCAL" ? "No local" : "Entrega"}</span><span>{p.itens} {p.itens === 1 ? "item" : "itens"}</span></div>
-        <div className="gestor-cartao-produtos"><MiniaturasPedido itens={p.itensDetalhes} numero={numeroPedido(p)} /><strong className="gestor-cartao-valor">{valorPedido(p)}</strong></div>
+        <div className="gestor-cartao-produtos"><MiniaturasPedido itens={p.itensDetalhes} numero={numeroPedido(p)} /><div className="gestor-cartao-fechamento"><SeloNotaFiscal situacao={p.situacaoNota} compacta={p.itens > 3} /><strong className="gestor-cartao-valor">{valorPedido(p)}</strong></div></div>
         {p.acompanhamentoIfood && <TagCanalVenda canal="Acompanhamento — Takeat" />}
       </Link>
       <div className="gestor-cartao-menu">{acoesPrincipais(p)}</div>

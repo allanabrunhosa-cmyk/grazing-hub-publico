@@ -626,6 +626,7 @@ usam seleção primária padrão. A referência não altera contratos comerciais
 | --- | --- | --- |
 | busca-operacional | campo-busca.tsx; formato tipado padrao/arredondado, limpar acessível; atraso/URL pertencem ao consumidor | Gestor de pedidos |
 | filtros-ancorados | ui/popover.tsx; Base UI, portal/foco/Escape, 240px, até 400px; variantes simples imediata e complexa com Aplicar/Limpar | FiltroCanalVenda e formulários complexos |
+| indicadores-pedido | indicadores-pedido.tsx sobre Badge; pessoa jurídica, Novo/posição do pedido e NF emitida/cancelada, com nome acessível | Cartão do Gestor |
 | tags-canais-venda | tag-canal-venda.tsx sobre Badge; Site/iFood/GFL, aliases exatos, original no title, desconhecidos neutros | Cartão do Gestor |
 | barra-operacional-compacta | padroes-operacionais.tsx; variante compacta, h1 acessível, busca e ações na linha com quebra responsiva | Gestor e demonstração sintética |
 
