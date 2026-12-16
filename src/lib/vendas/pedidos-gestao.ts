@@ -1,4 +1,5 @@
 import "server-only";
+import { numeroPedido } from "@/lib/vendas/numero-canal";
 import { horariosSnapshotIfood } from "@/lib/ifood/horarios-servidor";
 import { entregaAtrasada, intervaloDatasPedidos } from "./pedidos-agenda-dominio";
 import { Prisma } from "@/generated/prisma/client";
@@ -54,7 +55,7 @@ export async function consultarGestaoPedidos(filtro: FiltroGestao = {}) {
       const horariosIfood = horariosSnapshotIfood(p.ifood?.snapshotCifrado, p.fusoHorario);
       const limiteIfood = horariosIfood?.janelaFim ?? horariosIfood?.entregaRetirada;
       const comprador = p.compradorSnapshot as { nome?: string } | null;
-      return { fusoHorario: p.fusoHorario, modoFinanceiro: p.modoFinanceiro, id: p.id, numero: p.numero, cliente: comprador?.nome ?? "Não informado", clienteId: p.clienteId, canal: p.canalNomeSnapshot, status: p.status, confirmadoEm: p.confirmadoEm?.toISOString() ?? null, previsaoData: p.previsaoData?.toISOString().slice(0, 10) ?? null, operacional: p.statusOperacional, atraso: p.status === "CONFIRMADO" && !p.entregueEm && (p.ifood ? !!limiteIfood && limiteIfood < new Date() : entregaAtrasada(p.previsaoData?.toISOString().slice(0, 10) ?? null, p.previsaoJanela, p.fusoHorario)), ocorrencias: pendenciasOperacao(fatos).length,
+      return { fusoHorario: p.fusoHorario, modoFinanceiro: p.modoFinanceiro, id: p.id, numero: numeroPedido(p), cliente: comprador?.nome ?? "Não informado", clienteId: p.clienteId, canal: p.canalNomeSnapshot, status: p.status, confirmadoEm: p.confirmadoEm?.toISOString() ?? null, previsaoData: p.previsaoData?.toISOString().slice(0, 10) ?? null, operacional: p.statusOperacional, atraso: p.status === "CONFIRMADO" && !p.entregueEm && (p.ifood ? !!limiteIfood && limiteIfood < new Date() : entregaAtrasada(p.previsaoData?.toISOString().slice(0, 10) ?? null, p.previsaoJanela, p.fusoHorario)), ocorrencias: pendenciasOperacao(fatos).length,
         comercial: dinheiro(p.total), desconto: dinheiro(p.desconto), frete: dinheiro(p.frete), recebidoBruto: financeiro(recebidos), entradaLiquida: financeiro(recebidos.minus(taxas)), creditoAplicado: financeiro(credito), capturado: financeiro(capturado), repassado: financeiro(repassado), aRepassar: financeiro(aRepassar), aReceber: financeiro(aReceber), taxas: financeiro(taxas), taxaPendente: capturas.some(c => c.taxa === null), devolvido: financeiro(soma(concluidos.map(t => t.valor))), retido: financeiro(soma(concluidos.map(t => t.retido))), devolucaoPendente: financeiro(soma(p.tratamentosFinanceiros.filter(t => t.tipo === "DEVOLUCAO" && ["SOLICITADA", "PROCESSANDO"].includes(t.status)).map(t => t.valor))), custoEstimado: custo ? dinheiro(custo) : null, custoApurado: null,
       };
     });

@@ -39,7 +39,7 @@ export const ProdutoMcp = z.object({ id: IdMcp.optional(), versao: VersaoMcp.opt
   classificacoes: z.array(z.enum(["PRINCIPAL", "COMPLEMENTO"])).length(1).optional(),
 }).strict();
 export const ProdutoAtualizacaoMcp = camposAtualizacaoMcp(ProdutoMcp).extend({ id: IdMcp, versao: VersaoMcp }).refine(d => Object.keys(d).some(k => !["id", "versao"].includes(k)), "Informe ao menos um campo para atualizar.");
-export const PedidoMcp = z.object({ clienteId: IdMcp.nullable(), canalId: IdMcp.nullable(), atendimento: z.enum(["ENTREGA", "RETIRADA"]).nullable(), prazo: z.enum(["IMEDIATO", "AGENDADO"]).nullable(),
+export const PedidoMcp = z.object({ clienteId: IdMcp.nullable(), canalId: IdMcp.nullable(), numeroCanal: z.string().regex(/^(?:\d{4,5}|[A-Za-z]\d{3})$/).nullable().optional().describe("Número do pedido no canal: Site 5 dígitos, iFood 4 dígitos, Giuliana Flores (GFL) 1 letra e 3 dígitos. Obrigatório para confirmar nesses canais."), atendimento: z.enum(["ENTREGA", "RETIRADA"]).nullable(), prazo: z.enum(["IMEDIATO", "AGENDADO"]).nullable(),
   veiculoEntregaId: IdMcp.nullable().optional(),
   entrega: z.object({ metodo: z.enum(["AUTOMATICO", "MANUAL"]), recibo: z.string().max(12000), motivo: TextoMcp, excecaoCobertura: z.boolean(), motivoCobertura: TextoMcp }).strict().nullable().optional(),
   referenciaOrigem: z.string().max(100).nullable().optional(), referenciaEstabelecimento: z.string().max(100).nullable().optional(), referenciaPedido: z.string().max(100).nullable().optional(),

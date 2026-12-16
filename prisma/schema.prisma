@@ -205,6 +205,8 @@ model PedidoVenda {
   referenciaPedido String?
   id String @id @default(cuid())
   numero Int @unique @default(autoincrement())
+  // Número no canal de venda (src/lib/vendas/numero-canal.ts). Null exibe o número interno.
+  numeroCanal String?
   clienteId String?
   cliente ClienteVenda? @relation(fields: [clienteId], references: [id], onDelete: Restrict)
   canalId String?

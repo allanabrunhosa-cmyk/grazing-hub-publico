@@ -623,3 +623,10 @@ sem efeito. Sem revisão humana no HUB. Validação: `testes/mcp/atendimento.tes
 ponta a ponta em banco local `_teste` com o Atendimento simulado. Nenhuma mensagem real foi
 enviada para testar. Criar o usuário dedicado e autorizar a conexão por ele é passo do
 responsável (cadastro de usuários e senha não passam pelo MCP).
+
+## Logo do Claude nas conexões — 15/12/2026
+
+Aplicações cujo nome contém Claude ou Anthropic mostram `public/marca/integracoes/claude.png`,
+ícone público de https://claude.ai/apple-touch-icon.png obtido em 15/12/2026 e reduzido a
+96×96. As demais seguem com o logo conhecido ou as iniciais. Só apresentação: escopos,
+autorização e identidade da conexão não mudam.

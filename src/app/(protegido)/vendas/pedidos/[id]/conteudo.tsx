@@ -14,6 +14,7 @@ import { headers } from "next/headers";
 import { contextoDoHost } from "@/lib/hosts";
 import { origemHubFiscalPedido } from "../fiscal-navegacao";
 import { consultarRevisoesNcmDoPedido } from "@/lib/tributacao/revisao-ncm";
+import { numeroPedido } from "@/lib/vendas/numero-canal";
 import { ehPedidoHistorico } from "@/lib/vendas/historico-dominio";
 import { DetalheHistoricoPedido } from "../detalhe-historico-pedido";
 
@@ -31,6 +32,7 @@ export async function ConteudoPedido({ params, retorno, abrirCancelamentoInicial
   }
   let pedido: Awaited<ReturnType<typeof obterPedido>>;
   try { pedido = await obterPedido(id); } catch (erro) { if (erro instanceof ErroPedidoVenda) return <MensagemPopupPedido titulo="Pedido não encontrado" mensagem="Este pedido não está disponível. Feche a janela e atualize o Gestor." retorno={retorno} />; throw erro; }
+  const numeroDoPedido = numeroPedido(pedido as { numero: number; numeroCanal?: string | null });
   if (ehPedidoHistorico(pedido)) return <DetalheHistoricoPedido id={id} retorno={retorno} />;
   const [dados, rascunho, confirmar, revisar, desconto, preco, cancelar, receber, condicao, editarCliente, estornar] = await Promise.all([
     dadosEditorPedido(pedido.modoFinanceiro !== "EXTERNO"), podeAcessar("vendas.pedidos", "adicionar"), podeAcessar("vendas.pedidos.confirmar", "editar"),
@@ -39,11 +41,11 @@ export async function ConteudoPedido({ params, retorno, abrirCancelamentoInicial
     podeAcessar("financeiro.baixas", "editar"), podeAcessar("financeiro.movimentacoes", "editar"), podeAcessar("vendas.clientes", "editar"), podeAcessar("financeiro.estornos", "editar"),
   ]);
   const capacidades = { rascunho, confirmar, revisar, desconto, preco, cancelar, receber, estornar, condicao: condicao && revisar, editarCliente };
-  if (["RASCUNHO", "DECLINADO"].includes(String(pedido.status))) return <ModalPedido titulo={`Pedido #${pedido.numero}`} descricao="Confira e salve o orçamento para confirmar o pedido." retorno={retorno} protegerAlteracoes><EditorPedido emDialogo key={String(pedido.id)} dados={dados} pedido={pedido} capacidades={capacidades} /></ModalPedido>;
+  if (["RASCUNHO", "DECLINADO"].includes(String(pedido.status))) return <ModalPedido titulo={`Pedido #${numeroDoPedido}`} descricao="Confira e salve o orçamento para confirmar o pedido." retorno={retorno} protegerAlteracoes><EditorPedido emDialogo key={String(pedido.id)} dados={dados} pedido={pedido} capacidades={capacidades} /></ModalPedido>;
   const preparar = revisar || await podeAcessar("vendas.pedidos.producao", "editar");
   const fiscal = await podeAcessar("financeiro.fiscal.emissao") ? { editar: await podeAcessar("financeiro.fiscal.emissao", "editar"), cancelar: await podeAcessar("financeiro.fiscal.cancelamento", "editar"), documentos: await consultarFiscalSaida(id, sessao), revisoesNcm: await consultarRevisoesNcmDoPedido(id).catch(() => []), origemHub: origemHubFiscalPedido(contextoDoHost(await headers())) } : undefined;
   const p = pedido as unknown as PedidoDetalhado;
-  return <ModalPedido detalhe titulo={`Pedido #${pedido.numero}`} descricao="Acompanhe a entrega, o pagamento e os itens do pedido." retorno={retorno} protegerAlteracoes>
+  return <ModalPedido detalhe titulo={`Pedido #${numeroDoPedido}`} descricao="Acompanhe a entrega, o pagamento e os itens do pedido." retorno={retorno} protegerAlteracoes>
     <DetalhePedido key={`${id}:${abrirCancelamentoInicial ? "cancelar" : "detalhe"}`} pedido={p} dados={dados} capacidades={capacidades} responsavel={sessao.nome} preparar={preparar} fiscal={fiscal} abrirCancelamentoInicial={abrirCancelamentoInicial} />
   </ModalPedido>;
 }

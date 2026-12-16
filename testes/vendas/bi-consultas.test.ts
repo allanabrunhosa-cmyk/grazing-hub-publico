@@ -37,12 +37,12 @@ describe("BI: consulta de fontes e proteção servidor", () => {
   it("oferece o cadastro do lançamento de pedidos mesmo sem vendas no canal e conserva o histórico sem canal", async () => {
     mocks.query.mockResolvedValueOnce([fonte({ canalId: null, canalNomeSnapshot: null })]);
     const r = await consultarBiVendas(filtros, permissoes);
-    expect(r.opcoes.canais).toEqual([{ id: "site", nome: "Site" }, { id: "ifood", nome: "iFood" }, { id: "gf", nome: "GF" }, { id: "nao-identificado", nome: "Não identificado" }]);
+    expect(r.opcoes.canais).toEqual([{ id: "site", nome: "Site" }, { id: "ifood", nome: "iFood" }, { id: "gf", nome: "GFL" }, { id: "nao-identificado", nome: "Não identificado" }]);
     expect(mocks.canais).toHaveBeenCalledWith({ select: { id: true, nome: true }, orderBy: [{ ordem: "asc" }, { nome: "asc" }] });
     expect(r.cobertura.pedidosSemCanal).toBe(1);
     mocks.query.mockResolvedValueOnce([fonte()]);
     const semVendas = await consultarBiVendas({ ...filtros, canal: "gf" }, permissoes);
-    expect(semVendas.indicadores.pedidos).toBe(0); expect(semVendas.opcoes.canais.map(c => c.nome)).toContain("GF");
+    expect(semVendas.indicadores.pedidos).toBe(0); expect(semVendas.opcoes.canais.map(c => c.nome)).toContain("GFL");
   });
   it("usa fotografia ReadOnly e RepeatableRead, limites de São Paulo e linhas já líquidas", async () => {
     mocks.query.mockResolvedValueOnce([fonte()]);

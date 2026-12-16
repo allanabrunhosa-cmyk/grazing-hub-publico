@@ -43,6 +43,7 @@ describe("MCP: identificação do servidor e das conexões", () => {
   it("usa o logo de sistemas conhecidos, servido sem sessão, e recai nas iniciais para os demais", () => {
     expect(logoDaAplicacao("OpenBot")).toBe("/marca/integracoes/openbot.png");
     expect(logoDaAplicacao("ChatGPT — Allan")).toBe("/marca/integracoes/chatgpt.png");
+    expect(logoDaAplicacao("Claude Code")).toBe("/marca/integracoes/claude.png");
     expect(logoDaAplicacao("Cliente de demonstração")).toBeUndefined();
     const itens = itensDoSeletor({ mcp: { endereco: "https://grazinghub.com.br/api/mcp", ativo: true, configurado: true, editar: false,
       conexoes: [{ id: "c1", nome: "Assistente fictício", clienteNome: "OpenBot", situacao: "ATIVA" }, { id: "c2", nome: "Outro fictício", clienteNome: "Cliente fictício", situacao: "ATIVA" }] }, brasilnfe: true, certificado: null });

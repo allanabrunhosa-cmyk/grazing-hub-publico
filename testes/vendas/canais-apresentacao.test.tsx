@@ -5,7 +5,7 @@ import { apresentacaoCanalVenda } from "@/lib/vendas/canais-apresentacao";
 import { TagCanalVenda } from "@/components/tag-canal-venda";
 afterEach(cleanup);
 describe("apresentação oficial dos canais", () => {
-  it.each([["SITE", "Site", "site"], ["IFOOD", "iFood", "ifood"], ["GIULIANA FLORES", "GF", "gf"], [" GF ", "GF", "gf"], ["i-food", "iFood", "ifood"]])("normaliza %s sem alterar o selo oficial", (origem, nome, conhecido) => {
+  it.each([["SITE", "Site", "site"], ["IFOOD", "iFood", "ifood"], ["GIULIANA FLORES", "GFL", "gf"], [" GF ", "GFL", "gf"], ["GFL", "GFL", "gf"], ["i-food", "iFood", "ifood"]])("normaliza %s sem alterar o selo oficial", (origem, nome, conhecido) => {
     expect(apresentacaoCanalVenda(origem)).toMatchObject({ nome, conhecido });
     render(<TagCanalVenda canal={origem} />);
     expect(screen.getByText(nome).closest('[data-canal]')?.getAttribute("data-canal")).toBe(conhecido);

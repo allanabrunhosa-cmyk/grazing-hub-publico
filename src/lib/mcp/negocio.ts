@@ -110,12 +110,12 @@ export const ADAPTADORES_MCP: Record<NomeNegocioMcp, AdaptadorMcp> = {
       if (itens > 5000 || historico > 5000) throw new ErroMcp("volume_excedido", 422, "Pedido excede 5.000 itens ou eventos; consulte pela interface.");
       const p = await pedidos.obterPedido(string(d, "id"));
       // Nunca retornar o objeto integral: contém fotografias financeiras/pessoais.
-      const campos = ["id", "numero", "versao", "status", "statusOperacional", "atendimento", "prazo", "previsaoData", "previsaoJanela", "fusoHorario", "observacoes", "total", "subtotal", "desconto", "frete", "entregueEm"];
+      const campos = ["id", "numero", "numeroCanal", "versao", "status", "statusOperacional", "atendimento", "prazo", "previsaoData", "previsaoJanela", "fusoHorario", "observacoes", "total", "subtotal", "desconto", "frete", "entregueEm"];
       return { ...Object.fromEntries(campos.map(k => [k, p[k] ?? null])), itens: Array.isArray(p.itens) ? p.itens.map((i: Record<string, unknown>) => ({ id: i.id, produtoId: i.produtoId, quantidade: i.quantidade, unidade: i.unidadeSnapshot, observacoes: i.observacoes })) : [],
         historico: Array.isArray(p.historico) ? p.historico.map((h: Record<string, unknown>) => ({ id: h.id, tipo: h.tipo, createdAt: h.createdAt })) : [], financeiroDisponivel: ver(sessao, "financeiro.movimentacoes"), limitacao: "Consulte ferramentas financeiras consentidas para títulos; custos e dados pessoais omitidos." };
     }
     const r = await pedidos.listarPedidos({ busca: d.busca as string, pagina: d.pagina as number, de: d.de as string | undefined, ate: d.ate as string | undefined });
-    return { pagina: r.pagina, paginas: r.paginas, quantidadeTotal: r.quantidadeTotal, pedidos: r.pedidos.map(p => ({ id: p.id, numero: p.numero, versao: p.versao, cliente: p.cliente, status: p.status, operacional: p.operacional, previsaoData: p.previsaoData, previsaoJanela: p.previsaoJanela, fusoHorario: p.fusoHorario, total: p.total })) };
+    return { pagina: r.pagina, paginas: r.paginas, quantidadeTotal: r.quantidadeTotal, pedidos: r.pedidos.map(p => ({ id: p.id, numero: p.numero, numeroCanal: p.numeroCanal, canal: p.canal, versao: p.versao, cliente: p.cliente, status: p.status, operacional: p.operacional, previsaoData: p.previsaoData, previsaoJanela: p.previsaoJanela, fusoHorario: p.fusoHorario, total: p.total })) };
   },
   pedidos_criar_rascunho: async (d, a) => pedidos.criarRascunhoPedido(d, a.chave, a.sessao, "HUB", 1),
   pedidos_salvar_rascunho: async (d, a) => pedidos.salvarRascunhoPedido(d.id, d.versao, d.pedido, a.chave, a.sessao),

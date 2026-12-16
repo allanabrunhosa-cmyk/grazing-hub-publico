@@ -227,7 +227,7 @@ integrações em grade, com o detalhe da conexão escolhida logo abaixo. Estado 
 - Identificação na grade (terceira rodada, mesmo dia): nome em `text-base`, resumo em
   `text-sm`; conexões MCP com as iniciais da aplicação dentro de `IconeTom`; Servidor
   MCP e a faixa do endereço com `LogoMark`. Iniciais e marca são decorativas
-  (`aria-hidden`). Sistemas conhecidos (OpenBot, ChatGPT, Brasil NFe) usam o logo em
+  (`aria-hidden`). Sistemas conhecidos (OpenBot, ChatGPT, Claude, Brasil NFe) usam o logo em
   `public/marca/integracoes/`, com origem registrada em `docs/features/mcp/TASKS.md`.
 
 Cores: `tons.tsx` (`TONS`/`IconeTom`) só combina pares fundo/texto já existentes
@@ -617,7 +617,7 @@ Veículo e frete usam `EscolhaEntrega`/`CampoEntrega`, `Select`, `CurrencyInput`
 nova primitiva ou token; composição no padrão existente, **Em revisão** visual.
 SelecaoCanalVenda usa Button sm, seleção única aria-pressed e tokens tipados
 cor.canal.site/ifood/gf/texto; demo canais-venda no catálogo, Em revisão visual.
-Cores informadas pelo usuário: Site azul, iFood vermelho, GF roxo; os demais canais
+Cores informadas pelo usuário: Site azul, iFood vermelho, GFL roxo; os demais canais
 usam seleção primária padrão. A referência não altera contratos comerciais.
 
 ## Controles do Gestor compacto — 01/10/2026, Em revisão visual
@@ -626,7 +626,7 @@ usam seleção primária padrão. A referência não altera contratos comerciais
 | --- | --- | --- |
 | busca-operacional | campo-busca.tsx; formato tipado padrao/arredondado, limpar acessível; atraso/URL pertencem ao consumidor | Gestor de pedidos |
 | filtros-ancorados | ui/popover.tsx; Base UI, portal/foco/Escape, 240px, até 400px; variantes simples imediata e complexa com Aplicar/Limpar | FiltroCanalVenda e formulários complexos |
-| tags-canais-venda | tag-canal-venda.tsx sobre Badge; Site/iFood/GF, aliases exatos, original no title, desconhecidos neutros | Cartão do Gestor |
+| tags-canais-venda | tag-canal-venda.tsx sobre Badge; Site/iFood/GFL, aliases exatos, original no title, desconhecidos neutros | Cartão do Gestor |
 | barra-operacional-compacta | padroes-operacionais.tsx; variante compacta, h1 acessível, busca e ações na linha com quebra responsiva | Gestor e demonstração sintética |
 
 Shell: layout protegido e CabecalhoConteudo exclusivos de data-identidade=pedidos;

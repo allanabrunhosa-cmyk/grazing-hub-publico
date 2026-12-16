@@ -1,3 +1,4 @@
+import { numeroPedido } from "@/lib/vendas/numero-canal";
 import { exigirComandoLoja, exigirEfeitoOperacional } from "./acompanhamento";
 import { pedidoEmAcompanhamento } from "./acompanhamento-dominio";
 import "server-only";
@@ -39,7 +40,7 @@ export async function consultarPedidoIfood(pedidoId: string, sessao: SessaoAtual
     const snapshot = objeto(decifrarIfood(p.snapshotCifrado));
     const horarios = horariosPedidoIfood(snapshot, p.pedido.fusoHorario);
     const horarioInconsistente = horarios.problemas.length > 0;
-    return { acompanhamento, podeConferir: podeConferir && !acompanhamento, pedidoId, numero: p.pedido.numero, versao: p.pedido.versao, ambiente: p.loja.ambiente, loja: p.loja.nome, merchantId: p.loja.merchantId, externoId: p.externoId, displayId: texto(snapshot.displayId, 100), horarioInconsistente, problemasHorarios: horarios.problemas,
+    return { acompanhamento, podeConferir: podeConferir && !acompanhamento, pedidoId, numero: numeroPedido(p.pedido), versao: p.pedido.versao, ambiente: p.loja.ambiente, loja: p.loja.nome, merchantId: p.loja.merchantId, externoId: p.externoId, displayId: texto(snapshot.displayId, 100), horarioInconsistente, problemasHorarios: horarios.problemas,
       estado: p.estadoRemoto, modalidade: p.modalidade, entregaPor: p.entregaPor, inicioPreparo: p.inicioPreparo?.toISOString() ?? null,
       horarios: { agendado: horarios.agendado, entregaRetirada: horarios.entregaRetirada?.toISOString() ?? null, janelaInicio: horarios.janelaInicio?.toISOString() ?? null, janelaFim: horarios.janelaFim?.toISOString() ?? null },
       confirmarAte: limiteConfirmacao(p.snapshotCifrado)?.toISOString() ?? null, fusoHorario: p.pedido.fusoHorario, total: p.pedido.total.toFixed(2), cliente: texto(objeto(p.pedido.compradorSnapshot).nome, 300), observacoes: p.pedido.observacoes,

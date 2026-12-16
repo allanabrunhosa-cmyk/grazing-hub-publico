@@ -14,7 +14,7 @@ export type FormaPagamentoCliente = { id: string; nome: string; tipo: string; at
 export type HistoricoPedidosCliente = {
   pedidos: {
     id: string;
-    numero: number;
+    numero: number | string;
     status: string;
     dataPedido: string;
     baseDataPedido: "COMPRA" | "CRIACAO_HISTORICA" | "CONFIRMACAO" | "CRIACAO";
@@ -36,7 +36,7 @@ export type CreditoClienteConsulta = {
     tipo: string;
     valor: number;
     data: string;
-    pedidoNumero: number | null;
+    pedidoNumero: number | string | null;
     motivo: string | null;
     referenciaComunicacao: string | null;
   }[];

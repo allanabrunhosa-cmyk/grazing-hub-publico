@@ -21,6 +21,7 @@ type Item = { id: string; nome: string; resumo: string; href: string; tom: Tom; 
 const LOGOS_DE_APLICACOES: { padrao: RegExp; arquivo: string }[] = [
   { padrao: /open\s*bot/i, arquivo: "openbot" },
   { padrao: /chat\s*gpt|open\s*ai/i, arquivo: "chatgpt" },
+  { padrao: /claude|anthropic/i, arquivo: "claude" },
 ];
 const caminhoDoLogo = (arquivo: string) => `/marca/integracoes/${arquivo}.png`;
 /** Logo da aplicação quando o nome cadastrado identifica um sistema conhecido; senão, a grade usa as iniciais. */

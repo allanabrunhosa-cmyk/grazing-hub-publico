@@ -9,7 +9,7 @@ import { dataCompraCivil } from "./pedidos-data-compra";
 import { geografiaPedidoBi } from "./bi-geografia";
 import type { FiltrosBi, OpcaoBi, PermissoesBi } from "./bi-types";
 
-type FonteSql = { dataCompra: Date | null; id: string; numero: number; status: string; origem: string; referenciaOrigem: string | null; referenciaEstabelecimento: string | null; referenciaPedido: string | null; createdAt: Date; entregueEm: Date | null; updatedAt: Date; fonteAtualizadaEm: Date | null; atualizadoComercialEm: Date | null; clienteId: string | null; clienteNome: string | null; clienteTipo: string | null; canalId: string | null; canalNomeSnapshot: string | null; atendimento: string | null; subtotal: string; desconto: string; frete: string; outrosCustos: string; total: string; custoEntrega: string | null; cep: string | null; cidade: string | null; bairro: string | null; uf: string | null; teste: boolean; itens: unknown; historico: unknown; reducoes: string };
+type FonteSql = { dataCompra: Date | null; id: string; numero: number; numeroCanal?: string | null; status: string; origem: string; referenciaOrigem: string | null; referenciaEstabelecimento: string | null; referenciaPedido: string | null; createdAt: Date; entregueEm: Date | null; updatedAt: Date; fonteAtualizadaEm: Date | null; atualizadoComercialEm: Date | null; clienteId: string | null; clienteNome: string | null; clienteTipo: string | null; canalId: string | null; canalNomeSnapshot: string | null; atendimento: string | null; subtotal: string; desconto: string; frete: string; outrosCustos: string; total: string; custoEntrega: string | null; cep: string | null; cidade: string | null; bairro: string | null; uf: string | null; teste: boolean; itens: unknown; historico: unknown; reducoes: string };
 const str = (v: unknown) => typeof v === "string" ? v : null;
 const decimal = (v: unknown, padrao = "0") => { const texto = str(v); if (texto === null) return new Prisma.Decimal(padrao); if (!/^-?\d+(?:\.\d+)?$/u.test(texto)) throw new ErroBi("Há valores comerciais pendentes de conferência na fonte.", 503); return new Prisma.Decimal(texto); };
 const objetos = (v: unknown) => Array.isArray(v) ? v.map(objetoBi) : [];
@@ -32,7 +32,7 @@ async function carregarFontes(filtros: FiltrosBi, permissoes: PermissoesBi) {
     const resultado: PedidoFonteBi[] = []; let cursor = "";
     for (;;) {
       const lote = await tx.$queryRaw<FonteSql[]>`
-        SELECT p.id,p.numero,p.status,p.origem,p."referenciaOrigem",p."referenciaEstabelecimento",p."referenciaPedido",
+        SELECT p.id,p.numero,p."numeroCanal",p.status,p.origem,p."referenciaOrigem",p."referenciaEstabelecimento",p."referenciaPedido",
           p."dataCompra",p."createdAt",p."entregueEm",p."updatedAt",h."updatedAt" AS "fonteAtualizadaEm",c.id AS "clienteId",
           GREATEST(p."updatedAt",h."updatedAt",c."updatedAt",
             (SELECT max(t."updatedAt") FROM "TratamentoFinanceiroPedido" t WHERE t."pedidoId"=p.id AND t."reduzVenda"),
@@ -104,7 +104,7 @@ async function carregarFontes(filtros: FiltrosBi, permissoes: PermissoesBi) {
         const descontos = descontoFonte === null ? null : decimal(descontoFonte).toFixed(2);
         const totalOriginalHistorico = historico ? str(totais.total_original) || null : null;
         const atualizado = [p.updatedAt, p.fonteAtualizadaEm, p.atualizadoComercialEm].filter((d): d is Date => d instanceof Date).sort((a, b) => a.getTime() - b.getTime()).at(-1)!;
-        resultado.push({ id: p.id, numero: p.referenciaPedido ?? String(p.numero), status: p.status, origem: historico ? "historico" : "nativo", identidade: p.referenciaOrigem && p.referenciaEstabelecimento && p.referenciaPedido ? JSON.stringify([p.referenciaOrigem, p.referenciaEstabelecimento, p.referenciaPedido]) : null,
+        resultado.push({ id: p.id, numero: p.numeroCanal ?? p.referenciaPedido ?? String(p.numero), status: p.status, origem: historico ? "historico" : "nativo", identidade: p.referenciaOrigem && p.referenciaEstabelecimento && p.referenciaPedido ? JSON.stringify([p.referenciaOrigem, p.referenciaEstabelecimento, p.referenciaPedido]) : null,
           data: dataCompraCivil(p.dataCompra) ?? diaNoFuso(p.createdAt, "America/Sao_Paulo"), dataEntrega: p.entregueEm ? diaNoFuso(p.entregueEm, "America/Sao_Paulo") : null, atualizadoEm: atualizado.toISOString(), clienteId: p.clienteId, clienteNome: p.clienteNome, clienteIdentificavel, clienteTipo, descontos, totalOriginalHistorico: totalOriginalHistorico === null ? null : decimal(totalOriginalHistorico).toFixed(2),
           canalId: p.canalId, canalNome: p.canalNomeSnapshot, ...geografia,
           itens, receita: receita.toFixed(2), naoDetalhado: receita.minus(receitaItens).toFixed(2), reducaoSemComponente: reducaoSemComponente.toFixed(2), frete: retiradaHistorica || historico && freteOriginal.lt(0) ? "0.00" : freteOriginal.toFixed(2), ajusteFrete: historico && freteOriginal.lt(0) ? freteOriginal.toFixed(2) : "0.00", freteOriginalRetirada: retiradaHistorica ? freteOriginal.toFixed(2) : undefined, ajusteComercial: historico ? decimal(totais.diferenca_total_apos_nao_detalhado).toFixed(2) : "0.00", custoEntrega: p.custoEntrega, statusHistorico: str(h.status), fonteHistorica: !!p.historico, teste: p.teste });

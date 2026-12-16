@@ -16,6 +16,8 @@ import { useRouter } from "next/navigation";
 import { FileText, MoreHorizontal, Plus, Store, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { SelecaoCanalVenda } from "@/components/canais-venda";
+import { CampoNumeroCanal } from "@/components/campo-numero-canal";
+import { numeroPedido, pendenciaNumeroCanal } from "@/lib/vendas/numero-canal";
 import { PagamentoPedidoForm } from "./pagamento-pedido-form";
 import { PrecoItemPedido } from "./preco-item-pedido";
 import { QuantidadeEscolha } from "@/components/quantidade-escolha";
@@ -71,7 +73,7 @@ export type Financeiro = { elegivelCancelamento?: string; recebido: string; entr
 export type Detalhe = {
   entregaSnapshot?: Parameters<typeof FretePedido>[0]["snapshot"]; custoEntregaEstimado?: string | null; custoEntregaEfetivo?: string | null; prestadorEntregaId?: string | null;
   modoFinanceiro?: string; versaoFinanceiro?: number; fusoHorario?: string; origem?: string; dataCompra?: string | null; referenciaOrigem?: string | null; referenciaEstabelecimento?: string | null; referenciaPedido?: string | null;
-  id: string; numero: number; versao: number; status: string; statusOperacional?: string; clienteId: string | null; canalId: string | null;
+  id: string; numero: number; numeroCanal?: string | null; versao: number; status: string; statusOperacional?: string; clienteId: string | null; canalId: string | null;
   canalNomeSnapshot: string | null; compradorSnapshot: { nome: string; documento?: string | null } | null;
   atendimento: PedidoEntrada["atendimento"]; prazo: PedidoEntrada["prazo"]; previsaoData: string | null; previsaoJanela: string | null;
   destinatarioSnapshot: PedidoEntrada["destinatario"]; enderecoSnapshot: PedidoEntrada["endereco"]; cobrancaSnapshot?: PedidoEntrada["cobranca"] & { enderecos?: NonNullable<PedidoEntrada["enderecosCobranca"]>; selecionado?: number };
@@ -246,7 +248,8 @@ export function EditorPedido({ dados, pedido: bruto, capacidades, dataInicial, e
     return normalizar([opcao.label, ...opcao.emails].filter(Boolean).join(" ")).includes(normalizar(consulta))
       || Boolean(documento && /^\d+$/.test(documento) && opcao.documentos.some(valor => valor.replace(/\D/g, "").includes(documento)));
   }
-  const pedidoLabel = numero ? `Pedido #${numero}` : "Novo pedido";
+  const canalEscolhido = dados.canais.find(c => c.id === d.canalId)?.nome;
+  const pedidoLabel = numero ? `Pedido #${numeroPedido({ numero, numeroCanal: pedido?.numeroCanal })}` : "Novo pedido";
   function campo<K extends keyof PedidoEntrada>(nome: K, valor: PedidoEntrada[K]) {
     marcarAlterado?.(); setComercialAlterado(true);
     if ((nome === "destinatario" || nome === "endereco") && entregaCadastroSelecionada !== null && (d.clienteId ? editarCadastroCliente : capacidades.criarCliente)) {
@@ -266,6 +269,8 @@ export function EditorPedido({ dados, pedido: bruto, capacidades, dataInicial, e
         ? { ...atual.entrega, recibo: "", excecaoCobertura: false, motivoCobertura: "" }
         : null;
       const novo = { ...atual, [nome]: valor, ...(invalidaFrete ? { entrega, ...(retirada ? { frete: "0.00" } : {}) } : {}) };
+      // Cada canal tem numeração própria: o número anterior não vale para o novo canal.
+      if (nome === "canalId" && valor !== atual.canalId) delete novo.numeroCanal;
       if (nome === "dataCompra" && valor === undefined) delete novo.dataCompra;
       return novo;
     });
@@ -304,6 +309,12 @@ export function EditorPedido({ dados, pedido: bruto, capacidades, dataInicial, e
   }
   function validarConfirmacao() {
     if (clienteForm.tipoEscolhido === false && !d.clienteId) { apontarPendencia("Escolha o tipo de cliente para preencher as informações gerais.", '[data-pedido-campo="cliente"] [aria-label="Tipo de cliente"]'); return false; }
+    const apontarNumero = (obrigatorio: boolean) => {
+      const falta = d.canalId ? pendenciaNumeroCanal(canalEscolhido, d.numeroCanal, obrigatorio) : null;
+      if (falta) apontarPendencia(falta, '[data-pedido-campo="canal"] [aria-label="Número do pedido"]');
+      return !!falta;
+    };
+    if (apontarNumero(false)) return false;
     const nativo = Array.from(formularioPedido.current?.querySelectorAll<HTMLInputElement>("input,select,textarea") ?? []).find(campo => campo.willValidate && !campo.validity.valid);
     if (nativo) { apontarPendencia(`Confira o campo ${nativo.getAttribute("aria-label") ?? nativo.closest("label")?.firstChild?.textContent ?? "destacado"}.`); return false; }
     if (!d.clienteId && !capacidades.criarCliente) { apontarPendencia("Selecione um cliente.", '[data-pedido-campo="cliente"] [aria-label="Cliente"]'); return false; }
@@ -315,6 +326,7 @@ export function EditorPedido({ dados, pedido: bruto, capacidades, dataInicial, e
     }
     if (d.prazo === "AGENDADO" && !d.previsaoJanela) { apontarPendencia(d.atendimento === "RETIRADA" ? "Escolha o horário de retirada." : "Escolha o horário de entrega.", '[data-pedido-campo="entrega"] [data-horario-entrega]'); return false; }
     if (!d.canalId) { apontarPendencia("Escolha o canal de venda.", '[data-pedido-campo="canal"]'); return false; }
+    if (apontarNumero(true)) return false;
     const falta = pendenciaItensPedido(d, dados.catalogo);
     if (falta) { apontarPendencia(falta.mensagem, falta.seletor); return false; }
     const vencimento = d.pagamentoInformado?.vencimentos.findIndex(v => !v);
@@ -535,7 +547,7 @@ export function EditorPedido({ dados, pedido: bruto, capacidades, dataInicial, e
       {removendoEntrega && <ConfirmarRemocaoEndereco nome={`Entrega ${(entregaCadastroSelecionada ?? 0) + 1}`} descricao="Este endereço de entrega deixará de aparecer no cadastro." confirmar={removerEntrega} fechar={() => setRemovendoEntrega(false)} />}
       </section>
       <section className="space-y-3"><h2 className="text-title">Pedido</h2><div className="space-y-3 rounded-2xl border bg-card p-4">
-        <div data-pedido-campo="canal" data-erro-container className="space-y-2"><p className="text-sm font-medium">Canal</p><SelecaoCanalVenda canais={dados.canais} valor={d.canalId} alterar={v => campo("canalId", v)} /></div>
+        <div data-pedido-campo="canal" data-erro-container className="space-y-2"><p className="text-sm font-medium">Canal</p><SelecaoCanalVenda canais={dados.canais} valor={d.canalId} alterar={v => campo("canalId", v)} /><CampoNumeroCanal canal={canalEscolhido} valor={d.numeroCanal ?? ""} alterar={v => campo("numeroCanal", v || null)} /></div>
         {!d.itens.length && <p className="text-sm text-muted-foreground">Adicione um produto para confirmar o pedido. O rascunho pode ser salvo incompleto.</p>}
         {editavel && <Button data-pedido-campo="adicionar-produto" type="button" variant="outline" size="sm" onClick={() => campo("itens", [{ produtoId: "", quantidade: "1", observacoes: "", escolhas: {}, precoManual: null }, ...d.itens])}><Plus className="size-4" />Adicionar produto</Button>}
         {d.itens.map((registro, n) => {

@@ -1,5 +1,23 @@
 # Vendas
 
+## Número do pedido por canal — 15/12/2026
+
+O pedido mostra o número do canal de venda (`PedidoVenda.numeroCanal`): Site com 5 dígitos,
+iFood com 4 dígitos e Giuliana Flores, abreviada para GFL, com 1 letra e 3 dígitos.
+`src/lib/vendas/numero-canal.ts` concentra formatos, digitação, pendências e exibição
+(`numeroPedido`); `CampoNumeroCanal` aparece no pedido depois da escolha do canal e é limpo
+quando o canal muda.
+
+- O orçamento pode ser salvo sem o número; confirmar nesses três canais exige o formato
+  correto, conferido novamente no servidor contra o canal salvo. O banco tem um CHECK.
+- Outros canais não mostram o campo e continuam com o número interno. Pedidos anteriores
+  ficam nulos, sem backfill, e também exibem o interno até alguém informar o número no
+  detalhe (Editar número do pedido, com motivo, versão e histórico).
+- Não há unicidade: iFood e GFL reutilizam números. A identidade continua no `id` e o
+  número interno `numero` segue único e é o enviado ao fiscal.
+- Pedidos recebidos pela integração iFood usam o `displayId` quando ele tem 4 dígitos.
+- No quadro do Gestor, a tag do canal fica ao lado do número. A busca aceita os dois números.
+
 ## Ficha fiscal completa no cadastro do complemento — 15/12/2026
 
 A aba Fiscal de `catalogo/editor-complemento.tsx` mostra a ficha fiscal versionada
@@ -79,7 +97,7 @@ O resumo comercial A4 conserva a marca oficial, sem slogan no cabeçalho ou roda
 ## Apresentação dos canais no Dashboard — 17/10/2026
 
 `src/lib/vendas/canais-apresentacao.ts` reúne os aliases exatos antes internos ao
-selo `TagCanalVenda`. O selo e as opções do BI mostram Site, iFood e GF, preservando
+selo `TagCanalVenda`. O selo e as opções do BI mostram Site, iFood e GFL, preservando
 os IDs de CanalVenda e nomes desconhecidos. Não classifica por substring, não une
 canais e não infere canal comercial da origem de importação. O cadastro conserva
 a grafia original; a consulta usa a mesma lista e ordem do lançamento de Pedidos.
@@ -620,7 +638,7 @@ para Quadros/Calendário/Lista. A busca e o canal compartilham URL/paginação; 
 permanece aberto após selecionar, sem Aplicar/Limpar. A cor muda só no gatilho do modo.
 Cartões resumem cliente, canal, detalhe/impressão e Para: destinatário; esconder
 itens não modifica snapshots, detalhe ou impressão. TagCanalVenda identifica
-Site/iFood/GF (Giuliana Flores) por aliases explícitos, sem inferir status.
+Site/iFood/GFL (Giuliana Flores) por aliases explícitos, sem inferir status.
 Contratos e exceção DS-PED-COMPACTO-01 na [Central](../design-system/padroes.md),
 com referências Em revisão. Sem alteração dos serviços, cálculos ou permissões.
 

@@ -27,7 +27,7 @@ export function dadosResumoPedido(pedido: Record<string, unknown>): DadosResumoP
   const itens = Array.isArray(pedido.itensDetalhes) ? pedido.itensDetalhes : lista(pedido.itens);
   const formas: Record<string, string> = { PIX: "Pix", BOLETO: "Boleto", CARTAO_CREDITO: "Cartão de crédito", CARTAO_DEBITO: "Cartão de débito" };
   return {
-    numero: texto(pedido.numero), versao: texto(pedido.versao), status: texto(pedido.status), criadoEm: texto(pedido.createdAt ?? pedido.criadoEm), fusoHorario: texto(pedido.fusoHorario) || "America/Sao_Paulo",
+    numero: texto(pedido.numeroCanal) || texto(pedido.numero), versao: texto(pedido.versao), status: texto(pedido.status), criadoEm: texto(pedido.createdAt ?? pedido.criadoEm), fusoHorario: texto(pedido.fusoHorario) || "America/Sao_Paulo",
     referencia: texto(pedido.referenciaPedido),
     cliente: { nome: texto(comprador.nome ?? pedido.cliente), empresa: identificacaoCobranca ? "" : texto(comprador.razaoSocial), tipo: texto(comprador.tipo), documento: identificacaoCobranca ? "" : texto(comprador.documento), contato: texto(comprador.contato), telefone: exibirTelefone(texto(comprador.telefone)), email: texto(comprador.email) },
     atendimento: texto(pedido.atendimento), data: texto(pedido.previsaoData).slice(0, 10), horario: texto(pedido.previsaoJanela), destinatario: texto(destinatario.nome), endereco: endereco(pedido.enderecoSnapshot), cobranca: [identificacaoCobranca, endereco(pedido.cobrancaSnapshot)].filter(Boolean).join(" · "),

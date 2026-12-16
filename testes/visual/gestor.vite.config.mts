@@ -6,6 +6,7 @@ export default defineConfig({ root: caminho("./"), publicDir: caminho("../../pub
   return fonte.replace('@import "tailwindcss";', '@import "tailwindcss" source(none);').replace('@import "shadcn/tailwind.css";', '@import "shadcn/tailwind.css";\n@source "../components";\n@source "./(protegido)/vendas";\n@source "../../testes/visual/gestor.tsx";');
 } }], resolve: { alias: [
   { find: /^\.\/resumo-pedido-actions$/, replacement: caminho("./resumo-pedido-acoes.ts") },
+  { find: /^\.\/emissao-actions$/, replacement: caminho("./pedido-fiscal-acoes.ts") },
   { find: /^\.\/gestor-actions$/, replacement: caminho("./gestor-acoes.ts") },
   { find: /^\.\/actions$/, replacement: caminho("./gestor-pedidos-acoes.ts") },
   { find: /^\.\/cadastro-cliente-actions$/, replacement: caminho("./pedidos-acoes.ts") },

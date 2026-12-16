@@ -41,6 +41,8 @@ export type PedidoEntrada = {
   clienteNovo?: ClienteEntrada | null;
   clienteAtualizacao?: AtualizacaoClientePedido | null;
   canalId: string | null;
+  /** Número do pedido no canal de venda; o formato depende do canal e é conferido na gravação. */
+  numeroCanal?: string | null;
   atendimento: "ENTREGA" | "RETIRADA" | null;
   prazo: "IMEDIATO" | "AGENDADO" | null;
   previsaoData: string | null;
@@ -120,6 +122,8 @@ export function validarEntradaPedido(valor: unknown): PedidoEntrada {
   const referenciaEstabelecimento = texto(d.referenciaEstabelecimento, "Estabelecimento externo", 100).trim() || null;
   const referenciaPedido = texto(d.referenciaPedido, "Código externo", 100).trim() || null;
   if ([referenciaOrigem, referenciaEstabelecimento, referenciaPedido].some(Boolean) && ![referenciaOrigem, referenciaEstabelecimento, referenciaPedido].every(Boolean)) throw new ErroPedidoVenda("Preencha origem, estabelecimento e código externo juntos.");
+  const numeroCanal = texto(d.numeroCanal, "Número do pedido no canal", 10).trim().toUpperCase() || null;
+  if (numeroCanal && !/^(?:\d{4,5}|[A-Z]\d{3})$/.test(numeroCanal)) throw new ErroPedidoVenda("Número do pedido no canal inválido. Use 5 dígitos no Site, 4 dígitos no iFood ou 1 letra e 3 dígitos na GFL.");
   const destinatario = d.destinatario == null ? null : objeto(d.destinatario);
   const endereco = d.endereco == null ? null : objeto(d.endereco);
   let cobranca = d.cobranca == null ? null : objeto(d.cobranca);
@@ -158,7 +162,7 @@ export function validarEntradaPedido(valor: unknown): PedidoEntrada {
     entrega: entrega ? { metodo: entrega.metodo as "AUTOMATICO" | "MANUAL", recibo: texto(entrega.recibo, "Referência do cálculo", 12000), motivo: texto(entrega.motivo, "Motivo do frete", 1000), excecaoCobertura: entrega.excecaoCobertura as boolean, motivoCobertura: texto(entrega.motivoCobertura, "Motivo da cobertura excepcional", 1000) } : null,
     ...(Object.hasOwn(d, "veiculoEntregaId") ? { veiculoEntregaId: id(d.veiculoEntregaId, "Veículo de entrega") } : {}),
     referenciaOrigem, referenciaEstabelecimento, referenciaPedido,
-    clienteId: id(d.clienteId, "Cliente"), ...(clienteNovo ? { clienteNovo } : {}), ...(clienteAtualizacao ? { clienteAtualizacao } : {}), canalId: id(d.canalId, "Canal"),
+    clienteId: id(d.clienteId, "Cliente"), ...(clienteNovo ? { clienteNovo } : {}), ...(clienteAtualizacao ? { clienteAtualizacao } : {}), canalId: id(d.canalId, "Canal"), ...(Object.hasOwn(d, "numeroCanal") ? { numeroCanal } : {}),
     atendimento, prazo, previsaoData, previsaoJanela: prazo === "IMEDIATO" ? null : texto(d.previsaoJanela, "Janela prevista", 100) || null,
     destinatario: destinatario ? { nome: texto(destinatario.nome, "Destinatário", 160), primeiroNome: texto(destinatario.primeiroNome, "Nome do destinatário", 80), sobrenome: texto(destinatario.sobrenome, "Sobrenome do destinatário", 80), contato: telefoneDestinatario(destinatario.contato) } : null,
     endereco: endereco ? normalizarEnderecoPedido(endereco) : null,

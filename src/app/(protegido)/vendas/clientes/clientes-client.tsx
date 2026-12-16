@@ -34,7 +34,7 @@ const novo = novoClienteVenda;
 function dataUltimoPedido(valor: string, fusoHorario: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(valor) ? valor.split("-").reverse().join("/") : new Date(valor).toLocaleDateString("pt-BR", { timeZone: fusoHorario });
 }
-type CreditoCliente = { saldo: number; movimentos: { id: string; tipo: string; valor: number; data: string; pedidoNumero: number | null; motivo: string | null; referenciaComunicacao: string | null }[] };
+type CreditoCliente = { saldo: number; movimentos: { id: string; tipo: string; valor: number; data: string; pedidoNumero: number | string | null; motivo: string | null; referenciaComunicacao: string | null }[] };
 
 function ExtratoCreditoCliente({ credito, clienteId, ajustar }: { credito?: CreditoCliente; clienteId: string; ajustar: boolean }) {
   const dinheiro = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

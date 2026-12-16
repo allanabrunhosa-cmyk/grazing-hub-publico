@@ -4,7 +4,7 @@ import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore, u
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowLeft, CalendarDays, Check, CheckCheck, ChefHat, ChevronDown, ClipboardList, CreditCard, FileText, History, Mail, MapPin, MoreHorizontal, Package, Phone, Printer, StickyNote, Truck, UserRound, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, CalendarDays, Check, CheckCheck, ChefHat, ChevronDown, ClipboardList, CreditCard, FileText, Hash, History, Mail, MapPin, MoreHorizontal, Package, Phone, Printer, StickyNote, Truck, UserRound, X, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +19,8 @@ import { HorarioEntregaCampo } from "./horario-entrega-campo";
 import { converterHorariosEntrega } from "@/lib/vendas/pedidos-horarios-dominio";
 import { estadoAnteriorGestor } from "@/lib/vendas/pedidos-operacao-dominio";
 import { exibirTelefone } from "@/lib/vendas/telefone";
+import { formatoNumeroCanal, numeroPedido, pendenciaNumeroCanal } from "@/lib/vendas/numero-canal";
+import { CampoNumeroCanal } from "@/components/campo-numero-canal";
 import type { InformacoesPedidoEntrada } from "@/lib/vendas/pedidos-edicao";
 import type { Dados, Capacidades, Detalhe } from "./editor-pedido";
 import { editarInformacoesPedidoAction } from "./actions";
@@ -40,7 +42,7 @@ export type PedidoDetalhado = Detalhe & { statusOperacional: string; origem?: st
 export const moedaPedido = (v: string | number) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const atividades: Record<string, string> = { CRIADO: "Orçamento criado", RASCUNHO_EDITADO: "Orçamento salvo", CONFIRMADO: "Pedido confirmado", REVISADO: "Pedido revisado", INFORMACOES_ATUALIZADAS: "Informações do pedido atualizadas", CANCELADO: "Pedido cancelado", ENTREGUE: "Pedido entregue", OPERACAO_INICIAR: "Preparo iniciado", OPERACAO_PRONTO: "Pedido pronto", OPERACAO_SAIR: "Pedido em rota", OPERACAO_ENTREGAR: "Entrega registrada", OPERACAO_REAGENDAR: "Entrega reagendada", OPERACAO_VOLTAR: "Etapa anterior restaurada", RECEBIMENTO: "Pagamento recebido", DEVOLUCAO_SOLICITADA: "Devolução solicitada", DEVOLUCAO_PROCESSANDO: "Devolução em processamento", DEVOLUCAO_FALHA: "Falha na devolução", DEVOLUCAO_CONCLUIDA: "Devolução concluída", CREDITO_CONCEDIDO: "Crédito concedido", CREDITO_LIBERADO: "Crédito restaurado", SALDO_CANCELADO: "Cobranças pendentes canceladas" };
 const iconesEtapa: Record<string, LucideIcon> = { PENDENTE: ClipboardList, EM_PREPARO: ChefHat, PRONTO: Package, EM_ENTREGA: Truck, ENTREGUE: CheckCheck };
-type ParteEdicao = "agenda" | "cobranca" | "destinatario";
+type ParteEdicao = "numero" | "agenda" | "cobranca" | "destinatario";
 let agoraDoDetalhe = 0;
 function lerAgoraDoDetalhe() { return agoraDoDetalhe; }
 function lerAgoraDoServidor() { return 0; }
@@ -56,7 +58,7 @@ function cobrancaDoPedido(p: PedidoDetalhado): EnderecoPedidoForm {
   return { ...identidade, ...Object.fromEntries(Object.entries(base).map(([chave, padrao]) => [chave, endereco?.[chave as keyof EnderecoPedidoForm] ?? padrao])) } as EnderecoPedidoForm;
 }
 function informacoesDoPedido(p: PedidoDetalhado) {
-  return { versao: p.versao, data: p.previsaoData?.slice(0, 10) ?? "", janela: p.previsaoJanela ?? "", cobranca: cobrancaDoPedido(p), destinatario: p.destinatarioSnapshot };
+  return { versao: p.versao, numeroCanal: p.numeroCanal ?? "", data: p.previsaoData?.slice(0, 10) ?? "", janela: p.previsaoJanela ?? "", cobranca: cobrancaDoPedido(p), destinatario: p.destinatarioSnapshot };
 }
 function Secao({ titulo, icone: Icone, acao, children }: { titulo: string; icone: LucideIcon; acao?: ReactNode; children: ReactNode }) {
   return <Card size="sm" role="region" aria-label={titulo} className="pedido-detalhe-secao"><CardHeader className="pedido-detalhe-rotulo"><h2><Icone aria-hidden />{titulo}</h2>{acao}</CardHeader><CardContent className="space-y-2">{children}</CardContent></Card>;
@@ -82,10 +84,12 @@ export function DetalhePedido({ pedido: p, dados, capacidades, responsavel, prep
   const [data, setData] = useState(base.data), [janela, setJanela] = useState(base.janela), [motivo, setMotivo] = useState("");
   const [cobranca, setCobranca] = useState(base.cobranca), [consultandoCep, setConsultandoCep] = useState(false), [consultandoCnpj, setConsultandoCnpj] = useState(false);
   const [destinatario, setDestinatario] = useState<DestinatarioClienteForm | null>(base.destinatario);
+  const [numeroCanal, setNumeroCanal] = useState(base.numeroCanal);
+  const mudouNumero = numeroCanal !== base.numeroCanal;
   const mudouAgenda = data !== base.data || janela !== base.janela;
   const mudouCobranca = JSON.stringify(cobranca) !== JSON.stringify(base.cobranca);
   const mudouDestinatario = JSON.stringify(destinatario) !== JSON.stringify(base.destinatario);
-  const alterado = mudouAgenda || mudouCobranca || mudouDestinatario;
+  const alterado = mudouNumero || mudouAgenda || mudouCobranca || mudouDestinatario;
   const marcadoAlterado = popup?.marcarAlterado, marcadoSalvo = popup?.marcarSalvo, bloquearSaida = popup?.bloquearSaida;
   useEffect(() => {
     if (alterado) marcadoAlterado?.("metadados"); else marcadoSalvo?.("metadados");
@@ -98,7 +102,7 @@ export function DetalhePedido({ pedido: p, dados, capacidades, responsavel, prep
   if (!alterado && !editando.length && (aguardandoVersao === null || p.versao >= aguardandoVersao) && (p.versao !== base.versao || aguardandoVersao !== null)) {
     setAguardandoVersao(null);
     const proximaBase = informacoesDoPedido(p);
-    setBase(proximaBase); setData(proximaBase.data); setJanela(proximaBase.janela); setCobranca(proximaBase.cobranca); setDestinatario(proximaBase.destinatario);
+    setBase(proximaBase); setNumeroCanal(proximaBase.numeroCanal); setData(proximaBase.data); setJanela(proximaBase.janela); setCobranca(proximaBase.cobranca); setDestinatario(proximaBase.destinatario);
   }
   const ativo = p.status === "CONFIRMADO", podeEditar = capacidades.revisar && p.origem !== "IFOOD";
   const proxima = ({ PENDENTE: "Iniciar preparo", EM_PREPARO: "Marcar como pronto", PRONTO: p.atendimento === "RETIRADA" ? "Registrar retirada" : "Sair para entrega", EM_ENTREGA: "Marcar como entregue" } as Record<string, string>)[p.statusOperacional];
@@ -113,7 +117,8 @@ export function DetalhePedido({ pedido: p, dados, capacidades, responsavel, prep
   const motivoBloqueioCancelamento = p.statusOperacional === "ENTREGUE" ? "Pedido entregue. O cancelamento não está disponível nesta etapa." : alterado ? "Salve as alterações antes de cancelar o pedido." : bloqueado || aguardandoVersao !== null && p.versao < aguardandoVersao ? "Aguarde a atualização do pedido para cancelar." : "";
   const agendaInvalida = mudouAgenda && (!data || !janela.trim());
   const destinatarioInvalido = mudouDestinatario && p.atendimento === "ENTREGA" && !destinatario?.nome.trim();
-  const requisitosSalvar = [agendaInvalida ? "Escolha a data e o horário de entrega." : "", destinatarioInvalido ? "Informe o nome do destinatário." : "", alterado && !motivo.trim() ? "Informe o motivo da alteração para salvar." : ""].filter(Boolean).join(" ");
+  const numeroInvalido = mudouNumero ? pendenciaNumeroCanal(p.canalNomeSnapshot, numeroCanal, true) : null;
+  const requisitosSalvar = [numeroInvalido ?? "", agendaInvalida ? "Escolha a data e o horário de entrega." : "", destinatarioInvalido ? "Informe o nome do destinatário." : "", alterado && !motivo.trim() ? "Informe o motivo da alteração para salvar." : ""].filter(Boolean).join(" ");
   function mudarCancelamento(aberto: boolean) {
     setCancelamentoAberto(aberto);
     if (!aberto && abrirCancelamentoInicial) {
@@ -142,11 +147,11 @@ export function DetalhePedido({ pedido: p, dados, capacidades, responsavel, prep
     });
   }
   function salvarInformacoes() {
-    if (trava.current || bloqueado || !podeEditar || !alterado || !motivo.trim() || agendaInvalida || destinatarioInvalido) return;
-    const partesAlteradas: Record<ParteEdicao, boolean> = { agenda: mudouAgenda, cobranca: mudouCobranca, destinatario: mudouDestinatario };
+    if (trava.current || bloqueado || !podeEditar || !alterado || !motivo.trim() || numeroInvalido || agendaInvalida || destinatarioInvalido) return;
+    const partesAlteradas: Record<ParteEdicao, boolean> = { numero: mudouNumero, agenda: mudouAgenda, cobranca: mudouCobranca, destinatario: mudouDestinatario };
     const formularioInvalido = (Object.keys(partesAlteradas) as ParteEdicao[]).find(parte => partesAlteradas[parte] && formularios.current[parte] && !formularios.current[parte]!.reportValidity());
     if (formularioInvalido) { setMensagem("Confira os campos obrigatórios das informações que foram alteradas."); return; }
-    const entrada: InformacoesPedidoEntrada = { ...(mudouAgenda ? { previsaoData: data, previsaoJanela: janela } : {}), ...(mudouCobranca ? { cobranca } : {}), ...(mudouDestinatario ? { destinatario } : {}), motivo };
+    const entrada: InformacoesPedidoEntrada = { ...(mudouNumero ? { numeroCanal } : {}), ...(mudouAgenda ? { previsaoData: data, previsaoJanela: janela } : {}), ...(mudouCobranca ? { cobranca } : {}), ...(mudouDestinatario ? { destinatario } : {}), motivo };
     const assinatura = JSON.stringify({ versao: base.versao, entrada });
     trava.current = true;
     bloquearSaida?.("metadados", true);
@@ -157,7 +162,7 @@ export function DetalhePedido({ pedido: p, dados, capacidades, responsavel, prep
         delete chaves.current[assinatura];
         const versaoSalva = r.versao ?? base.versao + 1;
         setAguardandoVersao(versaoSalva);
-        setBase({ versao: versaoSalva, data, janela, cobranca, destinatario }); setEditando([]); setMotivo(""); marcadoSalvo?.("metadados");
+        setBase({ versao: versaoSalva, numeroCanal, data, janela, cobranca, destinatario }); setEditando([]); setMotivo(""); marcadoSalvo?.("metadados");
         setMensagem("Alterações salvas."); router.refresh();
       } catch { setMensagem("Resultado não confirmado. Seu preenchimento foi mantido; confira o pedido antes de repetir."); }
       finally { trava.current = false; bloquearSaida?.("metadados", false); }
@@ -175,6 +180,7 @@ export function DetalhePedido({ pedido: p, dados, capacidades, responsavel, prep
         </DropdownMenuContent>
       </DropdownMenu></GrupoAcoes></div></div>
     <div className="pedido-detalhe-secoes">
+      {formatoNumeroCanal(p.canalNomeSnapshot) && <Secao titulo="Número do pedido" icone={Hash} acao={acaoEditar("numero", "número do pedido")}><p className="font-semibold tabular-nums">#{numeroPedido(p)}</p>{!p.numeroCanal && <p className="pedido-detalhe-secundario">Número interno. O número do canal ainda não foi informado.</p>}{editando.includes("numero") && <form ref={formulario => { formularios.current.numero = formulario; }} className="pedido-detalhe-formulario" onSubmit={e => { e.preventDefault(); salvarInformacoes(); }}><CampoNumeroCanal canal={p.canalNomeSnapshot} valor={numeroCanal} alterar={setNumeroCanal} disabled={bloqueado} /></form>}</Secao>}
       <Secao titulo="Cliente" icone={UserRound}><div className="space-y-0.5"><p className="font-semibold">{p.compradorSnapshot?.nome ?? "Cliente não informado"}</p>{(p.compradorSnapshot?.telefone || p.compradorSnapshot?.email) && <div className="pedido-detalhe-contatos">{p.compradorSnapshot.telefone && <span><Phone aria-hidden="true" />{exibirTelefone(p.compradorSnapshot.telefone)}</span>}{p.compradorSnapshot.email && <span><Mail aria-hidden="true" />{p.compradorSnapshot.email}</span>}</div>}{p.referenciaPedido && <p className="pedido-detalhe-secundario">Referência: {p.referenciaPedido}</p>}</div><details className="pedido-detalhe-cobranca" open={editando.includes("cobranca") || undefined}><summary className="text-muted-foreground">Cobrança / faturamento</summary><div className="mt-2 space-y-2">{!cobranca.tipo && p.compradorSnapshot?.documento && <p className="pedido-detalhe-secundario">{p.compradorSnapshot.documento}</p>}{cobranca.tipo && <div><p className="font-medium">{cobranca.tipo === "PJ" ? cobranca.razaoSocial : cobranca.nomeCompleto}</p><p className="pedido-detalhe-secundario">{cobranca.tipo === "PJ" ? "CNPJ" : "CPF"}: {cobranca.documento || "Não informado"}</p>{cobranca.tipo === "PJ" && <p className="pedido-detalhe-secundario">Inscrição Estadual: {cobranca.inscricaoEstadual || "Não informado"} · Inscrição Municipal: {cobranca.inscricaoMunicipal || "Não informado"}</p>}</div>}<div className="flex items-start justify-between gap-2"><Endereco endereco={cobranca} vazio="Endereço de cobrança não informado" />{acaoEditar("cobranca", "endereço de cobrança")}</div>{editando.includes("cobranca") && <form ref={formulario => { formularios.current.cobranca = formulario; }} className="pedido-detalhe-formulario" onSubmit={e => { e.preventDefault(); salvarInformacoes(); }}><fieldset disabled={bloqueado} className="pedido-detalhe-endereco-campos"><IdentidadeCobrancaForm somenteLeitura={p.cobrancaSnapshot?.selecionado === 0} valor={cobranca} alterar={setCobranca} obrigatorio={!!cobranca.tipo} consultarCnpj={buscarCnpjPedidoAction} aoConsultar={setConsultandoCnpj} /><CamposEnderecoPedido valor={cobranca} alterar={setCobranca} obrigatorio onConsultandoCepChange={setConsultandoCep} /></fieldset></form>}<p className="pedido-detalhe-regra">Para alterar itens, quantidades, composição, valores ou endereço de entrega, cancele o pedido e crie um novo. Data, horário, destinatário e cobrança podem ser atualizados aqui.</p></div></details></Secao>
       <Secao titulo="Frete e entrega" icone={MapPin} acao={p.atendimento === "ENTREGA" ? acaoEditar("destinatario", "destinatário") : undefined}>
         <div className="pedido-detalhe-entrega-resumo">
@@ -195,7 +201,7 @@ export function DetalhePedido({ pedido: p, dados, capacidades, responsavel, prep
       {fiscal && <EmitirNotaPedido pedidoId={p.id} numeroPedido={p.numero} versao={p.versao} confirmado={p.status === "CONFIRMADO"} modeloSugerido={65} fiscal={fiscal} />}
       <Card size="sm" className="pedido-detalhe-secao"><CardContent><details className="group pedido-detalhe-historico"><summary><History aria-hidden className="text-primary" />Histórico do pedido <span className="text-muted-foreground">({historico.length})</span><ChevronDown aria-hidden className="group-open:rotate-180" /></summary><ol className="mt-2 divide-y">{historico.map(h => <li key={h.id} className="space-y-1 py-2"><p className="font-medium">{atividades[h.tipo] ?? (h.tipo.startsWith("OPERACAO_") ? "Atendimento atualizado" : h.tipo.replaceAll("_", " ").toLocaleLowerCase("pt-BR"))}</p><p className="text-xs text-muted-foreground">{h.usuarioNome} · {new Date(h.createdAt).toLocaleString("pt-BR", { timeZone: p.fusoHorario })}</p>{h.motivo && <p>{h.motivo}</p>}</li>)}</ol></details></CardContent></Card>
     </div>
-    {(mensagem || alterado || editando.length > 0) && <div className="pedido-detalhe-rodape">{mensagem && <p role="status" className="text-xs">{mensagem}</p>}{alterado && <Label className="pedido-detalhe-motivo">Motivo<Textarea required value={motivo} maxLength={1000} rows={2} onChange={e => setMotivo(e.target.value)} placeholder="Descreva a alteração para o histórico" disabled={bloqueado} /></Label>}{requisitosSalvar && <p id={avisoSalvarId} role="status" className="text-xs text-muted-foreground">{requisitosSalvar}</p>}{podeEditar && (alterado || editando.length > 0) && <div className="pedido-detalhe-rodape-acoes"><Button type="button" aria-describedby={requisitosSalvar ? avisoSalvarId : undefined} onClick={salvarInformacoes} disabled={bloqueado || !alterado || !motivo.trim() || agendaInvalida || destinatarioInvalido}><Check aria-hidden />{ocupado ? "Salvando…" : "Salvar alterações"}</Button></div>}</div>}
+    {(mensagem || alterado || editando.length > 0) && <div className="pedido-detalhe-rodape">{mensagem && <p role="status" className="text-xs">{mensagem}</p>}{alterado && <Label className="pedido-detalhe-motivo">Motivo<Textarea required value={motivo} maxLength={1000} rows={2} onChange={e => setMotivo(e.target.value)} placeholder="Descreva a alteração para o histórico" disabled={bloqueado} /></Label>}{requisitosSalvar && <p id={avisoSalvarId} role="status" className="text-xs text-muted-foreground">{requisitosSalvar}</p>}{podeEditar && (alterado || editando.length > 0) && <div className="pedido-detalhe-rodape-acoes"><Button type="button" aria-describedby={requisitosSalvar ? avisoSalvarId : undefined} onClick={salvarInformacoes} disabled={bloqueado || !alterado || !motivo.trim() || !!numeroInvalido || agendaInvalida || destinatarioInvalido}><Check aria-hidden />{ocupado ? "Salvando…" : "Salvar alterações"}</Button></div>}</div>}
     <CancelamentoPedido pedido={p} dados={dados} capacidades={capacidades} responsavel={responsavel} aberto={cancelamentoAberto} aoMudarAberto={mudarCancelamento} mostrarGatilho={false} />
     {resumoAberto && <ResumoPedido pedido={p} fechar={() => setResumoAberto(false)} />}
   </div>;
