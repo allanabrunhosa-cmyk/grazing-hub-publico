@@ -584,7 +584,8 @@ demonstrados sem operações reais em DemonstracaoPadrao (operacional-compacto).
 - TagCanalVenda identifica origem comercial, sem semântica de processo: Site
   azul, iFood vermelho e GFL preto com letra branca (Giuliana Flores). Usa fundo
   cheio com os mesmos tokens `--ds-canal-*` da seleção de canal no pedido; o GFL tem
-  contorno no tema escuro. Não deduz status dessas cores.
+  contorno no tema escuro. O texto aparece em caixa alta e centralizado pelo Badge; não
+  trocar o display da tag por tela. Não deduz status dessas cores.
   Correspondência exata após caixa/acentos/espaços: site; ifood/i food/i-food;
   gf/gfl/g f/g.f./giuliana flores/giulianaflores. Conhecidos usam Site/iFood/GFL, title
   preserva o nome original; desconhecidos mantêm o nome e ficam neutros. Ausência
