@@ -1,4 +1,4 @@
-import { prepararSqlMigrationFiscal } from "../../scripts/lib/reconciliacao-migrations-fiscais.mjs";
+import { prepararMigrationHubIsolada, limparIntegracaoHubIsolada } from "../login/migrations-hub-isoladas";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Client } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -35,7 +35,7 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Data da compra em Post
       if (pasta.name === "20261020220000_pedidos_data_compra") {
         await banco.query(`INSERT INTO "Usuario" (id,nome,email,"senhaHash","updatedAt") VALUES ('autor-data-legado','Pessoa sintética','data-legado@example.invalid','inutil',now()); INSERT INTO "PedidoVenda" (id,"chaveCriacao","hashCriacao","criadoPorId",status,"createdAt","updatedAt","confirmadoEm",total) VALUES ('pedido-data-legado','data-legado','hash','autor-data-legado','CONFIRMADO','2025-01-02 02:30:00','2025-01-02 02:30:00','2025-01-02 02:30:00',19.90)`);
       }
-      await banco.query(prepararSqlMigrationFiscal(pasta.name, await readFile(`prisma/migrations/${pasta.name}/migration.sql`, "utf8")));
+      await banco.query(await prepararMigrationHubIsolada(banco, schema, pasta.name, await readFile(`prisma/migrations/${pasta.name}/migration.sql`, "utf8")));
     }
     sim.prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url.toString(), options: `-c search_path=${schema}` }, { schema }) });
     expect(await sim.prisma.$queryRaw`SELECT current_schema() AS schema`).toEqual([{ schema }]);
@@ -50,6 +50,7 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Data da compra em Post
   }, 120000);
   afterAll(async () => {
     vi.useRealTimers(); await sim.prisma?.$disconnect(); if (!banco) return;
+    await limparIntegracaoHubIsolada(banco, schema);
     if (criado && /^teste_data_compra_[a-f0-9]{32}$/.test(schema)) await banco.query(`DROP SCHEMA "${schema}" CASCADE`);
     await banco.end();
   });

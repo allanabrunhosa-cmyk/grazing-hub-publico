@@ -617,7 +617,7 @@ Veículo e frete usam `EscolhaEntrega`/`CampoEntrega`, `Select`, `CurrencyInput`
 nova primitiva ou token; composição no padrão existente, **Em revisão** visual.
 SelecaoCanalVenda usa Button sm, seleção única aria-pressed e tokens tipados
 cor.canal.site/ifood/gf/texto; demo canais-venda no catálogo, Em revisão visual.
-Cores informadas pelo usuário: Site azul, iFood vermelho, GFL roxo; os demais canais
+Cores informadas pelo usuário: Site azul, iFood vermelho, GFL preto com letra branca; os demais canais
 usam seleção primária padrão. A referência não altera contratos comerciais.
 
 ## Controles do Gestor compacto — 01/10/2026, Em revisão visual

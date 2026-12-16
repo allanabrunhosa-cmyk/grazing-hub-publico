@@ -9,6 +9,7 @@ describe("apresentação oficial dos canais", () => {
     expect(apresentacaoCanalVenda(origem)).toMatchObject({ nome, conhecido });
     render(<TagCanalVenda canal={origem} />);
     expect(screen.getByText(nome).closest('[data-canal]')?.getAttribute("data-canal")).toBe(conhecido);
+    expect(screen.getByText(nome).closest("[data-canal]")?.className).toContain(`bg-[var(--ds-canal-${conhecido})] text-[var(--ds-canal-texto)]`);
   });
   it("preserva nomes desconhecidos e não classifica por semelhança", () => {
     expect(apresentacaoCanalVenda("Site parceiro")).toMatchObject({ nome: "Site parceiro", conhecido: undefined });

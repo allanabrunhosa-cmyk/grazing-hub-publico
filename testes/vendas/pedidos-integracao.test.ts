@@ -1137,7 +1137,7 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Pedidos M1 no PostgreS
     expect(await sim.prisma.reservaPedido.count({ where: { item: { pedidoId: r.id } } })).toBe(0);
   });
 
-  it("estoque do Gestor inicia OFF e somente ADMIN real salva local/política com versão, auditoria e idempotência", async () => {
+  it("estoque do Gestor inicia OFF e somente quem tem a permissão vigente salva local/política com versão, auditoria e idempotência", async () => {
     const anterior = await sim.prisma.configuracaoLoja.findUniqueOrThrow({ where: { id: "singleton" } });
     const local = await sim.prisma.localEstoque.create({ data: { nome: "Local explícito da configuração fictícia" } });
     const fora = await sim.prisma.localEstoque.create({ data: { nome: "Local fora do escopo fictício" } });
@@ -1147,7 +1147,7 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Pedidos M1 no PostgreS
     try {
       await sim.prisma.configuracaoLoja.update({ where: { id: "singleton" }, data: { pedidosLiberacao: { ativa: true, locais: [local.id], outraPolitica: { preservar: "literal" } } } });
       expect(await consultarMovimentacaoEstoqueGestorPedidos(forjada)).toEqual({ movimentarEstoque: false, versao: 0, podeAlterar: false, localMovimentarEstoqueId: null, locais: [{ id: local.id, nome: local.nome }] });
-      await expect(salvarMovimentacaoEstoqueGestorPedidos(true, 0, chave(), forjada, local.id)).rejects.toThrow("administrador");
+      await expect(salvarMovimentacaoEstoqueGestorPedidos(true, 0, chave(), forjada, local.id)).rejects.toThrow("exige a permissão Pedidos › Configurar movimentação de estoque");
       await expect(salvarMovimentacaoEstoqueGestorPedidos(true, 0, chave(), sessao)).rejects.toThrow("Escolha um local");
       await expect(salvarMovimentacaoEstoqueGestorPedidos(true, 0, chave(), sessao, fora.id)).rejects.toThrow("autorizado");
       const k = chave();

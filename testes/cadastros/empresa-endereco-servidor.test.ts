@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const controles = vi.hoisted(() => ({ permissao: vi.fn(), sessao: vi.fn(), autor: vi.fn(), historico: vi.fn(), upsert: vi.fn(), lock: vi.fn(), antes: vi.fn(), revalidar: vi.fn() }));
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/permissoes/servidor", () => ({ exigirPermissao: controles.permissao }));
 vi.mock("@/lib/session", () => ({ getSession: controles.sessao }));
 vi.mock("next/cache", () => ({ revalidatePath: controles.revalidar }));
