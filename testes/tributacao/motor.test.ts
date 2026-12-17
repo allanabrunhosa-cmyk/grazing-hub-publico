@@ -174,6 +174,18 @@ describe("motor tributário com catálogo e regras exclusivamente sintéticos", 
     expect(r.apto).toBe(false); expect(r.pendencias.join(" ")).toContain("gratuidade não comprova"); expect(r.linhas).toHaveLength(1); expect(r.totalMercadorias).toBe("100.00");
     expect(calcularTributacao(contexto, [item({ escolhas: [{ ...escolha, produtoId: null, nome: "Ausência de ingrediente sintética" }] })], base()).apto).toBe(true);
   });
+  it("sabor de Composição ou Opção sem acréscimo integra o produto sem tratamento próprio; cobrança e adicional continuam bloqueando", () => {
+    const sabor = { opcaoId: "sabor-novo", grupoId: "sabores", produtoId: "garrafa", nome: "Sabor sintético", quantidade: "1", valor: "0.00" };
+    for (const grupoTipo of ["COMPOSICAO", "OPCAO"]) {
+      const r = calcularTributacao(contexto, [item({ escolhas: [{ ...sabor, grupoTipo }] })], base());
+      expect(r.pendencias).toEqual([]); expect(r.apto).toBe(true); expect(r.linhas).toHaveLength(1); expect(r.linhas[0].ncm).toBe("19059090"); expect(r.totalMercadorias).toBe("100.00");
+      expect(r.linhas[0].justificativas.join(" ")).toContain("escolha interna sem acréscimo");
+      expect(calcularTributacao(contexto, [item({ total: "110.00", escolhas: [{ ...sabor, grupoTipo, valor: "10.00" }] })], base()).apto).toBe(false);
+    }
+    for (const grupoTipo of ["COMPLEMENTAR", "EXTRAS", null, undefined]) expect(calcularTributacao(contexto, [item({ escolhas: [{ ...sabor, grupoTipo }] })], base()).apto).toBe(false);
+    // Tratamento cadastrado continua prevalecendo sobre a regra geral.
+    expect(calcularTributacao(contexto, [item({ escolhas: [{ ...sabor, grupoTipo: "OPCAO" }] })], [...base(), comportamento("sabor-novo", { comportamento: "MERCADORIA", produtoId: "garrafa" })]).apto).toBe(false);
+  });
   it("preparado e revenda resolvem regras específicas sem herdar NCM único do grupo", () => {
     const vs = [...base(), v("CLASSIFICACAO", "cookie", classificacao("cookie", { grupo: "GF03", natureza: "REVENDA", ncm: "19053100" })), v("REGRA", "regra-cookie", regra({ produtoId: "cookie", cfop: "5102" }))];
     const r = calcularTributacao(contexto, [item(), item({ id: "item-cookie", produtoId: "cookie", nome: "Cookie sintético", total: "20.00" })], vs);

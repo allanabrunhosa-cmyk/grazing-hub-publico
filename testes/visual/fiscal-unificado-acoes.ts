@@ -12,3 +12,4 @@ export async function aplicarManutencaoFiscalAction(ids: string[]) { for (const 
 export async function simularConciliacaoFiscalAction() { return { ok: true as const, dados: [] }; }
 
 export async function consultarHistoricoFiscalLegadoAction() { return { ok: true as const, registros: [] }; }
+export async function consultarImpedimentosFichaAction() { return { ok: true as const, impedimentos: new URLSearchParams(location.search).has("impedimentos") ? ["O CEST 0301001 ainda não está na tabela fiscal usada na emissão. Peça a inclusão ao administrador do sistema.", "Adicional fictício: definir integração ao principal, mercadoria adicional ou apresentação; gratuidade não comprova o tratamento de uma mercadoria vinculada."] : [] }; }

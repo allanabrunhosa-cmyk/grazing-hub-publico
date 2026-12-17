@@ -25,7 +25,7 @@ export async function conferirVinculosCenariosNcm(tx: Banco, c: ClassificacaoFis
     const efetiva = opcoesEfetivas([{ id: o.id, preco: (o.usarPrecoPadrao ? o.produto?.preco ?? o.preco : o.preco).toString(), ativo: o.ativo, composicao: o.composicao == null ? null : validarComponentes(o.composicao) }], { opcoesExcluidas: vinculo.opcoesExcluidas, ajustesOpcoes: lerAjustesOpcoes(vinculo.ajustesOpcoes) })[0];
     const b = vigentes.find(v => v.tipo === "COMPLEMENTO" && v.chave === o.id)?.dados as ComportamentoFiscal | undefined;
     const aliasComposicao = ehEscolhaInterna(o.grupo.tipo) && !!efetiva.composicao?.length;
-    if (!o.grupo.ativo || !efetiva?.ativo || o.produtoId && !aliasComposicao && !await tx.produtoVenda.count({ where: { id: o.produtoId, ativo: true } }) || !b || !["INCLUIDO", "INTEGRADO"].includes(b.comportamento) || b.comportamento === "INCLUIDO" && !new Prisma.Decimal(efetiva.preco).isZero()) throw new ErroEstruturaFiscal("Cenário NCM exige opções comercializáveis e comportamento integrado ao principal; não discriminar sabor como mercadoria artificial.");
+    if (!o.grupo.ativo || !efetiva?.ativo || o.produtoId && !aliasComposicao && !await tx.produtoVenda.count({ where: { id: o.produtoId, ativo: true } }) || (b ? !["INCLUIDO", "INTEGRADO"].includes(b.comportamento) : !ehEscolhaInterna(o.grupo.tipo)) || b?.comportamento !== "INTEGRADO" && !new Prisma.Decimal(efetiva.preco).isZero()) throw new ErroEstruturaFiscal("Cenário NCM exige opções comercializáveis e comportamento integrado ao principal; não discriminar sabor como mercadoria artificial.");
   }
 }
 /** N/A exige uso real exclusivamente integrado; o nome e o preço isolado não comprovam isso. */

@@ -753,3 +753,19 @@ dados sintéticos; as capturas permanecem Em revisão.
 
 - O retorno do cancelamento traz só o protocolo. `completarArquivosAposCancelamento` (`arquivos-autorizados.ts`) busca e arquiva o XML do evento logo após a confirmação e também ao consultar uma nota cancelada. Falha de download preserva o cancelamento e mostra aviso; nunca repete a solicitação.
 - Cancelada sem esse arquivo mostra **Obter XML do cancelamento** no bloco Fiscal do pedido (exige `financeiro.fiscal.emissao/editar`). Com ele, o pedido oferece **XML do cancelamento** e o ZIP do painel inclui o evento.
+
+## Sabor sem tratamento próprio e avisos na ficha fiscal — 17/12/2026
+
+O Refrigerante 200ml ficou com a aba Fiscal completa e ainda assim a nota seria bloqueada: os
+sabores não tinham versão `COMPLEMENTO`, que nenhuma tela publicada grava, e o CEST não estava na
+tabela versionada, que é um recorte do catálogo consultado pelo seletor.
+
+- `tributacao/motor.ts`: opção de Composição ou Opção **sem acréscimo** integra o produto mesmo
+  sem versão `COMPLEMENTO`. Versão cadastrada continua prevalecendo. Opção cobrada, Adicional
+  (inclusive Extras) e escolha sem `grupoTipo` fotografado no pedido continuam bloqueando.
+  `sincronizacao-cadastro.ts` aceita o mesmo caso ao conferir NCM por sabor.
+- `tributacao/impedimentos-ficha.ts` + `consultarImpedimentosFicha`: ao abrir, salvar ou trocar a
+  operação, a ficha usa o motor da emissão com uma venda fictícia em memória e lista o que ainda
+  impede a nota. É leitura: não grava nem transmite. Receita, NCM por escolha, kit, pagamento e
+  presença dependem do pedido; lista vazia não substitui a prévia do pedido.
+- Incluir CEST na tabela versionada ainda exige operação administrativa, sem tela.
