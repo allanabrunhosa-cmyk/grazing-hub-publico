@@ -6,12 +6,12 @@ import { FiscalProdutoUnificado } from "@/app/(protegido)/financeiro/fiscal/fich
 import { GruposFiscais } from "@/app/(protegido)/vendas/fiscal/grupos-fiscais-client";
 import { fichaKitUnificada, fichaUnificada } from "../visual/fiscal-unificado-dados";
 import { mockarCatalogoFiscal } from "../fiscal-saida/catalogo-fiscal-fixture";
-const sim = vi.hoisted(() => ({ salvar: vi.fn(), grupo: vi.fn(), consultar: vi.fn() }));
+const sim = vi.hoisted(() => ({ salvar: vi.fn(), grupo: vi.fn(), consultar: vi.fn(), impedimentos: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {} }) }));
 vi.mock("@/app/(protegido)/vendas/actions", () => ({ alterarSituacaoGrupoFiscalVendaAction: vi.fn(), excluirCadastroVendaAction: vi.fn() }));
 vi.mock("@/app/(protegido)/financeiro/fiscal/simples-actions", () => ({ salvarFiscalSimplesAction: sim.salvar, salvarGrupoFiscalSimplesAction: sim.grupo }));
-vi.mock("@/app/(protegido)/financeiro/fiscal/manutencao-actions", () => ({ consultarFichaFiscalAction: sim.consultar }));
-beforeEach(() => { mockarCatalogoFiscal(); sim.consultar.mockResolvedValue({ ok: true, dados: structuredClone(fichaUnificada) }); sim.salvar.mockResolvedValue({ ok: true }); });
+vi.mock("@/app/(protegido)/financeiro/fiscal/manutencao-actions", () => ({ consultarFichaFiscalAction: sim.consultar, consultarImpedimentosFichaAction: sim.impedimentos }));
+beforeEach(() => { mockarCatalogoFiscal(); sim.impedimentos.mockResolvedValue({ ok: true, impedimentos: [] }); sim.consultar.mockResolvedValue({ ok: true, dados: structuredClone(fichaUnificada) }); sim.salvar.mockResolvedValue({ ok: true }); });
 afterEach(() => { cleanup(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
 it("mantém os campos oficiais na grade e somente um botão Salvar", () => {
   render(<FiscalProdutoUnificado produtoId={fichaUnificada.produto.id} inicial={structuredClone(fichaUnificada)} />);
@@ -29,6 +29,20 @@ it("salva diretamente no motor e conserva o contexto escolhido", async () => {
   expect(sim.salvar.mock.calls[0][0]).toMatchObject({ contexto: { modelo: "55" }, fiscal: { ncm: "19053100", origem: "0", ean: "SEM GTIN" } });
   expect(await screen.findByText("Dados fiscais salvos.")).toBeTruthy();
   expect(screen.getByRole("combobox", { name: "Operação fiscal" }).textContent).toContain("NF-e");
+});
+it("avisa o que ainda impede a nota na operação escolhida e some quando não há impedimento", async () => {
+  sim.impedimentos.mockImplementation(async (_id: string, c: { modelo: string }) => ({ ok: true, impedimentos: c.modelo === "65" ? ["Pendência sintética 65"] : [] }));
+  const u = userEvent.setup(); render(<FiscalProdutoUnificado produtoId={fichaUnificada.produto.id} inicial={structuredClone(fichaUnificada)} />);
+  expect((await screen.findByRole("status", { name: "O que ainda impede a nota" })).textContent).toContain("Pendência sintética 65");
+  await u.click(screen.getByRole("combobox", { name: "Operação fiscal" })); await u.click(await screen.findByRole("option", { name: "NF-e · consumidor final" }));
+  await waitFor(() => expect(screen.queryByRole("status", { name: "O que ainda impede a nota" })).toBeNull());
+  expect(sim.impedimentos).toHaveBeenLastCalledWith(fichaUnificada.produto.id, { modelo: "55", destinatario: "CONSUMIDOR_FINAL", ufDestino: "SP" });
+});
+it("falha ao conferir impedimentos não atrapalha a edição", async () => {
+  sim.impedimentos.mockRejectedValue(new Error("falha sintética"));
+  render(<FiscalProdutoUnificado produtoId={fichaUnificada.produto.id} inicial={structuredClone(fichaUnificada)} />);
+  await waitFor(() => expect(sim.impedimentos).toHaveBeenCalled());
+  expect(screen.queryByRole("alert")).toBeNull(); expect(screen.getByRole("combobox", { name: "NCM" })).toBeTruthy();
 });
 it("erro mantém a edição e permite nova tentativa", async () => {
   sim.salvar.mockResolvedValue({ erro: "Preencha a origem do produto." }); const u = userEvent.setup();

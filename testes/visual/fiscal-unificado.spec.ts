@@ -20,6 +20,12 @@ test("produto: conserva a grade de campos oficiais e um único Salvar", async ({
   await expect(page.getByText("Salvar rascunho", { exact: true })).toHaveCount(0); await expect(page.getByRole("button", { name: "Salvar", exact: true })).toHaveCount(1);
   await capturar(page, info, "produto");
 });
+test("impedimentos da nota: aviso legível sem deslocar os campos", async ({ page }, info) => {
+  await abrir(page, info, "/vendas/produtos", "&impedimentos");
+  const aviso = page.getByRole("status", { name: "O que ainda impede a nota" });
+  await expect(aviso).toContainText("O CEST 0301001"); await expect(aviso.getByRole("listitem")).toHaveCount(2);
+  await aviso.scrollIntoViewIfNeeded(); await capturar(page, info, "impedimentos");
+});
 test("representação visível: Kit permite adicionar produtos sem importar ingredientes", async ({ page }, info) => {
   await abrir(page, info, "/vendas/produtos");
   await page.getByRole("combobox", { name: "Representação na nota", exact: true }).click();

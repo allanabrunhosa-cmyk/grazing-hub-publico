@@ -7,6 +7,9 @@ import { analisarImpactoFiscalNaTransacao, ativarVersaoFiscalNaTransacao, confer
 import { hojeFiscal, ErroEstruturaFiscal, textoFiscal } from "./validacao";
 import { compararCadastroFiscal, valoresClassificacao, valoresRegra } from "./ficha";
 import { versoesVigentes } from "./motor";
+import { listarImpedimentosFicha, type OpcaoFicha } from "./impedimentos-ficha";
+import { lerAjustesOpcoes, opcoesEfetivas } from "@/lib/vendas/dominio";
+import type { ContextoEdicaoFiscal } from "./campos-simples";
 import type { ClassificacaoFiscal, PainelFiscal, RegraFiscal, SalvarVersaoFiscalEntrada } from "./tipos";
 
 export async function consultarFichaFiscal(produtoId: string, sessao: SessaoAtual) {
@@ -17,6 +20,21 @@ export async function consultarFichaFiscal(produtoId: string, sessao: SessaoAtua
   const produto = insumo ? { id: produtoId, nome: insumo.nome, unidade: insumo.unidade, fiscal: {}, grupoFiscalId: null } : await prisma.produtoVenda.findUniqueOrThrow({ where: { id: produtoId }, select: { id: true, nome: true, unidade: true, fiscal: true, grupoFiscalId: true } });
   const fichaPainel: PainelFiscal = { ...painel, versoes: painel.versoes.filter(v => v.tipo !== "TABELA"), entradas: [] };
   return { painel: fichaPainel, produto: { ...produto, fiscal: produto.fiscal as Record<string, string> }, dia: hojeFiscal() };
+}
+
+/** Prévia de leitura do que ainda impede a nota deste produto. Não grava nem transmite. */
+export async function consultarImpedimentosFicha(produtoId: string, contexto: ContextoEdicaoFiscal, sessao: SessaoAtual): Promise<string[]> {
+  textoFiscal(produtoId, "Produto", 100);
+  if (!contexto || !["55", "65"].includes(contexto.modelo) || !/^[A-Z]{2}$/.test(contexto.ufDestino) || !["CONSUMIDOR_FINAL", "CONTRIBUINTE"].includes(contexto.destinatario)) throw new ErroEstruturaFiscal("Selecione uma operação fiscal válida.");
+  if (produtoId.startsWith("INSUMO:")) return [];
+  return prisma.$transaction(async tx => {
+    await conferirAutorFiscal(tx, sessao);
+    const produto = await tx.produtoVenda.findUniqueOrThrow({ where: { id: produtoId }, select: { id: true, nome: true, unidade: true, grupos: { where: { grupo: { ativo: true } }, select: { opcoesExcluidas: true, ajustesOpcoes: true, grupo: { select: { id: true, tipo: true, opcoes: { where: { ativo: true }, select: { id: true, nome: true, preco: true, usarPrecoPadrao: true, ativo: true, produtoId: true, produto: { select: { nome: true, unidade: true, preco: true, ativo: true } } } } } } } } } });
+    const opcoes: OpcaoFicha[] = produto.grupos.flatMap(v => opcoesEfetivas(v.grupo.opcoes.map(o => ({ ...o, ativo: o.ativo && o.produto?.ativo !== false, preco: (o.usarPrecoPadrao ? o.produto?.preco ?? o.preco : o.preco).toString() })), { opcoesExcluidas: v.opcoesExcluidas, ajustesOpcoes: lerAjustesOpcoes(v.ajustesOpcoes) })
+      .filter(o => o.ativo).map(o => ({ id: o.id, nome: o.produto?.nome ?? o.nome, preco: o.preco, produtoId: o.produtoId, unidade: o.produto?.unidade ?? "UN", grupoId: v.grupo.id, grupoTipo: v.grupo.tipo })));
+    const catalogo = await tx.produtoVenda.findMany({ select: { id: true, nome: true, unidade: true } });
+    return listarImpedimentosFicha(produto, opcoes, { ...contexto, data: hojeFiscal() }, await consultarVersoesFiscais(tx), catalogo);
+  }, { timeout: 30000 });
 }
 
 /** Cada lote contém somente as versões que o usuário editou nesta tela. */

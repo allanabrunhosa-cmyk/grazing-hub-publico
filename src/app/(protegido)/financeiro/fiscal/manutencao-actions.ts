@@ -1,14 +1,19 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { exigirPermissao } from "@/lib/permissoes/servidor";
-import { aplicarManutencaoFiscal, consultarFichaFiscal, revisarManutencaoFiscal, salvarManutencaoFiscal, simularConciliacaoFiscal } from "@/lib/tributacao/manutencao";
+import { aplicarManutencaoFiscal, consultarFichaFiscal, consultarImpedimentosFicha, revisarManutencaoFiscal, salvarManutencaoFiscal, simularConciliacaoFiscal } from "@/lib/tributacao/manutencao";
 import { ErroEstruturaFiscal } from "@/lib/tributacao/validacao";
+import type { ContextoEdicaoFiscal } from "@/lib/tributacao/campos-simples";
 import type { SalvarVersaoFiscalEntrada } from "@/lib/tributacao/tipos";
 import { listarRegrasTributariasBrasilNfe, obterHistoricoRegraTributariaBrasilNfe } from "@/lib/fiscal-saida/brasilnfe/regras-tributarias";
 const mensagem = (e: unknown) => e instanceof ErroEstruturaFiscal ? e.message : "A operação fiscal não foi confirmada. Atualize a ficha e consulte o histórico antes de repetir.";
 export async function consultarFichaFiscalAction(id: string) {
   const s = await exigirPermissao("vendas.fiscal");
   try { return { ok: true as const, dados: await consultarFichaFiscal(id, s) }; } catch (e) { return { erro: mensagem(e) }; }
+}
+export async function consultarImpedimentosFichaAction(id: string, contexto: ContextoEdicaoFiscal) {
+  const s = await exigirPermissao("vendas.fiscal");
+  try { return { ok: true as const, impedimentos: await consultarImpedimentosFicha(id, contexto, s) }; } catch (e) { return { erro: mensagem(e) }; }
 }
 export async function salvarManutencaoFiscalAction(entradas: SalvarVersaoFiscalEntrada[]) {
   const s = await exigirPermissao("vendas.fiscal", "editar");
