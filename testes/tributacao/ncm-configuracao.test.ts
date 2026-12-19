@@ -97,6 +97,23 @@ describe("Cenários NCM por configuração", () => {
     expect(calcularTributacao(contexto, [vazio], vs).apto).toBe(true);
     delete c.analiseNcm; delete c.ncmAplicabilidade; expect(calcularTributacao(contexto, [item()], versoes(c)).apto).toBe(true);
   });
+  it("produto sem ingredientes próprios mantém o NCM único quando todo sabor escolhido tem ficha comprovada no pedido", () => {
+    const c = classificacao(); delete c.configuracaoNcm; c.ncm = "08061000"; c.analiseNcm = analise("Descrição A fictícia");
+    const pedido = (escolhas = [escolha()], comFicha = ["opcao-a"], baseSemIngredientes = true) => { const i = item(escolhas); i.receitaFotografada = { ...i.receitaFotografada!, comprovacaoParcial: { baseSemIngredientes, opcaoIdsComComposicao: comFicha } }; return i; };
+    const r = calcularTributacao(contexto, [pedido()], versoes(c));
+    expect(r.pendencias).toEqual([]); expect(r.apto).toBe(true); expect(r.linhas).toHaveLength(1); expect(r.linhas[0].ncm).toBe("08061000"); expect(r.totalMercadorias).toBe("10.00");
+    expect(r.linhas[0].justificativas.join()).toContain("sabor ou opção ainda sem decisão de NCM");
+    const bloqueio = "composição de estoque pendente";
+    // Sabor sem ficha, base declarada com ingredientes, nenhuma escolha e produto sem NCM continuam bloqueando.
+    expect(calcularTributacao(contexto, [pedido([escolha()], [])], versoes(c)).pendencias.join()).toContain(bloqueio);
+    expect(calcularTributacao(contexto, [pedido([escolha(), escolha("opcao-b")])], versoes(c)).pendencias.join()).toContain(bloqueio);
+    expect(calcularTributacao(contexto, [pedido([escolha()], ["opcao-a"], false)], versoes(c)).pendencias.join()).toContain(bloqueio);
+    expect(calcularTributacao(contexto, [pedido([], [])], versoes(c)).pendencias.join()).toContain(bloqueio);
+    const semNcm = classificacao(); delete semNcm.configuracaoNcm; semNcm.analiseNcm = analise("Descrição A fictícia");
+    expect(calcularTributacao(contexto, [pedido()], versoes(semNcm)).pendencias.join()).toContain(bloqueio);
+    // Classificação por cenários não muda: sem a declaração de base sem ingredientes, bloqueia.
+    expect(calcularTributacao(contexto, [pedido()], versoes()).pendencias.join()).toContain(bloqueio);
+  });
   it("apresentação integra cobrança, versão e justificativa sem entrar como ingrediente ou linha fiscal artificial", () => {
     const c = classificacao(), vs = [...versoes(c), versao("COMPLEMENTO", "apresentacao", { opcaoId: "apresentacao", comportamento: "APRESENTACAO", produtoId: null, justificativa: "Apresentação sem ingrediente alimentar exclusivamente fictícia" })];
     const i = item(); i.total = "12.00"; i.escolhas.push({ opcaoId: "apresentacao", grupoId: "embalagens", produtoId: null, nome: "Embalagem superior fictícia", quantidade: "1", valor: "2.00" });

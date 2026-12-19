@@ -569,6 +569,14 @@ Principal com composição fixa não admite a declaração. Uma base omitida nã
 e snapshots antigos sem prova própria não recebem confirmação retroativa. A prévia fotografa
 somente os ramos escolhidos; salvar/ativar continua verificando todos os ramos abrangidos.
 
+Regra de 18/12/2026 (`src/lib/tributacao/ncm-configuracao.ts`): produto sem ingredientes
+próprios, com classificação simples e NCM único, mantém esse NCM quando o pedido comprova
+base vazia e ficha de **todos** os sabores escolhidos (ex.: refrigerante cujo estoque baixa
+pelo sabor). Não exige cenários nem a declaração acima; o aviso de revisão de NCM por sabor
+continua aparecendo. Seguem bloqueando: sabor sem ficha, item sem escolha, produto sem NCM e
+classificação por cenários sem a declaração. A conferência da aba Fiscal usa venda fictícia e
+não alcança esta regra; só a prévia de um pedido real a exercita.
+
 `receitaFiscalDocumentada` admite ficha de preparação própria externa ao cadastro de estoque:
 ingredientes finais fixos e por uma escolha, identificados por insumo/unidade/quantidade, com
 fontes e justificativa. Quantidade física admite nove casas exatas; quantidade comercial, kit e
