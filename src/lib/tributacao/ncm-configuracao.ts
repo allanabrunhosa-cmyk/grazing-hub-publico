@@ -26,7 +26,12 @@ export function resolverNcmConfiguracao(c: ClassificacaoFiscal, escolhas: ItemCo
   let cenarioNcm: CenarioNcmCalculado | undefined;
   const bloquear = (motivo: string) => ({ classificacao: { ...c, ncm: null }, cenarioNcm, pendencias: [motivo], justificativas, revisoes: [] as string[] });
   if (c.receitaFiscalDocumentada && (!receitaFotografada?.documentacaoHash || !tecnicaAtual?.documentacaoHash)) return bloquear("Receita fiscal documentada exige fotografia própria no pedido e comprovação atual; não reconstruir a venda histórica pela CMV vigente.");
-  if (receitaFotografada?.comprovacaoParcial && (!cfg || !c.baseSemIngredientesComprovada || !receitaFotografada.comprovacaoParcial.baseSemIngredientes || escolhas.some(e => !receitaFotografada.comprovacaoParcial!.opcaoIdsComComposicao.includes(e.opcaoId)))) return bloquear("Pedido com composição de estoque pendente exige ausência de base documentada e prova física das escolhas; nenhuma receita omitida é presumida vazia.");
+  // Regra de 18/12/2026: produto sem ingredientes próprios, com NCM único e todos os sabores
+  // escolhidos com ficha comprovada no pedido, mantém o NCM do produto sem exigir cenários.
+  // Sem escolha, sem NCM ou com escolha sem ficha, a base omitida continua não presumida vazia.
+  const parcial = receitaFotografada?.comprovacaoParcial;
+  const sabores = !cfg && !!c.ncm && !!parcial && parcial.baseSemIngredientes === true && escolhas.length > 0 && escolhas.every(e => parcial.opcaoIdsComComposicao.includes(e.opcaoId));
+  if (!sabores && receitaFotografada?.comprovacaoParcial && (!cfg ||!c.baseSemIngredientesComprovada || !receitaFotografada.comprovacaoParcial.baseSemIngredientes || escolhas.some(e => !receitaFotografada.comprovacaoParcial!.opcaoIdsComComposicao.includes(e.opcaoId)))) return bloquear("Pedido com composição de estoque pendente exige ausência de base documentada e prova física das escolhas; nenhuma receita omitida é presumida vazia.");
   if (!cfg) {
     // Prova ausente continua impeditiva; prova presente e diferente vira revisão pendente.
     if (c.fotografiaTecnica && receitaFotografada?.materiais && tecnicaAtual?.materiais && (c.fotografiaTecnica.principalHash !== receitaFotografada.principalHash || c.fotografiaTecnica.principalHash !== tecnicaAtual.principalHash || !materiaisCorrespondem(c.fotografiaTecnica.materiais, receitaFotografada.materiais.principal) || !materiaisCorrespondem(c.fotografiaTecnica.materiais, tecnicaAtual.materiais.principal))) revisar();

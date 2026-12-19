@@ -433,6 +433,23 @@ describe.skipIf(process.env.ESTRUTURA_FISCAL_BANCO_TESTE !== "1")("Aplicabilidad
     expect((await sim.prisma.itemPedidoVenda.findUniqueOrThrow({ where: { id: pa.itens[0].id } })).produtoSnapshot).toEqual(fotoAntiga);
     const semFlag = { ...dados, baseSemIngredientesComprovada: false }; expect(resolverNcmConfiguracao(semFlag, itensParaTributacao(pa)[0].escolhas, v.id, itensParaTributacao(pa)[0].receitaFotografada, dados.configuracaoNcm!.fotografiaTecnica).pendencias.join()).toContain("ausência de base documentada");
   });
+  it("produto sem ingredientes próprios e NCM único emite pelo sabor com ficha; sabor sem ficha continua bloqueando", async () => {
+    const ins = await sim.prisma.insumo.create({ data: { nome: "Lata exclusivamente fictícia", unidade: "UN" } });
+    await sim.prisma.produtoVenda.update({ where: { id: produtoId }, data: { preco: "6.90" } });
+    const grupo = await sim.prisma.grupoComplementoVenda.create({ data: { nome: `Sabores da lata ${randomUUID()}`, tipo: "OPCAO", minimo: 1, maximo: 1, repetir: false, produtos: { create: { produtoId } }, opcoes: { create: [{ nome: "Sabor com ficha fictício", preco: "0", ordem: 0, composicao: [{ insumoId: ins.id, unidade: "UN", quantidade: "1" }] }, { nome: "Sabor sem ficha fictício", preco: "0", ordem: 1 }] } }, include: { opcoes: { orderBy: { ordem: "asc" } } } });
+    const [a, b] = grupo.opcoes;
+    const v = await ativar(entrada(classificacao(produtoId, { estado: "CONFIRMADO", pendencias: [] }))), dados = (await sim.prisma.versaoEstruturaFiscal.findUniqueOrThrow({ where: { id: v.id } })).dados as unknown as ClassificacaoFiscal;
+    expect(dados.configuracaoNcm).toBeUndefined(); expect(dados.baseSemIngredientesComprovada).toBeUndefined();
+    const resolver = async (pedido: Awaited<ReturnType<typeof pedidoNovo>>) => {
+      const item = itensParaTributacao(pedido)[0], foto = await sim.prisma.$transaction(tx => fotografarClassificacaoNormal(tx, dados));
+      return resolverNcmConfiguracao(dados, item.escolhas, v.id, item.receitaFotografada, { algoritmo: "grazing.receita-fiscal.v1", principalHash: foto.principalHash, opcaoHashes: [], materiais: { principal: foto.materiais, opcoes: [] } });
+    };
+    const pa = await pedidoNovo(produtoId, { [a.id]: 1 }, "20"), ra = await resolver(pa);
+    expect(pa.itens[0].estadoComposicao).toBe("PENDENTE"); expect(pa.total.toFixed(2)).toBe("138.00");
+    expect(ra.pendencias).toEqual([]); expect(ra.classificacao.ncm).toBe("08061000");
+    const pb = await pedidoNovo(produtoId, { [b.id]: 1 }), rb = await resolver(pb);
+    expect(rb.pendencias.join()).toContain("composição de estoque pendente"); expect(rb.classificacao.ncm).toBeNull();
+  });
   it("suco em unidades separadas conserva contagem escolhida, preço e fotografia apesar da base PADRAO vazia", async () => {
     const ins = await sim.prisma.insumo.create({ data: { nome: "Frasco exclusivamente fictício", unidade: "UN" } });
     await sim.prisma.produtoVenda.update({ where: { id: produtoId }, data: { preco: "0" } });
