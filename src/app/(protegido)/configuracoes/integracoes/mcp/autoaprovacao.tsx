@@ -35,6 +35,35 @@ export function ResumoAutoaprovacao({ conexao, autoaprovaveis }: { conexao: Cone
   </div>;
 }
 
+/** Situação da confirmação de pedidos do Site sem revisão. A condição é fixa no servidor e só é exibida aqui. */
+export function ResumoAutoaprovacaoPedidos({ conexao }: { conexao: Conexao }) {
+  const ativa = conexao.autoaprovacaoPedidosSite;
+  return <div className="space-y-3 text-sm">
+    <dl className="grid gap-4 sm:grid-cols-3">
+      <div className="min-w-0"><dt className="text-xs text-muted-foreground">Revisão humana</dt><dd><Badge variant={ativa ? "warning" : "muted"}>{ativa ? "Dispensada" : "Exigida"}</Badge></dd></div>
+      <div className="min-w-0"><dt className="text-xs text-muted-foreground">Ação coberta</dt><dd>Confirmar orçamento</dd></div>
+      <div className="min-w-0"><dt className="text-xs text-muted-foreground">Condição</dt><dd>Canal Site, com o número do site</dd></div>
+    </dl>
+    <p className="text-muted-foreground">{ativa
+      ? "O assistente confirma direto o orçamento do canal Site que traz o número do pedido no site, com os efeitos normais da confirmação. Pedido de outro canal ou sem o número volta a aguardar aprovação."
+      : "A confirmação de pedido por esta conexão gera uma proposta que precisa ser aprovada na tela do HUB."}</p>
+    <p className="text-xs break-words text-muted-foreground">A emissão de nota fiscal não é alcançada e depende sempre de permissão humana no HUB. Cancelamento, devolução e financeiro do pedido continuam exigindo aprovação.</p>
+  </div>;
+}
+
+/** Formulário da opção de pedidos do Site. Só confirma pelo botão; fechar descarta. */
+export function FormularioAutoaprovacaoPedidos({ conexao, pendente, erro, aoSalvar, aoFechar }: { conexao: Conexao; pendente: boolean; erro: string; aoSalvar: (operacao: OperacaoMcp) => void; aoFechar: () => void }) {
+  const [ativa, setAtiva] = useState(conexao.autoaprovacaoPedidosSite);
+  return <form className="space-y-4" onSubmit={e => { e.preventDefault(); aoSalvar({ tipo: "autoaprovacaoPedidos", id: conexao.id, ativa }); }}>
+    <fieldset disabled={pendente} className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3 text-sm"><StatusAtivo ativo={ativa} nome="Autoaprovação de pedidos do Site" onChange={setAtiva} disabled={pendente} /><span className="text-muted-foreground">{ativa ? "Confirma pedido do Site sem aprovação humana." : "Toda confirmação aguarda aprovação na tela do HUB."}</span></div>
+    </fieldset>
+    {ativa && <p className={cn("rounded-[var(--ds-controle-raio)] px-3 py-2 text-sm", TONS.ambar)}>Com a opção ligada, o assistente desta conexão confirma pedidos do canal Site sem que ninguém revise cada um, com os efeitos normais da confirmação. Cada execução fica no registro e pode ser desfeita cancelando o pedido pelo fluxo normal do HUB. Nota fiscal continua sendo emitida somente por uma pessoa.</p>}
+    {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
+    <GrupoAcoes><Button variant="outline" type="button" disabled={pendente} onClick={aoFechar}>Cancelar</Button><Button variant="entrada" type="submit" disabled={pendente}>{pendente ? "Salvando..." : "Salvar"}</Button></GrupoAcoes>
+  </form>;
+}
+
 /** Formulário da opção. Só confirma pelo botão; fechar descarta. */
 export function FormularioAutoaprovacao({ conexao, pendente, erro, aoSalvar, aoFechar }: { conexao: Conexao; pendente: boolean; erro: string; aoSalvar: (operacao: OperacaoMcp) => void; aoFechar: () => void }) {
   const [ativa, setAtiva] = useState(conexao.autoaprovacao.ativa);
@@ -69,7 +98,7 @@ export function RegistroAutoaprovacoes({ dados, conexoes }: { dados: Autoaprovac
         <TableCell>{r.conexaoNome}</TableCell>
         <TableCell>{titulo(r.ferramenta)}<div className="text-xs text-muted-foreground"><code className="break-all">{r.ferramenta}</code></div></TableCell>
         <TableCell className="text-xs"><code className="break-all">{r.lancamentoIds.join(", ") || "—"}</code></TableCell>
-        <TableCell className="text-right whitespace-nowrap">{reais(r.valor)}<div className="text-xs text-muted-foreground">limite {reais(r.limite)}</div></TableCell>
+        <TableCell className="text-right whitespace-nowrap">{reais(r.valor)}<div className="text-xs text-muted-foreground">{Number(r.limite) > 0 ? `limite ${reais(r.limite)}` : "sem limite"}</div></TableCell>
         <TableCell className="max-w-64 break-words whitespace-normal">{r.motivo}</TableCell>
         <TableCell className="max-w-56 text-xs break-words whitespace-normal">{r.antes}</TableCell>
         <TableCell className="max-w-56 text-xs break-words whitespace-normal">{r.depois}</TableCell>

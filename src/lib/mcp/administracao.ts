@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
-import { AUTOAPROVAVEIS_FINANCEIRO, LIMITE_AUTOAPROVACAO_MAXIMO } from "./autoaprovacao-lista";
+import { AUTOAPROVAVEIS_FINANCEIRO, AUTOAPROVAVEIS_PEDIDOS_SITE, LIMITE_AUTOAPROVACAO_MAXIMO } from "./autoaprovacao-lista";
 import { prisma } from "@/lib/prisma";
 import { ErroValidacaoPermissoes, permissaoEfetiva, todasPermissoes, validarExcecoes, type Permissoes, type Excecoes } from "@/lib/permissoes/catalogo";
 import { RestricoesSchema, SEM_RESTRICAO, ErroMcp, intersectarEscopos } from "./politica";
@@ -20,6 +20,7 @@ export const OperacaoMcpSchema = z.discriminatedUnion("tipo", [
   // Opções da conexão reservadas ao Administrador. Não invalidam credenciais: valem na chamada seguinte.
   z.object({ tipo: z.literal("detalhes"), id: z.string().uuid(), ativo: z.boolean() }).strict(),
   z.object({ tipo: z.literal("autoaprovacao"), id: z.string().uuid(), ativa: z.boolean(), limite: z.string().regex(/^[0-9]{1,7}([.][0-9]{1,2})?$/) }).strict(),
+  z.object({ tipo: z.literal("autoaprovacaoPedidos"), id: z.string().uuid(), ativa: z.boolean() }).strict(),
 ]);
 export type OperacaoMcp = z.infer<typeof OperacaoMcpSchema>;
 
@@ -97,16 +98,22 @@ export async function alterarAdministracaoMcp(entrada: unknown, autorId: string)
       const atualizada = await db.mcpAutorizacao.updateMany({ where: { id: p.id, situacao: { not: "REVOGADA" } }, data: { autoaprovacaoFinanceiro: p.ativa, autoaprovacaoLimite: limite } });
       if (atualizada.count !== 1) throw new ErroMcp("invalid_request", 409, "Conexão não disponível ou revogada. Atualize a página.");
       autorizacaoId = p.id;
+    } else if (p.tipo === "autoaprovacaoPedidos") {
+      // Dispensa revisão humana ao confirmar pedido do Site: decisão de Administrador. Não alcança nota fiscal.
+      if (autor.perfilAcesso?.sistema !== "ADMINISTRADOR") throw new ErroMcp("insufficient_scope", 403, "Somente Administrador altera a Autoaprovação de pedidos do Site.");
+      const atualizada = await db.mcpAutorizacao.updateMany({ where: { id: p.id, situacao: { not: "REVOGADA" } }, data: { autoaprovacaoPedidosSite: p.ativa } });
+      if (atualizada.count !== 1) throw new ErroMcp("invalid_request", 409, "Conexão não disponível ou revogada. Atualize a página.");
+      autorizacaoId = p.id;
     } else {
       enderecosMcp();
       await db.mcpConfiguracao.upsert({ where: { id: "singleton" }, create: { ativo: p.ativo }, update: { ativo: p.ativo } });
     }
-    await auditarMcp({ usuarioId: autorId, clienteId, autorizacaoId, acao: `ADMIN_${p.tipo.toUpperCase()}${p.tipo === "situacao" ? `_${p.situacao}` : p.tipo === "global" ? `_${p.ativo ? "ATIVO" : "SUSPENSO"}` : p.tipo === "autoaprovacao" ? `_${p.ativa ? "LIGADA" : "DESLIGADA"}` : p.tipo === "detalhes" ? `_${p.ativo ? "LIGADOS" : "DESLIGADOS"}` : ""}`, resultado: "OK" }, db);
+    await auditarMcp({ usuarioId: autorId, clienteId, autorizacaoId, acao: `ADMIN_${p.tipo.toUpperCase()}${p.tipo === "situacao" ? `_${p.situacao}` : p.tipo === "global" ? `_${p.ativo ? "ATIVO" : "SUSPENSO"}` : p.tipo === "autoaprovacao" || p.tipo === "autoaprovacaoPedidos" ? `_${p.ativa ? "LIGADA" : "DESLIGADA"}` : p.tipo === "detalhes" ? `_${p.ativo ? "LIGADOS" : "DESLIGADOS"}` : ""}`, resultado: "OK" }, db);
   });
 }
 
 const FiltroAutoaprovacoesSchema = z.object({ aconexao: z.string().uuid().optional(), ade: z.string().date().optional(), aate: z.string().date().optional(), apagina: z.coerce.number().int().min(1).max(1000).default(1) });
-type EstadoRegistrado = { lancamentos?: { id: string; status: string; pagamento: string | null; transacaoExtratoId: string | null }[]; lancamentosAusentes?: string[]; transacoesExtrato?: { id: string; conciliada: boolean }[]; faturas?: { id: string; estado: string; versao: number }[] };
+type EstadoRegistrado = { lancamentos?: { id: string; status: string; pagamento: string | null; transacaoExtratoId: string | null }[]; lancamentosAusentes?: string[]; transacoesExtrato?: { id: string; conciliada: boolean }[]; faturas?: { id: string; estado: string; versao: number }[]; pedidos?: { status: string; numeroCanal: string | null }[] };
 /** Uma linha legível do estado gravado; só identificadores, situações e datas. */
 function resumirEstado(valor: unknown) {
   const e = (valor && typeof valor === "object" ? valor : {}) as EstadoRegistrado;
@@ -115,6 +122,7 @@ function resumirEstado(valor: unknown) {
     ...(e.lancamentosAusentes ?? []).map(() => "Lançamento inexistente"),
     ...(e.transacoesExtrato ?? []).map(t => `Extrato ${t.conciliada ? "conciliado" : "não conciliado"}`),
     ...(e.faturas ?? []).map(f => `Fatura ${f.estado.toLowerCase().replaceAll("_", " ")}, versão ${f.versao}`),
+    ...(e.pedidos ?? []).map(p => `Pedido ${p.status === "RASCUNHO" ? "em orçamento" : p.status === "CONFIRMADO" ? "confirmado" : p.status.toLowerCase().replaceAll("_", " ")}${p.numeroCanal ? `, nº ${p.numeroCanal}` : ""}`),
   ];
   return partes.length ? partes.slice(0, 6).join("; ") + (partes.length > 6 ? `; mais ${partes.length - 6}` : "") : "Sem registro anterior";
 }
@@ -155,11 +163,11 @@ export async function carregarAdministracaoMcp(entrada: unknown = {}, administra
         // `permitidos`: o que o responsável e o perfil da conexão permitem hoje, mesmo antes do consentimento.
         escopos: a.escopos, disponiveis, permitidos: escoposParaConsentimento(a),
         efetivos: config?.ativo && a.situacao === "ATIVA" && a.cliente.ativo ? intersectarEscopos(disponiveis, consentidos) : [],
-        autoaprovacao: { ativa: a.autoaprovacaoFinanceiro, limite: a.autoaprovacaoLimite.toFixed(2) }, detalhesFinanceiros: a.detalhesFinanceiros,
+        autoaprovacao: { ativa: a.autoaprovacaoFinanceiro, limite: a.autoaprovacaoLimite.toFixed(2) }, autoaprovacaoPedidosSite: a.autoaprovacaoPedidosSite, detalhesFinanceiros: a.detalhesFinanceiros,
         restricoes: RestricoesSchema.parse(a.restricoes), situacao: a.situacao, versao: a.versao, createdAt: a.createdAt.toISOString(), ultimoUsoEm: a.ultimoUsoEm?.toISOString() ?? null };
     }),
     // Só para Administrador: registro das execuções sem revisão e a lista fixa de ações.
-    administrador, autoaprovacoes, autoaprovaveis: [...AUTOAPROVAVEIS_FINANCEIRO] as string[],
+    administrador, autoaprovacoes, autoaprovaveis: [...AUTOAPROVAVEIS_FINANCEIRO] as string[], autoaprovaveisPedidosSite: [...AUTOAPROVAVEIS_PEDIDOS_SITE] as string[],
     eventos: eventos.map(e => ({ ...e, createdAt: e.createdAt.toISOString() })), totalEventos, pagina: f.pagina, filtros: f };
 }
 export type DadosAdministracaoMcp = Awaited<ReturnType<typeof carregarAdministracaoMcp>>;

@@ -12,6 +12,12 @@ export const AUTOAPROVAVEIS_FINANCEIRO = [
 ] as const;
 export type NomeAutoaprovavel = typeof AUTOAPROVAVEIS_FINANCEIRO[number];
 export const ehAutoaprovavel = (nome: string): nome is NomeAutoaprovavel => (AUTOAPROVAVEIS_FINANCEIRO as readonly string[]).includes(nome);
+// Lista FECHADA da "Autoaprovação de pedidos do Site": só a confirmação do orçamento, e só
+// quando o pedido é do canal Site e traz o número do pedido no site. Criar e salvar orçamento
+// já executam direto. Cancelar, devolver, financeiro do pedido e nota fiscal ficam fora:
+// emissão de nota fiscal nunca é dispensada de permissão humana.
+export const AUTOAPROVAVEIS_PEDIDOS_SITE = ["pedidos_confirmar"] as const;
+export const ehAutoaprovavelPedidoSite = (nome: string) => (AUTOAPROVAVEIS_PEDIDOS_SITE as readonly string[]).includes(nome);
 export const LIMITE_AUTOAPROVACAO_PADRAO = "5000.00";
 export const LIMITE_AUTOAPROVACAO_MAXIMO = "1000000.00";
 export const MOTIVO_AUTOAPROVACAO = { minimo: 5, maximo: 500 } as const;
