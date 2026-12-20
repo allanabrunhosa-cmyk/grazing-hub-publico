@@ -693,6 +693,8 @@ model McpAutorizacao {
   autoaprovacaoFinanceiro Boolean @default(false)
   autoaprovacaoLimite Decimal @default(5000) @db.Decimal(12, 2)
   detalhesFinanceiros Boolean @default(false)
+  // Autoaprovação de pedidos do Site: só Administrador liga; confirma orçamento do canal Site sem revisão.
+  autoaprovacaoPedidosSite Boolean @default(false)
   @@index([usuarioId, clienteId, situacao])
   @@index([perfilAcessoId])
 }

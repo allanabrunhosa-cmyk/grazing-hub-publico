@@ -6,7 +6,7 @@ import { definirContextoAtividade } from "@/lib/atividades/registro";
 import { comContextoExecucao, contextoExecucao } from "@/lib/contexto-execucao";
 import { transacaoDePrevia } from "./previa";
 import { concluirEfeitoExterno } from "./efeito-externo";
-import { decidirAutoaprovacao, estadoDosRegistros } from "./autoaprovacao";
+import { conferirPedidoDoSiteConfirmado, decidirAutoaprovacao, estadoDosRegistros } from "./autoaprovacao";
 import { LIMITES_MCP } from "./catalogo";
 import { getSession, type SessaoAtual } from "@/lib/session";
 import { permissaoEfetiva } from "@/lib/permissoes/catalogo";
@@ -252,18 +252,23 @@ async function executarNaTransacaoMcp(nome: NomeNegocioMcp, entrada: unknown, be
       const previa = await simular(nome, dados, { sessao, acesso: atual, chave: hashCredencial(`${id}:${nome}`), operacaoId: id }, tx);
       // Efeito após aprovação: nada é enviado na prévia; a tela de revisão diz o que ocorrerá.
       const impactos = "posAprovacao" in f ? { "Execução": "Somente depois desta aprovação, uma única vez, pelas mesmas regras da tela correspondente do HUB", "Efeitos externos": "Nenhum na prévia; envio à SEFAZ ou e-mail ocorre na execução, quando a ação exigir", "Registros alterados": "Os mesmos que a ação altera pela tela" } : previa.impactos;
-      // Autoaprovação do financeiro: lista fixa, conexão ligada por Administrador, motivo e limite.
+      // Autoaprovação do financeiro (lista fixa, motivo e limite) ou de pedidos do Site (só confirmar
+      // orçamento do canal Site): conexão ligada por Administrador. Nota fiscal nunca passa por aqui.
       const auto = "posAprovacao" in f ? { executar: false as const } : await decidirAutoaprovacao(nome, pedido, dados, atual, referencias.registros, previa.criados);
       if (auto.executar) {
         const ambiente = { sessao, acesso: atual, chave: hashCredencial(`${id}:${nome}`), operacaoId: id };
         const antes = await estadoDosRegistros(referencias.registros);
         const r = await executarAdaptadorMcp(nome, dados, ambiente);
         const novos = idsDoResultado(r);
+        const pedidoSite = "pedidoSite" in auto;
+        const { valor, limite } = pedidoSite ? await conferirPedidoDoSiteConfirmado(dados.id, auto.pedidoSite) : auto;
         const depois = await estadoDosRegistros(referencias.registros, novos);
-        const resultado = await envelope("OK", { ...(r && typeof r === "object" && !Array.isArray(r) ? r : { operacaoConcluida: true }), autoaprovacao: { executada: true, propostaId: id, valor: auto.valor.toFixed(2), limite: auto.limite.toFixed(2), motivo: auto.motivo, reversao: "Pelo fluxo normal do HUB ou pela ação inversa desta conexão." } });
+        const resultado = await envelope("OK", { ...(r && typeof r === "object" && !Array.isArray(r) ? r : { operacaoConcluida: true }), autoaprovacao: pedidoSite
+          ? { executada: true, propostaId: id, valor: valor.toFixed(2), motivo: auto.motivo, reversao: "Cancelamento do pedido pelo fluxo normal do HUB, com revisão humana.", notaFiscal: "Não emitida: a emissão de nota fiscal depende de permissão humana no HUB." }
+          : { executada: true, propostaId: id, valor: valor.toFixed(2), limite: limite.toFixed(2), motivo: auto.motivo, reversao: "Pelo fluxo normal do HUB ou pela ação inversa desta conexão." } });
         const registros = [...new Set([...registrosDeNegocio(referencias.registros), ...novos])];
         await tx.mcpOperacao.create({ data: { id, autorizacaoId: atual.autorizacaoId, usuarioId: sessao.userId, ferramenta: nome, chaveHash, conteudoHash, entrada: {}, referencias: paraJson({ ...referencias, previaHash: previa.assinatura }), proposta: {}, estado: "EXECUTADA", resultado: paraJson(resultado), expiraEm: new Date(Date.now() + 90 * 86_400_000) } });
-        await tx.mcpAutoaprovacao.create({ data: { operacaoId: id, autorizacaoId: atual.autorizacaoId, conexaoNome: atual.conexaoNome, usuarioId: sessao.userId, ferramenta: nome, lancamentoIds: depois.lancamentos.map(l => l.id).concat(depois.lancamentosAusentes), registros, valor: auto.valor, limite: auto.limite, motivo: auto.motivo, antes: paraJson(antes), depois: paraJson(depois) } });
+        await tx.mcpAutoaprovacao.create({ data: { operacaoId: id, autorizacaoId: atual.autorizacaoId, conexaoNome: atual.conexaoNome, usuarioId: sessao.userId, ferramenta: nome, lancamentoIds: depois.lancamentos.map(l => l.id).concat(depois.lancamentosAusentes), registros, valor, limite, motivo: auto.motivo, antes: paraJson(antes), depois: paraJson(depois) } });
         await auditarMcp({ ...atual, acao: "NEGOCIO_AUTOAPROVADO", ferramenta: nome, resultado: "OK", registros, correlacao: id }, tx);
         return resultado;
       }

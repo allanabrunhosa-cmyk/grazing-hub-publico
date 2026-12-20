@@ -156,6 +156,35 @@ it("conexão com autoaprovação ligada mostra limite e ações cobertas; revoga
   expect((screen.getByRole("button", { name: "Configurar" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
+it("autoaprovação de pedidos do Site: só Administrador configura, e salvar envia apenas a opção da conexão", async () => {
+  const { unmount } = render(<GestaoMcp dados={{ ...dadosMcpFicticiosEmUso, administrador: false, autoaprovacoes: null }} editar selecao={suspensa} />);
+  expect(screen.getByRole("heading", { name: "Autoaprovação de pedidos do Site" })).toBeTruthy();
+  expect(screen.getByText("Somente Administrador altera a confirmação de pedidos do Site.")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Configurar pedidos" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText("Exigida")).toBeTruthy();
+  expect(screen.getByText(/emissão de nota fiscal não é alcançada/)).toBeTruthy();
+  unmount();
+  render(<GestaoMcp dados={dadosMcpFicticiosEmUso} editar selecao={suspensa} />);
+  await userEvent.click(screen.getByRole("button", { name: "Configurar pedidos" }));
+  const dialogo = screen.getByRole("dialog");
+  expect(within(dialogo).queryByText(/sem que ninguém revise cada um/)).toBeNull();
+  await userEvent.click(within(dialogo).getByRole("switch", { name: "Status de Autoaprovação de pedidos do Site" }));
+  expect(within(dialogo).getByText(/sem que ninguém revise cada um/)).toBeTruthy();
+  expect(s.salvar).not.toHaveBeenCalled();
+  await userEvent.click(within(dialogo).getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(s.salvar).toHaveBeenCalledWith({ tipo: "autoaprovacaoPedidos", id: suspensa, ativa: true }));
+});
+
+it("conexão com pedidos do Site ligados mostra a revisão dispensada; revogada não configura", () => {
+  const dados = { ...dadosMcpFicticiosEmUso, autorizacoes: dadosMcpFicticiosEmUso.autorizacoes.map(a => a.id === ativa ? { ...a, autoaprovacaoPedidosSite: true } : a) };
+  const { unmount } = render(<GestaoMcp dados={dados} editar selecao={ativa} />);
+  expect(screen.getByText("Dispensada")).toBeTruthy();
+  expect(screen.getByText(/confirma direto o orçamento do canal Site/)).toBeTruthy();
+  unmount();
+  render(<GestaoMcp dados={dadosMcpFicticiosEmUso} editar selecao={revogada} />);
+  expect((screen.getByRole("button", { name: "Configurar pedidos" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
 it("registro das execuções sem revisão aparece só para Administrador, com filtro por conexão e período", async () => {
   const { unmount } = render(<GestaoMcp dados={{ ...dadosMcpFicticiosEmUso, administrador: false, autoaprovacoes: null }} editar selecao="servidor" />);
   expect(screen.queryByRole("heading", { name: "Execuções sem revisão humana" })).toBeNull();

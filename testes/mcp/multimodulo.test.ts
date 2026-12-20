@@ -875,6 +875,71 @@ describe.skipIf(process.env.MCP_BANCO_TESTE !== "1")("MCP multimódulo — OAuth
       expect(await s.banco.movimentacaoEstoque.count()).toBe(0);
     });
   }, 120000);
+  it("autoaprovação de pedidos do Site: só Administrador liga; confirma direto só o canal Site com número, sem nota fiscal", async () => {
+    const nomes = ["clientes_criar", "produtos_criar", "pedidos_criar_rascunho", "pedidos_confirmar", "conexao_contexto"] as const;
+    const access = await token(nomes.map(escopo));
+    const escrever = async (nome: Parameters<typeof executarNegocioMcp>[0], dados: Record<string, unknown>) => (await chamada(nome, { chave: chave(), dados }, access)).dados as Record<string, unknown>;
+    const contexto = async () => (await chamada("conexao_contexto", {}, access)).dados as { autoaprovacaoPedidosSite: { ativa: boolean }; capacidades: { nome: string; confirmacaoHumanaDispensada: boolean }[] };
+    const dispensada = async () => (await contexto()).capacidades.find(c => c.nome === "pedidos_confirmar")?.confirmacaoHumanaDispensada;
+    const receita = await s.banco.categoriaFinanceira.create({ data: { nome: "Receita fictícia do site", grupo: "RECEITA_BRUTA" } });
+    const site = await s.banco.canalVenda.upsert({ where: { nome: "Site" }, create: { nome: "Site", categoriaReceitaId: receita.id }, update: { categoriaReceitaId: receita.id } });
+    const balcao = await s.banco.canalVenda.upsert({ where: { nome: "Balcão fictício sem número" }, create: { nome: "Balcão fictício sem número", categoriaReceitaId: receita.id }, update: { categoriaReceitaId: receita.id } });
+    const forma = await s.banco.formaPagamentoVenda.create({ data: { nome: `Pix fictício do site ${randomUUID()}`, tipo: "PIX" } });
+    const c = await escrever("clientes_criar", { ...cliente, nome: "Comprador fictício do site" });
+    const produto = await escrever("produtos_criar", { nome: `Produto fictício do site ${randomUUID()}`, tipo: "PADRAO", unidade: "UN", preco: "25.00" });
+    const base = { clienteId: c.id, atendimento: "RETIRADA", prazo: "IMEDIATO", previsaoData: null, previsaoJanela: null, destinatario: null, endereco: null, itens: [{ produtoId: produto.id, quantidade: "2", escolhas: {}, precoManual: null }], pagamentoInformado: { formaId: forma.id, parcelas: 1, vencimentos: [] } };
+    const numero = String(10000 + Math.floor(Math.random() * 89999));
+    const doSite = (await escrever("pedidos_criar_rascunho", { ...base, canalId: site.id, numeroCanal: numero })).id as string;
+    const doBalcao = (await escrever("pedidos_criar_rascunho", { ...base, canalId: balcao.id })).id as string;
+    const confirmar = async (id: string, key = chave()) => chamada("pedidos_confirmar", { etapa: "PREPARAR", chave: key, dados: { id, versao: (await s.banco.pedidoVenda.findUniqueOrThrow({ where: { id } })).versao } }, access);
+    const status = async (id: string) => (await s.banco.pedidoVenda.findUniqueOrThrow({ where: { id } })).status;
+    // Desligada (padrão): a confirmação continua sendo proposta para revisão humana.
+    expect(await dispensada()).toBe(false);
+    const proposta = await confirmar(doSite);
+    expect(proposta.estado).toBe("AGUARDANDO_APROVACAO");
+    expect(proposta.dados).not.toHaveProperty("autoaprovacao");
+    expect(await status(doSite)).toBe("RASCUNHO");
+    // Gestão do MCP sem perfil Administrador não liga a opção.
+    await expect(alterarAdministracaoMcp({ tipo: "autoaprovacaoPedidos", id: autorizacaoId, ativa: true }, "integracoes")).rejects.toMatchObject({ status: 403 });
+    expect((await s.banco.mcpAutorizacao.findUniqueOrThrow({ where: { id: autorizacaoId } })).autoaprovacaoPedidosSite).toBe(false);
+    await alterarAdministracaoMcp({ tipo: "autoaprovacaoPedidos", id: autorizacaoId, ativa: true }, "administrador");
+    expect(await s.banco.mcpEvento.count({ where: { acao: "ADMIN_AUTOAPROVACAOPEDIDOS_LIGADA", autorizacaoId } })).toBe(1);
+    // Vale de imediato para a credencial já emitida e não liga a autoaprovação do financeiro.
+    expect(await dispensada()).toBe(true);
+    expect((await contexto()).autoaprovacaoPedidosSite).toMatchObject({ ativa: true });
+    expect((await s.banco.mcpAutorizacao.findUniqueOrThrow({ where: { id: autorizacaoId } })).autoaprovacaoFinanceiro).toBe(false);
+    // Pedido de outro canal ou sem número do site volta à revisão humana.
+    const fora = await confirmar(doBalcao);
+    expect(fora.estado).toBe("AGUARDANDO_APROVACAO");
+    expect(fora.dados).toMatchObject({ autoaprovacao: { executada: false } });
+    expect(await status(doBalcao)).toBe("RASCUNHO");
+    expect(await s.banco.mcpAutoaprovacao.count()).toBe(0);
+    // Pedido do canal Site com o número: confirma na própria etapa PREPARAR.
+    const pedidoDireto = { etapa: "PREPARAR", chave: chave(), dados: { id: doSite, versao: (await s.banco.pedidoVenda.findUniqueOrThrow({ where: { id: doSite } })).versao } };
+    const direto = await chamada("pedidos_confirmar", pedidoDireto, access);
+    expect(direto.estado).toBe("OK");
+    expect(direto.dados).toMatchObject({ autoaprovacao: { executada: true, valor: "50.00", motivo: `Pedido do Site nº ${numero}` } });
+    expect((direto.dados as { autoaprovacao: Record<string, unknown> }).autoaprovacao).not.toHaveProperty("limite");
+    expect(await s.banco.pedidoVenda.findUniqueOrThrow({ where: { id: doSite } })).toMatchObject({ status: "CONFIRMADO", numeroCanal: numero });
+    // Nenhum documento fiscal nasce da confirmação.
+    expect(await s.banco.documentoFiscalSaida.count()).toBe(0);
+    const registro = await s.banco.mcpAutoaprovacao.findMany();
+    expect(registro).toHaveLength(1);
+    expect(registro[0]).toMatchObject({ ferramenta: "pedidos_confirmar", autorizacaoId, conexaoNome: "Conexão fictícia", usuarioId: "administrador", motivo: `Pedido do Site nº ${numero}`, antes: { pedidos: [{ id: doSite, status: "RASCUNHO" }] }, depois: { pedidos: [{ id: doSite, status: "CONFIRMADO", total: "50.00", numeroCanal: numero }] } });
+    expect(registro[0].valor.toFixed(2)).toBe("50.00");
+    expect(registro[0].limite.toFixed(2)).toBe("0.00");
+    expect(await s.banco.mcpEvento.count({ where: { acao: "NEGOCIO_AUTOAPROVADO", ferramenta: "pedidos_confirmar", autorizacaoId } })).toBe(1);
+    // Repetição com a mesma chave não executa de novo, em PREPARAR ou EXECUTAR.
+    const propostaId = (direto.dados as { autoaprovacao: { propostaId: string } }).autoaprovacao.propostaId;
+    expect(await chamada("pedidos_confirmar", pedidoDireto, access)).toEqual(direto);
+    expect(await chamada("pedidos_confirmar", { etapa: "EXECUTAR", chave: pedidoDireto.chave, propostaId }, access)).toEqual(direto);
+    expect(await s.banco.mcpAutoaprovacao.count()).toBe(1);
+    const consulta = await consultarAutoaprovacoesMcp({ aconexao: autorizacaoId });
+    expect(consulta.registros[0]).toMatchObject({ ferramenta: "pedidos_confirmar", valor: "50.00", limite: "0.00", antes: `Pedido em orçamento, nº ${numero}`, depois: `Pedido confirmado, nº ${numero}` });
+    // Desligar volta a exigir a revisão.
+    await alterarAdministracaoMcp({ tipo: "autoaprovacaoPedidos", id: autorizacaoId, ativa: false }, "administrador");
+    expect(await dispensada()).toBe(false);
+  }, 60000);
   it("pedidos registram fatos financeiros externos, devoluções e crédito sem tráfego bancário", async () => {
     await comClienteTeste(async executar => {
       const c = await executar("clientes_criar", { ...cliente, nome: "Comprador financeiro fictício" });

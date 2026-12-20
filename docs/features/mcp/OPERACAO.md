@@ -415,6 +415,22 @@ capacidade, `confirmacaoHumanaDispensada`.
   Registro consultável na visão do servidor ("Execuções sem revisão humana"), com filtro
   por conexão e período. Ao acrescentar ação à lista, confirmar que existe ação inversa
   e que `valorDaOperacao` enxerga o montante.
+- **Autoaprovação de pedidos do Site** (`autoaprovacaoPedidosSite`, desde 19/12/2026;
+  operação `autoaprovacaoPedidos`, seção própria na conexão). Lista fixa
+  `AUTOAPROVAVEIS_PEDIDOS_SITE`, só com `pedidos_confirmar`. Ligada, a etapa PREPARAR
+  confirma na mesma transação da prévia o orçamento cujo canal é o Site
+  (`apresentacaoCanalVenda`) e que traz o número do pedido no site
+  (`pendenciaNumeroCanal`): `numeroDoOrcamentoDoSite` lê o orçamento antes e
+  `conferirPedidoDoSiteConfirmado` confere o pedido gravado depois, desfazendo tudo se
+  divergir. Sem motivo e sem limite de valor (`McpAutoaprovacao.limite` fica 0 e a tela
+  mostra "sem limite"); o registro guarda o total e o estado do pedido antes e depois, com
+  evento `NEGOCIO_AUTOAPROVADO`. Outro canal ou pedido sem número volta à proposta com
+  revisão humana. `conexao_contexto` devolve `autoaprovacaoPedidosSite`. Não alcança
+  cancelamento, devolução, financeiro do pedido nem nota fiscal: o conector não tem
+  função de emissão de nota de saída, e ação `posAprovacao`/externa nunca entra em lista
+  de autoaprovação (protegido em `testes/mcp/autoaprovacao.test.ts`). As regras de quais
+  pedidos trazer ficam no assistente; o HUB só garante canal, número e as validações
+  normais da confirmação.
 - **Detalhes do financeiro** (`detalhesFinanceiros`, anunciado como
   `financeiro:detalhes:ler`). Não é escopo OAuth; só acrescenta campos a consultas já
   liberadas: `detalhes` em `financeiro_lancamentos`/`financeiro_contas`, `historico` e

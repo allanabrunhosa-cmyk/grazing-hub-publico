@@ -16,7 +16,7 @@ import { ADAPTADORES_FINANCEIRO_ACOES } from "./financeiro-acoes";
 import { ADAPTADORES_PEDIDOS } from "./pedidos-acoes";
 import { CondicaoFinanceiraMcp } from "./registro-pedidos";
 import { ADAPTADORES_PRODUCAO } from "./producao";
-import { ehAutoaprovavel } from "./autoaprovacao-lista";
+import { AUTOAPROVAVEIS_PEDIDOS_SITE, ehAutoaprovavel, ehAutoaprovavelPedidoSite } from "./autoaprovacao-lista";
 import { ESCOPO_DETALHES_FINANCEIROS } from "./detalhes-financeiros";
 import { erroEspecificoMcp, MODULOS_COM_RECUSA_DETALHADA, recusaDeRegra } from "./erros-negocio";
 import type { Prisma } from "@/generated/prisma/client";
@@ -73,9 +73,11 @@ export const ADAPTADORES_MCP: Record<NomeNegocioMcp, AdaptadorMcp> = {
   conexao_contexto: async (_, { sessao, acesso }) => ({ usuario: { id: sessao.userId, nome: sessao.nome, perfil: sessao.perfilNome }, empresaId: acesso.lojaId, conexaoId: acesso.autorizacaoId,
     // `confirmacaoHumanaDispensada`: a etapa PREPARAR executa direto nesta conexão, até o limite e com motivo.
     autoaprovacaoFinanceiro: { ativa: acesso.autoaprovacao.ativa, limitePorOperacao: acesso.autoaprovacao.limite, motivoObrigatorio: true, acimaDoLimite: "Revisão humana no HUB" },
+    // Só a confirmação de orçamento do canal Site com o número do site. Nota fiscal não é alcançada.
+    autoaprovacaoPedidosSite: { ativa: acesso.autoaprovacao.pedidosSite, acoes: [...AUTOAPROVAVEIS_PEDIDOS_SITE], condicao: "Orçamento do canal Site com o número do pedido no site", foraDaCondicao: "Revisão humana no HUB", notaFiscal: "Emissão de nota fiscal sempre depende de permissão humana no HUB" },
     // Opção da conexão, não escopo consentido: acrescenta campos às consultas financeiras já liberadas.
     detalhesFinanceiros: { ativo: acesso.detalhesFinanceiros, escopo: ESCOPO_DETALHES_FINANCEIROS, consultas: ["financeiro_lancamentos", "financeiro_contas", "extrato_consultar", "faturas_consultar", "nfse_consultar"], omitidos: "CPF, dados bancários e dados de clientes pessoa física" },
-    capacidades: [...FUNCOES_FINANCEIRAS_MCP.map(f=>({ ...f, modulo: "Financeiro", escrita: false, confirmacao: false })), ...FUNCOES_NEGOCIO_MCP].filter(f => acesso.escopos.includes(f.escopo)).map(f => ({ nome: f.nome, modulo: f.modulo, escrita: f.escrita, confirmacao: f.confirmacao, confirmacaoHumanaDispensada: f.escrita && (!f.confirmacao || (acesso.autoaprovacao.ativa && ehAutoaprovavel(f.nome))) })), escopos: acesso.detalhesFinanceiros ? [...acesso.escopos, ESCOPO_DETALHES_FINANCEIROS] : acesso.escopos }),
+    capacidades: [...FUNCOES_FINANCEIRAS_MCP.map(f=>({ ...f, modulo: "Financeiro", escrita: false, confirmacao: false })), ...FUNCOES_NEGOCIO_MCP].filter(f => acesso.escopos.includes(f.escopo)).map(f => ({ nome: f.nome, modulo: f.modulo, escrita: f.escrita, confirmacao: f.confirmacao, confirmacaoHumanaDispensada: f.escrita && (!f.confirmacao || (acesso.autoaprovacao.ativa && ehAutoaprovavel(f.nome)) || (acesso.autoaprovacao.pedidosSite && ehAutoaprovavelPedidoSite(f.nome))) })), escopos: acesso.detalhesFinanceiros ? [...acesso.escopos, ESCOPO_DETALHES_FINANCEIROS] : acesso.escopos }),
   clientes_consultar: async dados => {
     const d = ConsultaMcp.parse(dados);
     const where: Prisma.ClienteVendaWhereInput = { unificadoEmId: null, ...(d.id ? { id: d.id } : {}), ...(d.busca ? { nome: { contains: d.busca, mode: "insensitive" } } : {}), ...(d.ativo === undefined ? {} : { ativo: d.ativo }) };

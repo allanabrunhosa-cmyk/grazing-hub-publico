@@ -1,7 +1,9 @@
 import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { ehAutoaprovavel, MOTIVO_AUTOAPROVACAO } from "./autoaprovacao-lista";
+import { apresentacaoCanalVenda } from "@/lib/vendas/canais-apresentacao";
+import { pendenciaNumeroCanal } from "@/lib/vendas/numero-canal";
+import { ehAutoaprovavel, ehAutoaprovavelPedidoSite, MOTIVO_AUTOAPROVACAO } from "./autoaprovacao-lista";
 import { ErroMcp } from "./politica";
 import type { ContextoMcp } from "./servidor";
 
@@ -41,10 +43,11 @@ export async function valorDaOperacao(nome: string, dados: Record<string, unknow
 export async function estadoDosRegistros(registros: Registro[], outrosIds: string[] = []) {
   const de = (modelo: string) => registros.filter(r => r.modelo === modelo).map(r => r.id);
   const lancamentoIds = [...new Set([...de("lancamento"), ...outrosIds])];
-  const [lancamentos, transacoes, faturas] = await Promise.all([
+  const [lancamentos, transacoes, faturas, pedidos] = await Promise.all([
     lancamentoIds.length ? prisma.lancamentoFinanceiro.findMany({ where: { id: { in: lancamentoIds } }, select: { id: true, tipo: true, status: true, valor: true, dataVencimento: true, dataPagamento: true, contaBancariaId: true, itemFaturaId: true, vinculoExtrato: { select: { transacaoId: true } } }, orderBy: { id: "asc" } }) : [],
     de("extrato").length ? prisma.transacaoExtrato.findMany({ where: { id: { in: de("extrato") } }, select: { id: true, valor: true, data: true, conciliadaEm: true, vinculos: { select: { lancamentoId: true }, orderBy: { lancamentoId: "asc" } } }, orderBy: { id: "asc" } }) : [],
     de("fatura").length ? prisma.faturaCartao.findMany({ where: { id: { in: de("fatura") } }, select: { id: true, estado: true, versao: true, totalInformado: true, canceladaEm: true, _count: { select: { itens: true } } }, orderBy: { id: "asc" } }) : [],
+    de("pedido").length ? prisma.pedidoVenda.findMany({ where: { id: { in: de("pedido") } }, select: { id: true, status: true, versao: true, total: true, numeroCanal: true }, orderBy: { id: "asc" } }) : [],
   ]);
   const dia = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
   return {
@@ -52,12 +55,44 @@ export async function estadoDosRegistros(registros: Registro[], outrosIds: strin
     lancamentosAusentes: de("lancamento").filter(id => !lancamentos.some(l => l.id === id)),
     transacoesExtrato: transacoes.map(t => ({ id: t.id, valor: t.valor.toFixed(2), data: dia(t.data), conciliada: !!t.conciliadaEm, lancamentoIds: t.vinculos.map(v => v.lancamentoId) })),
     faturas: faturas.map(f => ({ id: f.id, estado: f.estado, versao: f.versao, total: f.totalInformado.toFixed(2), cancelada: !!f.canceladaEm, itens: f._count.itens })),
+    // Só nas ações de pedido: o registro do financeiro segue com o mesmo formato.
+    ...(pedidos.length ? { pedidos: pedidos.map(p => ({ id: p.id, status: p.status, versao: p.versao, total: p.total.toFixed(2), numeroCanal: p.numeroCanal })) } : {}),
   };
 }
 
-export type DecisaoAutoaprovacao = { executar: false; pendencia?: string } | { executar: true; valor: Prisma.Decimal; limite: Prisma.Decimal; motivo: string };
+const ehPedidoDoSite = (canal: string | null | undefined, numero: string | null) => apresentacaoCanalVenda(canal).conhecido === "site" && pendenciaNumeroCanal(canal, numero, true) === null;
+
+/** Número do pedido no site quando o orçamento, ainda não confirmado, é do canal Site; senão null. */
+export async function numeroDoOrcamentoDoSite(pedidoId: unknown) {
+  if (typeof pedidoId !== "string" || !pedidoId) return null;
+  const pedido = await prisma.pedidoVenda.findUnique({ where: { id: pedidoId }, select: { status: true, rascunho: true } });
+  const rascunho = pedido?.status === "RASCUNHO" && pedido.rascunho && typeof pedido.rascunho === "object" && !Array.isArray(pedido.rascunho) ? pedido.rascunho as Record<string, unknown> : null;
+  if (!rascunho || typeof rascunho.canalId !== "string" || !rascunho.canalId) return null;
+  const canal = await prisma.canalVenda.findUnique({ where: { id: rascunho.canalId }, select: { nome: true } });
+  const numero = typeof rascunho.numeroCanal === "string" ? rascunho.numeroCanal.trim().toUpperCase() : "";
+  return canal && ehPedidoDoSite(canal.nome, numero) ? numero : null;
+}
+
+/**
+ * Conferência depois de confirmar sem revisão: o pedido gravado precisa ser o do canal Site com o
+ * mesmo número. Divergência desfaz a transação inteira. Devolve o total para o registro.
+ */
+export async function conferirPedidoDoSiteConfirmado(pedidoId: unknown, numero: string) {
+  const pedido = typeof pedidoId === "string" ? await prisma.pedidoVenda.findUnique({ where: { id: pedidoId }, select: { status: true, numeroCanal: true, total: true, canal: { select: { nome: true } } } }) : null;
+  if (!pedido || pedido.status !== "CONFIRMADO" || pedido.numeroCanal !== numero || !ehPedidoDoSite(pedido.canal?.nome, pedido.numeroCanal)) throw new ErroMcp("invalid_request", 409, "O pedido confirmado não corresponde ao canal Site com o número informado. Consulte o pedido e prepare outra proposta.");
+  return { valor: new Prisma.Decimal(pedido.total).abs(), limite: new Prisma.Decimal(0) };
+}
+
+export type DecisaoAutoaprovacao = { executar: false; pendencia?: string } | { executar: true; valor: Prisma.Decimal; limite: Prisma.Decimal; motivo: string } | { executar: true; pedidoSite: string; motivo: string };
 /** Decide se esta chamada executa sem revisão. Fora da lista ou com a opção desligada, nada muda. */
 export async function decidirAutoaprovacao(nome: string, pedido: Record<string, unknown>, dados: Record<string, unknown>, acesso: ContextoMcp, registros: Registro[], criados: Record<string, string[]>): Promise<DecisaoAutoaprovacao> {
+  // Autoaprovação de pedidos do Site: opção própria da conexão, sem motivo nem limite; só canal Site com número.
+  if (ehAutoaprovavelPedidoSite(nome)) {
+    if (!acesso.autoaprovacao.pedidosSite) return { executar: false };
+    const numero = await numeroDoOrcamentoDoSite(dados.id);
+    return numero ? { executar: true, pedidoSite: numero, motivo: `Pedido do Site nº ${numero}` }
+      : { executar: false, pendencia: "Esta conexão confirma sem revisão apenas orçamento do canal Site com o número do pedido no site; a revisão humana no HUB continua obrigatória." };
+  }
   if (!ehAutoaprovavel(nome) || !acesso.autoaprovacao.ativa) return { executar: false };
   const motivo = motivoDaOperacao(pedido, dados);
   if (!motivo) throw new ErroMcp("invalid_request", 400, `Motivo obrigatório: informe "motivo" (${MOTIVO_AUTOAPROVACAO.minimo} a ${MOTIVO_AUTOAPROVACAO.maximo} caracteres) junto de etapa e chave. Esta conexão executa esta ação sem revisão humana e registra o motivo.`);
