@@ -58,11 +58,23 @@ describe("cobrança canônica conferida antes da transação", () => {
     await prepararClienteParaSalvar(pf);
     expect(sim.consultar).not.toHaveBeenCalled();
   });
-  it("recusa fonte indisponível ou incompleta sem aproveitar endereço digitado", async () => {
+  it("completa com o digitado somente o que a Receita não informa", async () => {
+    sim.consultar.mockResolvedValue({ cadastro: { ...oficial, endereco: { ...oficial.endereco, logradouro: "", numero: "", bairro: "Bairro Oficial" } } });
+    const preparado = await prepararClienteParaSalvar({ ...base, enderecos: [{ ...endereco, cep: "01001-000", complemento: "Sala 2", bairro: "Bairro digitado" }] });
+    expect(preparado.entrada.enderecos[0]).toMatchObject({ logradouro: "Rua Sintética", numero: "10", complemento: "Sala 2", bairro: "Bairro Oficial", codigoMunicipio: "3550308" });
+    expect(() => conferirPreparacaoCliente(normalizarClienteParaSalvar(preparado.entrada, null), null, preparado.comprovacao)).not.toThrow();
+  });
+  it("não mistura a fonte incompleta com endereço de outro CEP ou UF", async () => {
+    sim.consultar.mockResolvedValueOnce({ cadastro: { ...oficial, endereco: { ...oficial.endereco, numero: "" } } });
+    await expect(prepararClienteParaSalvar({ ...base, enderecos: [{ ...endereco, cep: "02002000" }] })).rejects.toThrow(/outro local \(CEP 01001-000\)/);
+    sim.consultar.mockResolvedValueOnce({ cadastro: { ...oficial, endereco: { ...oficial.endereco, cep: "", uf: "RJ" } } });
+    await expect(prepararClienteParaSalvar(base)).rejects.toThrow(/outro local \(UF RJ\)/);
+  });
+  it("recusa fonte indisponível ou endereço que continua incompleto", async () => {
     sim.consultar.mockResolvedValueOnce({ erro: "Consulta indisponível." });
     await expect(prepararClienteParaSalvar(base)).rejects.toThrow(/indisponível/);
-    sim.consultar.mockResolvedValueOnce({ cadastro: { ...oficial, endereco: { ...oficial.endereco, numero: "" } } });
-    await expect(prepararClienteParaSalvar(base)).rejects.toThrow(/oficial.*completo/);
+    sim.consultar.mockResolvedValueOnce({ cadastro: { ...oficial, endereco: { ...oficial.endereco, bairro: "" } } });
+    await expect(prepararClienteParaSalvar({ ...base, enderecos: [{ ...endereco, bairro: "" }] })).rejects.toThrow(/oficial.*completo.*Bairro/);
   });
   it("confere também a alteração de código IBGE e vincula a prova à versão atual", async () => {
     const atual = salvo(validarCliente({ ...base, enderecos: [{ ...endereco, codigoMunicipio: "3550308" }] }));

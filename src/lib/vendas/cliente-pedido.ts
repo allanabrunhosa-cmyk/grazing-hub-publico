@@ -1,4 +1,5 @@
 import { cobrancasDoCliente, LIMITE_COBRANCAS_CLIENTE } from "./cliente-cobranca";
+import { telefoneOpcionalArmazenado } from "./telefone";
 import { ErroCadastroVenda, objeto, validarCliente, validarEntregasClienteCompletas, validarLivroEnderecosClienteCompleto, type ClienteEntrada } from "./dominio";
 
 export const MENSAGEM_IDENTIFICACAO_CLIENTE = "Informe o e-mail ou o CPF/CNPJ para identificar o cliente. Busque antes um cadastro existente.";
@@ -11,10 +12,10 @@ function informacoesClientePedido(entrada: ClienteEntrada) {
   const nome = entrada.nome?.trim() || [entrada.primeiroNome, entrada.sobrenome].filter(Boolean).join(" ").trim();
   if (entrada.tipo === "PF" && !nome) throw new ErroCadastroVenda("Informe o Nome Completo.");
   if (entrada.tipo === "PJ" && !entrada.nome?.trim()) throw new ErroCadastroVenda("Informe o nome fantasia.");
-  const telefone = (entrada.telefone ?? "").replace(/\D/g, "");
-  // Telefone é opcional; preenchido, precisa estar completo.
-  if ((entrada.telefone ?? "").trim() && !/^55\d{10,11}$/.test(telefone)) throw new ErroCadastroVenda("Informe DDI do Brasil, DDD e telefone com oito ou nove dígitos.");
-  return { ...entrada, nome: entrada.tipo === "PF" ? nome : entrada.nome, telefone: telefone ? `+${telefone}` : null };
+  // Telefone é opcional; preenchido, precisa estar completo. Cadastro antigo sem DDI recebe o +55 que a tela já exibe.
+  const telefone = telefoneOpcionalArmazenado(entrada.telefone);
+  if (telefone === null) throw new ErroCadastroVenda("Informe DDI do Brasil, DDD e telefone com oito ou nove dígitos.");
+  return { ...entrada, nome: entrada.tipo === "PF" ? nome : entrada.nome, telefone: telefone || null };
 }
 function conferirCobrancaCliente(enderecos: ClienteEntrada["enderecos"]) {
   if (!Array.isArray(enderecos) || !enderecos.length || enderecos.length > LIMITE_COBRANCAS_CLIENTE) throw new ErroCadastroVenda(`Cadastre de um a ${LIMITE_COBRANCAS_CLIENTE} endereços de cobrança.`);

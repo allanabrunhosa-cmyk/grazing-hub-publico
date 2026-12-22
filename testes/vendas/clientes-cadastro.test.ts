@@ -15,7 +15,9 @@ describe("cadastro de clientes com regras do Novo pedido", () => {
     expect(validarClienteCadastro({ ...cliente, enderecos: cliente.enderecos.map(e => ({ ...e, complemento: "" })), entregaPadrao: { destinatario: { nome: "Pessoa fictícia", contato: "" }, endereco: { ...endereco, complemento: "" } } })).toMatchObject({ enderecos: [{ complemento: "" }, { complemento: "" }], entregaPadrao: { endereco: { complemento: "" } } });
   });
   it("recusa telefone incompleto e cadastro sem endereço", () => {
-    expect(() => validarClienteCadastro({ ...cliente, telefone: "11999990000" })).toThrow(/DDI/);
+    // Cadastro antigo sem DDI: a tela já exibe +55 e o salvamento grava completo.
+    expect(validarClienteCadastro({ ...cliente, telefone: "11999990000" }).telefone).toBe("+5511999990000");
+    for (const telefone of ["999990000", "+1 212 555 0100", "+55119999900001"]) expect(() => validarClienteCadastro({ ...cliente, telefone })).toThrow(/DDI/);
     expect(() => validarClienteCadastro({ ...cliente, enderecos: [] })).toThrow(/cobrança/);
   });
   it("exige CNPJ e razão social para pessoa jurídica", () => {

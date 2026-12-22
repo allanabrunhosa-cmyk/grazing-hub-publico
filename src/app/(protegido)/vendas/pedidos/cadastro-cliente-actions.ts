@@ -5,7 +5,7 @@ import { exigirPermissao } from "@/lib/permissoes/servidor";
 import { salvarCliente, mensagemErroCadastro } from "@/lib/vendas/persistencia";
 import { ErroCadastroVenda, type ClienteEntrada } from "@/lib/vendas/dominio";
 
-import { consultarCnpjVenda } from "@/lib/vendas/cnpj";
+import { consultarCnpjComCep } from "@/lib/vendas/cnpj-endereco";
 import { consultarCepVenda } from "@/lib/vendas/cep";
 import { validarClienteNovoPedido } from "@/lib/vendas/cliente-pedido";
 
@@ -26,5 +26,5 @@ export async function criarClienteDoPedidoAction(entrada: ClienteEntrada) {
 
 export async function buscarCnpjPedidoAction(cnpj: string) {
   await exigirPermissao("vendas.pedidos");
-  return consultarCnpjVenda(cnpj);
+  return consultarCnpjComCep(cnpj);
 }
