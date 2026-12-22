@@ -1,3 +1,4 @@
+import { pedidoSemValor } from "@/lib/fiscal-saida/pedido-sem-valor";
 import { etapaGestorPedido } from "@/lib/vendas/pedidos-operacao-dominio";
 
 export type ModoGestor = "quadros" | "calendario" | "lista";
@@ -21,7 +22,7 @@ export function nomeStatusGestor(status: string, operacional: string) {
 }
 /** Total zerado já calculado. O orçamento ainda não tem total definitivo e não entra na regra. */
 export function pedidoCortesia(pedido: { status: string; total: string }) {
-  return !["RASCUNHO", "DECLINADO"].includes(pedido.status) && pedido.total.trim() !== "" && Number(pedido.total) === 0;
+  return !["RASCUNHO", "DECLINADO"].includes(pedido.status) && pedidoSemValor(pedido.total);
 }
 export function instantePedidoGestor(pedido: { criadoEm: string; criadoEmExterno?: string }) { return pedido.criadoEmExterno ?? pedido.criadoEm; }
 export function dataPedidoGestor(instante: string, fuso: string) {

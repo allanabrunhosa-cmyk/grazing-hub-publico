@@ -10,7 +10,7 @@ import { PedidoPopupContext } from "@/app/(protegido)/vendas/pedidos/modal-pedid
 import { ProvedorAcesso } from "@/components/layout/acesso-contexto";
 const documento = { id: "documento-sintetico", versaoPedido: 2, modeloDocumento: 65, ambiente: "PRODUCAO", status: "PREPARADO", provedor: "BRASIL_NFE", tentativas: 0, ultimoErro: null as string | null, referenciaProvedor: null, chaveFiscal: null as string | null, numero: null as string | null, serie: null as string | null, protocolo: null as string | null, hashSnapshot: "a".repeat(64), hashPayloadFiscal: "b".repeat(64), eventos: [], formatoImpressao: null as "PDF" | "HTML" | null };
 const autorizada = { ...documento, status: "AUTORIZADO", tentativas: 1, chaveFiscal: "1".repeat(44), protocolo: "135260000000001", numero: "10", serie: "1", formatoImpressao: "PDF" as const };
-const base = { pedidoId: "pedido-sintetico", numeroPedido: 101, versao: 2, confirmado: true, fiscal: { editar: true, cancelar: true, documentos: [] } };
+const base = { pedidoId: "pedido-sintetico", numeroPedido: 101, versao: 2, confirmado: true, total: "300.00", fiscal: { editar: true, cancelar: true, documentos: [] } };
 beforeEach(() => { vi.resetAllMocks(); sim.emitir.mockResolvedValue({ ok: true, documento: autorizada, conferirAntesDeRepetir: true }); sim.consultar.mockResolvedValue({ ok: true, documento: autorizada }); sim.documentos.mockResolvedValue({ ok: true, documento: autorizada }); sim.consultarPedido.mockResolvedValue({ ok: true, documento: null, conferirAntesDeRepetir: false }); });
 afterEach(cleanup);
 const clicarEmitir = () => userEvent.click(screen.getByRole("button", { name: /^Emitir NFC?-e$/ }));
@@ -24,6 +24,27 @@ it.each(["PDF", "HTML"] as const)("impressão %s conserva os links e a mesma cor
   expect(impressao.getAttribute("target")).toBe("_blank");
   expect(impressao.getAttribute("rel")).toBe("noopener noreferrer");
   expect(sim.emitir).not.toHaveBeenCalled();
+});
+it("pedido sem valor troca a emissão pelo motivo do bloqueio", () => {
+  render(<EmitirNotaPedido {...base} total="0.00" />);
+  const aviso = screen.getByRole("note", { name: "Emissão bloqueada: pedido sem valor" });
+  expect(aviso.textContent).toContain("O total deste pedido é R$ 0,00 (cortesia)");
+  expect(aviso.textContent).toContain("Não é possível gerar nota fiscal de venda sem valor");
+  expect(aviso.textContent).toContain("Se houve cobrança, corrija os valores do pedido");
+  expect(screen.queryByRole("button", { name: /^Emitir/ })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Modelo da nota" })).toBeNull();
+});
+it("quem só consulta também vê o motivo; pedido com valor não mostra o aviso", () => {
+  const { rerender } = render(<EmitirNotaPedido {...base} total="0" fiscal={{ editar: false, cancelar: false, documentos: [] }} />);
+  expect(screen.getByRole("note")).toBeTruthy();
+  rerender(<EmitirNotaPedido {...base} total="0.01" />);
+  expect(screen.queryByRole("note")).toBeNull();
+  expect(screen.getByRole("button", { name: "Emitir NFC-e" })).toBeTruthy();
+});
+it("nota já autorizada continua disponível mesmo com total zero, sem aviso", () => {
+  render(<EmitirNotaPedido {...base} total="0.00" fiscal={{ editar: true, cancelar: true, documentos: [autorizada] }} />);
+  expect(screen.queryByRole("note")).toBeNull();
+  expect(screen.getByRole("link", { name: "Abrir PDF" })).toBeTruthy();
 });
 it("arquivo pendente mantém sucesso e nova obtenção, sem oferecer emissão duplicada", () => {
   render(<EmitirNotaPedido {...base} fiscal={{ editar: true, cancelar: true, documentos: [{ ...autorizada, formatoImpressao: null, xmlDisponivel: false, avisoArquivos: "A nota está autorizada. Os arquivos ainda não estão disponíveis; use Obter documentos." }] }} />);

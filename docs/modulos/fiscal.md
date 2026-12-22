@@ -1,5 +1,13 @@
 # Fiscal
 
+## Emissão bloqueada em pedido sem valor — 22/12/2026
+
+Pedido com total R$ 0,00 (cortesia) não gera NF-e nem NFC-e: não há nota de venda sem valor. A regra e
+o texto do motivo ficam em `src/lib/fiscal-saida/pedido-sem-valor.ts`, a mesma da tag Cortesia do Gestor.
+O servidor recusa em `prepararEmissaoPedidoBrasilNfe`, em `prepararFiscalSaida` (antes de criar o
+documento) e em `solicitarAcaoFiscalSaida` ao enviar. No pedido, o cartão Fiscal troca o botão Emitir pelo
+motivo. Consulta, arquivos e cancelamento de nota já existente continuam disponíveis.
+
 ## CSOSN 900 em hortifrúti e ficha fiscal nos extras — 15/12/2026
 
 Pedido 194 (NF-e para não contribuinte) parou em "CSOSN 900 incompatível" no extra Morango (100g).

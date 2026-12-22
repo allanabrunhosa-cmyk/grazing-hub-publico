@@ -622,7 +622,8 @@ A primeira página vem da tela; as seguintes, de `GET /api/vendas/pedidos/lista`
 os pacotes sem repetir pedidos e os relê quando a tela atualiza. `orcamentos=1` na URL vira
 `incluirOrcamentos` em `listarPedidos`; sozinho, o orçamento continua `status=RASCUNHO`.
 Pedido com total zero, fora de orçamento/declinado, mostra Cortesia no lugar da NF; nota já
-existente continua visível. A tag é informativa e não altera a validação fiscal da emissão.
+existente continua visível. Desde 22/12/2026 o mesmo total zero bloqueia a emissão; a regra está em
+[Fiscal](fiscal.md#emissão-bloqueada-em-pedido-sem-valor--22122026).
 
 ### Cliente e pagamento comercial no orçamento
 

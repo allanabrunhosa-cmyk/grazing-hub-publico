@@ -65,14 +65,14 @@ describe("Revisão de NCM pendente no painel fiscal", () => {
 describe("Revisão de NCM pendente no pedido", () => {
   const fiscal = { editar: true, cancelar: false, documentos: [] };
   it("avisa sem impedir a emissão e aponta para a revisão no painel", () => {
-    render(<EmitirNotaPedido pedidoId="pedido-ficticio" numeroPedido={1} versao={1} confirmado fiscal={{ ...fiscal, revisoesNcm: [{ produtoId: "produto-a", nome: "Tábua fictícia para dez" }] }} />);
+    render(<EmitirNotaPedido pedidoId="pedido-ficticio" numeroPedido={1} versao={1} confirmado total="100.00" fiscal={{ ...fiscal, revisoesNcm: [{ produtoId: "produto-a", nome: "Tábua fictícia para dez" }] }} />);
     const aviso = screen.getByText(/Revisão de NCM pendente: Tábua fictícia para dez\./);
     expect(aviso.textContent).toContain("a nota sai com o NCM atual até a sua decisão");
     expect(screen.getByRole("link", { name: "Revisar NCM" }).getAttribute("href")).toBe("/financeiro/fiscal#revisao-ncm");
     expect((screen.getByRole("button", { name: "Emitir NFC-e" }) as HTMLButtonElement).disabled).toBe(false);
   });
   it("sem revisão pendente o bloco fiscal não muda", () => {
-    render(<EmitirNotaPedido pedidoId="pedido-ficticio" numeroPedido={1} versao={1} confirmado fiscal={fiscal} />);
+    render(<EmitirNotaPedido pedidoId="pedido-ficticio" numeroPedido={1} versao={1} confirmado total="100.00" fiscal={fiscal} />);
     expect(screen.queryByText(/Revisão de NCM pendente/)).toBeNull();
   });
 });

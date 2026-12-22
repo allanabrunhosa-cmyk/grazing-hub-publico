@@ -2,6 +2,7 @@
 
 import { useContext, useEffect, useId, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { MOTIVO_BLOQUEIO_PEDIDO_SEM_VALOR, TITULO_BLOQUEIO_PEDIDO_SEM_VALOR, pedidoSemValor } from "@/lib/fiscal-saida/pedido-sem-valor";
 import { rejeicaoFiscalCorrigivel } from "@/lib/fiscal-saida/rejeicao";
 import { useRouter } from "next/navigation";
 import { CircleAlert, CircleCheck, CircleX, FileCode2, FileDown, FileText, RefreshCw, TriangleAlert } from "lucide-react";
@@ -82,7 +83,7 @@ function DadosDocumento({ documento: d, editar, ocupado, consultar, arquivos, ca
 
 type PendenciaEmissao = { campo: string; mensagem: string; href: string | null };
 
-export function EmitirNotaPedido({ pedidoId, versao, confirmado, modeloSugerido = 65, fiscal }: { pedidoId: string; numeroPedido: number; versao: number; confirmado: boolean; modeloSugerido?: 55 | 65; fiscal: FiscalDoDetalhePedido }) {
+export function EmitirNotaPedido({ pedidoId, versao, confirmado, total, modeloSugerido = 65, fiscal }: { pedidoId: string; numeroPedido: number; versao: number; confirmado: boolean; total: string; modeloSugerido?: 55 | 65; fiscal: FiscalDoDetalhePedido }) {
   const popup = useContext(PedidoPopupContext), router = useRouter(), { podeRota } = useAcesso();
   const [modelo, setModelo] = useState<55 | 65>(modeloSugerido), [erro, setErro] = useState("");
   const [pendencias, setPendencias] = useState<PendenciaEmissao[]>([]);
@@ -102,10 +103,11 @@ export function EmitirNotaPedido({ pedidoId, versao, confirmado, modeloSugerido 
     ?? documentos.find(d => d.versaoPedido === versao) ?? documentos[0];
   const rejeicaoCorrigivel = rejeicaoFiscalCorrigivel(atual);
   const possuiResultadoProdutivo = Boolean(!rejeicaoCorrigivel && atual?.ambiente === "PRODUCAO" && (atual.tentativas > 0 || atual.chaveFiscal || atual.protocolo || atual.referenciaProvedor || incerto(atual) || ["AUTORIZADO", "REJEITADO", "DENEGADO", "CANCELADO"].includes(atual.status)));
-  const podeEmitir = fiscal.editar && confirmado;
+  const semValor = pedidoSemValor(total), podeEmitir = fiscal.editar && confirmado && !semValor;
   const revisoesNcm = fiscal.revisoesNcm ?? [];
   const destinoRevisaoNcm = revisoesNcm.length && podeRota("/financeiro/fiscal") ? destinoHubFiscalPedido("/financeiro/fiscal#revisao-ncm", fiscal.origemHub) : null;
-  const mostrarControles = fiscal.editar && confirmado && (atual?.ambiente !== "PRODUCAO" || !["AUTORIZADO", "CANCELADO", "DENEGADO"].includes(atual?.status ?? ""));
+  const semResultadoFinal = atual?.ambiente !== "PRODUCAO" || !["AUTORIZADO", "CANCELADO", "DENEGADO"].includes(atual?.status ?? "");
+  const mostrarControles = podeEmitir && semResultadoFinal, mostrarBloqueio = semValor && confirmado && semResultadoFinal;
   function guardarResultado(documento: DocumentoPedido) {
     setResultadoLocal({ documento, base: JSON.stringify(fiscal.documentos.find(d => d.id === documento.id)) });
   }
@@ -165,6 +167,7 @@ export function EmitirNotaPedido({ pedidoId, versao, confirmado, modeloSugerido 
   return <Card size="sm" role="region" aria-label="Nota fiscal" aria-busy={ocupado} data-fiscal-status={atual?.status} className="pedido-detalhe-secao pedido-detalhe-fiscal">
     <CardHeader className="pedido-detalhe-rotulo"><h2><FileText aria-hidden="true" />Fiscal</h2>{atual && <IdentificacaoDocumento documento={atual} />}</CardHeader>
     <CardContent className="space-y-3">
+      {mostrarBloqueio && <div role="note" aria-label={TITULO_BLOQUEIO_PEDIDO_SEM_VALOR} data-tom="aviso" className="pedido-detalhe-fiscal-alerta text-sm"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" /><div className="min-w-0 space-y-1 break-words"><p className="font-medium text-warning">{TITULO_BLOQUEIO_PEDIDO_SEM_VALOR}</p><p>{MOTIVO_BLOQUEIO_PEDIDO_SEM_VALOR}</p></div></div>}
       {mostrarControles && <>
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
           <div className="grid min-w-0 gap-1">
@@ -187,7 +190,7 @@ export function EmitirNotaPedido({ pedidoId, versao, confirmado, modeloSugerido 
       </>}
       {ocupado && <p role="status" className="text-sm text-muted-foreground">Processando a ação fiscal. Aguarde o resultado…</p>}
       {atual && <DadosDocumento documento={atual} editar={fiscal.editar} ocupado={ocupado} consultar={consultar} arquivos={arquivos} cancelar={!fiscal.cancelar || cancelamentosIniciados.includes(atual.id) ? undefined : pedirCancelamento} mostrarIdentificacao={false} />}
-      {!atual && !ocupado && <p className="text-xs text-muted-foreground">Nenhuma nota fiscal vinculada a este pedido.</p>}
+      {!atual && !ocupado && !mostrarBloqueio && <p className="text-xs text-muted-foreground">Nenhuma nota fiscal vinculada a este pedido.</p>}
       {erro && !cancelando && <div role="alert" className="pedido-detalhe-fiscal-alerta text-sm text-destructive whitespace-pre-wrap break-words"><CircleAlert aria-hidden="true" className="size-4 shrink-0" /><div className="min-w-0 space-y-2"><p className="font-medium">{conferirAntesDeRepetir ? "Resultado fiscal não confirmado" : "Ação fiscal não concluída"}</p><p>{erro}</p>{pendencias.length > 0 && <ul className="list-disc space-y-2 pl-4">{pendencias.map((p, i) => {
         const href = p.href && podeRota(p.href.split("?")[0]) ? destinoHubFiscalPedido(p.href, fiscal.origemHub) : null;
         return <li key={`${p.campo}:${i}`}><span>{p.mensagem}</span>{href && <Link href={href} className="ml-1 underline underline-offset-2">Corrigir informação</Link>}</li>;
