@@ -43,6 +43,17 @@ a fonte da emissão. O extra é um `ProdutoVenda` como outro qualquer para o mot
 monta `FiscalProdutoUnificado` (a mesma ficha de Produtos → Fiscal), com as permissões
 `vendas.fiscal` visualizar/editar conferidas na página e de novo nas ações do servidor.
 
+## Consulta inconclusiva não desfaz rejeição — 22/12/2026
+
+`aplicarRetornoFiscalSaida` (`src/lib/fiscal-saida/servico.ts`) ignora retorno
+`PENDENTE_CONFERENCIA` quando o documento já está `REJEITADO` sem chave, protocolo nem
+cancelamento pendente; o retorno fica no histórico como `RETORNO_IGNORADO`. Autorização
+encontrada depois continua sendo aplicada. Motivo: em 22/12/2026 seis NFC-e sem registro no
+emissor foram tratadas como não emitidas e um clique em Consultar resultado as devolveu a
+"Em conferência", travando a emissão da NF-e. O HUB ainda não tem ação de tela para concluir
+como não emitida uma nota que o emissor nunca localiza; naquele dia o ajuste foi feito no banco,
+com evento `CONFERENCIA_MANUAL`.
+
 ## Prazo da transmissão e mensagem da consulta inconclusiva — 11/12/2026
 
 `brasilnfe/cliente.ts` espera 30 s por envio e cancelamento (`TIMEOUT_TRANSMISSAO_MS`);
