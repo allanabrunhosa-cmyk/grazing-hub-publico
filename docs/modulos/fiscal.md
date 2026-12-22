@@ -1,5 +1,20 @@
 # Fiscal
 
+## Rejeição 717: NFC-e em operação não presencial — 22/12/2026
+
+Pedidos #23492 e #23715 (site, retirada) saíram em NFC-e com presença 2 (internet), valor
+automático de `presencaAutomaticaPedido` para o canal site. A SEFAZ só aceita NFC-e com
+presença 1 (presencial) ou 4 (entrega a domicílio) e devolveu 717. O código não estava em
+`rejeicoesComprovadas` (`src/lib/fiscal-saida/brasilnfe/resposta-fiscal.ts`) e o documento ficou
+em `PENDENTE_CONFERENCIA`, sem liberar nova emissão.
+
+- 717 passou a ser rejeição comprovada, com mensagem em `mensagens-sefaz.ts`.
+- `emitirNotaPedidoDiretaBrasilNfe` não transmite NFC-e com presença diferente de 1 ou 4:
+  devolve pendência em `indicadorPresenca` e pede o campo Presença do comprador. A presença
+  automática do canal continua igual; a escolha é de quem emite, ou emite-se NF-e (55).
+- Modalidade de frete: NFC-e fora da entrega a domicílio só aceita 9 (rejeição 753). Frete 4
+  na retirada só cabe na NF-e. A regra automática de retirada ainda depende de decisão.
+
 ## Emissão bloqueada em pedido sem valor — 22/12/2026
 
 Pedido com total R$ 0,00 (cortesia) não gera NF-e nem NFC-e: não há nota de venda sem valor. A regra e

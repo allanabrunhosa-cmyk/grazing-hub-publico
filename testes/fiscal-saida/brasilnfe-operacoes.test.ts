@@ -150,7 +150,7 @@ describe("Operações técnicas Brasil NFe, exclusivamente simuladas", () => {
     await expect(m.cliente.enviarNotaFiscal(plano())).rejects.toMatchObject({ codigo: "RESPOSTA_INVALIDA" });
     await expect(m.cliente.enviarNotaFiscal(plano())).rejects.toMatchObject({ codigo: "PRODUCAO_BLOQUEADA" });
   });
-  it.each([215, 225, 386, 725, 787])("rejeição comprovada %s usa mensagem local e não retorna sucesso", async codigo => {
+  it.each([215, 225, 386, 717, 725, 787])("rejeição comprovada %s usa mensagem local e não retorna sucesso", async codigo => {
     const r = retornoWire(); r.ReturnNF.Ok = false; r.ReturnNF.CodStatusRespostaSefaz = codigo; r.ReturnNF.NumeroProtocolo = "";
     const m = montar([r]);
     expect(await m.adaptador.enviar(m.identidade, {})).toMatchObject({ status: "REJEITADO", erro: expect.stringContaining(String(codigo)) });

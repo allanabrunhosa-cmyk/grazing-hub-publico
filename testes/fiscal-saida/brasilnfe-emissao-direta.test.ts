@@ -23,11 +23,13 @@ beforeEach(() => { vi.resetAllMocks(); s.preparar.mockResolvedValue(previa()); s
 
 describe("Um clique produtivo por pedido, sem parâmetros fiscais privilegiados do navegador", () => {
   it.each([55, 65] as const)("prepara e transmite uma vez no modelo%s, sempre em produção", async modelo => {
-    const p = previa(); p.modelo = modelo; p.contextoOperacao!.indicadorPresenca = 2; s.preparar.mockResolvedValue(p);
-    const r = await emitirNotaPedidoDiretaBrasilNfe({ ...entrada, modelo, indicadorPresenca: 2 }, sessao);
+    // NFC-e só é aceita pela SEFAZ como presencial (1) ou entrega (4); internet (2) vale na NF-e.
+    const presenca = modelo === 65 ? 1 : 2;
+    const p = previa(); p.modelo = modelo; p.contextoOperacao!.indicadorPresenca = presenca; s.preparar.mockResolvedValue(p);
+    const r = await emitirNotaPedidoDiretaBrasilNfe({ ...entrada, modelo, indicadorPresenca: presenca }, sessao);
     expect(r).toEqual({ ok: true, documento: documento(), conferirAntesDeRepetir: true });
-    expect(s.preparar).toHaveBeenCalledExactlyOnceWith(entrada.pedidoId, 3, modelo, "PRODUCAO", sessao, { indicadorPresenca: 2 }, { somenteVersoesAtivas: true });
-    expect(s.emitir).toHaveBeenCalledExactlyOnceWith({ documentoId: "documento-sintetico", modelo, ambiente: "PRODUCAO", hashSnapshot: "a".repeat(64), hashPayloadFiscal: "b".repeat(64), total: "271.00", autorizarUmaTransmissao: true, conferenciaSemDocumentoExterno: true, indicadorPresenca: 2 }, sessao);
+    expect(s.preparar).toHaveBeenCalledExactlyOnceWith(entrada.pedidoId, 3, modelo, "PRODUCAO", sessao, { indicadorPresenca: presenca }, { somenteVersoesAtivas: true });
+    expect(s.emitir).toHaveBeenCalledExactlyOnceWith({ documentoId: "documento-sintetico", modelo, ambiente: "PRODUCAO", hashSnapshot: "a".repeat(64), hashPayloadFiscal: "b".repeat(64), total: "271.00", autorizarUmaTransmissao: true, conferenciaSemDocumentoExterno: true, indicadorPresenca: presenca }, sessao);
     expect(s.consultar).not.toHaveBeenCalled();
   });
   it.each([
@@ -39,6 +41,12 @@ describe("Um clique produtivo por pedido, sem parâmetros fiscais privilegiados 
   ])("recusa entrada adulterada antes de preparar: %j", async valor => {
     await expect(emitirNotaPedidoDiretaBrasilNfe(valor, sessao)).rejects.toThrow();
     expect(s.preparar).not.toHaveBeenCalled(); expect(s.emitir).not.toHaveBeenCalled(); expect(s.consultar).not.toHaveBeenCalled();
+  });
+  it.each([2, 3, 5, 9] as const)("NFC-e com presença %s não é transmitida: a SEFAZ rejeitaria com 717 e o campo de presença é pedido", async presenca => {
+    const p = previa(); p.contextoOperacao!.indicadorPresenca = presenca; s.preparar.mockResolvedValue(p);
+    expect(await emitirNotaPedidoDiretaBrasilNfe(entrada, sessao)).toMatchObject({ erro: expect.any(String), exigeEscolhaPresenca: true,
+      pendencias: [expect.objectContaining({ campo: "indicadorPresenca", mensagem: expect.stringContaining("só aceita NFC-e de venda presencial ou com entrega a domicílio") })] });
+    expect(s.emitir).not.toHaveBeenCalled();
   });
   it("não presume presença e devolve o campo necessário sem transmitir", async () => {
     const p = previa(); p.contextoOperacao = { indicadorPresenca: null, exigeEscolhaPresenca: true }; s.preparar.mockResolvedValue(p);
