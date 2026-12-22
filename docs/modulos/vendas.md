@@ -615,6 +615,15 @@ saldo negativo é permitido. Consulta, permissões das etapas e financeiro perma
 separados. A política, auditoria e ausência de baixa retroativa estão no
 [contrato operacional](../features/pedidos/ARQUITETURA.md#chave-de-estoque-do-gestor--01102026).
 
+### Rolagem, orçamento e cortesia no Gestor — 21/12/2026
+
+A primeira página vem da tela; as seguintes, de `GET /api/vendas/pedidos/lista` (somente leitura,
+`vendas.pedidos`), com os mesmos filtros por `gestor-consulta.ts`. `use-pedidos-continuos.ts` soma
+os pacotes sem repetir pedidos e os relê quando a tela atualiza. `orcamentos=1` na URL vira
+`incluirOrcamentos` em `listarPedidos`; sozinho, o orçamento continua `status=RASCUNHO`.
+Pedido com total zero, fora de orçamento/declinado, mostra Cortesia no lugar da NF; nota já
+existente continua visível. A tag é informativa e não altera a validação fiscal da emissão.
+
 ### Cliente e pagamento comercial no orçamento
 
 `cliente-pedido.ts` valida o cadastro inline; `salvarClienteNaTransacao` em

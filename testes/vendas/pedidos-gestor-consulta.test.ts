@@ -117,6 +117,17 @@ describe("Consulta compartilhada do gestor", () => {
     expect(sim.listar.mock.calls[1][0].where).toEqual({});
   });
 
+  it("soma orçamentos à etapa sem afrouxar busca nem contagens, e lê intervalo de páginas", async () => {
+    sim.contar.mockResolvedValue(230);
+    await listarPedidos({ status: "operacionais", etapaGestor: "preparo", busca: "Kit", incluirOrcamentos: true, paginaInicial: 2, pagina: 4 });
+    const consulta = sim.listar.mock.lastCall![0];
+    expect(consulta).toMatchObject({ skip: 50, take: 150 });
+    expect(consulta.where.OR).toBeTruthy(); expect(consulta.where.status).toBeUndefined(); expect(consulta.where.statusOperacional).toBeUndefined();
+    const [selecao, orcamento] = consulta.where.AND.at(-1).OR;
+    expect(orcamento).toEqual({ status: "RASCUNHO" });
+    expect(selecao).toMatchObject({ statusOperacional: { in: ["EM_PREPARO"] } }); expect(selecao.AND).toContainEqual({ status: "CONFIRMADO" });
+    expect(sim.total.mock.lastCall![0].where.AND.at(-1)).toEqual({ status: "CONFIRMADO" });
+  });
   it.each(["RASCUNHO", "CANCELADO", "DECLINADO", "ESTORNADO"])("consulta o filtro separado %s sem ocultação posterior à paginação", async status => {
     await listarPedidos({ status, pagina: 2 });
     expect(sim.listar.mock.calls[0][0]).toMatchObject({ where: { status }, skip: 50, take: 50 });

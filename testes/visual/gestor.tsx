@@ -19,18 +19,26 @@ const parametros = new URLSearchParams(location.search);
 const fixture = fixtureGestorVisual;
 fixture.resultado.pedidos.forEach((p, n) => { p.numeroCanal = p.canal === "Site" ? String(10452 + n) : p.canal === "iFood" ? String(7310 + n) : p.canal === "Giuliana Flores" ? `B${120 + n}` : null; });
 fixture.filtros.modo = parametros.get("modo") ?? undefined;
-for (const chave of ["busca", "clienteId", "canalId", "produtoId", "status", "etapaGestor", "operacional"] as const) if (parametros.has(chave)) fixture.filtros[chave] = parametros.get(chave) ?? undefined;
+for (const chave of ["busca", "clienteId", "canalId", "produtoId", "status", "etapaGestor", "operacional", "orcamentos"] as const) if (parametros.has(chave)) fixture.filtros[chave] = parametros.get(chave) ?? undefined;
 function operacional(p: PedidoGestor) { return p.status === "CONFIRMADO" && p.operacional !== "INTERROMPIDO" || p.status === "RECEBIDO_EXTERNO" && p.origem === "IFOOD"; }
 function consultaFixture(filtros: GestorFiltros) {
   const busca = (filtros.busca ?? "").toLocaleLowerCase("pt-BR");
   const canal = fixture.canais.find(item => item.id === filtros.canalId)?.nome;
   const cliente = fixture.clientes.find(item => item.id === filtros.clienteId)?.nome;
   const consultados = fixture.resultado.pedidos.filter(p => (!canal || p.canal === canal) && (!cliente || p.cliente === cliente) && (!filtros.produtoId || p.itensDetalhes.some(i => i.produtoId === filtros.produtoId)) && (!busca || p.cliente.toLocaleLowerCase("pt-BR").includes(busca) || p.referenciaPedido?.toLocaleLowerCase("pt-BR").includes(busca) || p.itensDetalhes.some(i => i.nome.toLocaleLowerCase("pt-BR").includes(busca)) || String(p.numero) === busca));
-  const pedidos = consultados.filter(p => (!filtros.status || ["todos", "operacionais"].includes(filtros.status) ? operacional(p) : p.status === filtros.status) && (!filtros.etapaGestor || etapaDoPedido(p.status, p.operacional)?.id === filtros.etapaGestor) && (!filtros.operacional || p.operacional === filtros.operacional));
+  const pagina = Number(filtros.pagina) || 1, encontrados = consultados.filter(p => (filtros.orcamentos === "1" && p.status === "RASCUNHO") || (!filtros.status || ["todos", "operacionais"].includes(filtros.status) ? operacional(p) : p.status === filtros.status) && (!filtros.etapaGestor || etapaDoPedido(p.status, p.operacional)?.id === filtros.etapaGestor) && (!filtros.operacional || p.operacional === filtros.operacional));
   const etapa = (id: string) => consultados.filter(p => operacional(p) && etapaDoPedido(p.status, p.operacional)?.id === id).length;
   const contagensStatus = { todos: consultados.filter(operacional).length, novo: etapa("novo"), preparo: etapa("preparo"), pronto: etapa("pronto"), rota: etapa("rota"), entregues: etapa("entregues"), orcamento: consultados.filter(p => p.status === "RASCUNHO").length, cancelado: consultados.filter(p => p.status === "CANCELADO").length, declinado: consultados.filter(p => p.status === "DECLINADO").length, estornado: consultados.filter(p => p.status === "ESTORNADO").length, interrompido: consultados.filter(p => p.status === "CONFIRMADO" && p.operacional === "INTERROMPIDO").length };
-  return { ...fixture, filtros, resultado: { ...fixture.resultado, pedidos, contagensStatus, quantidadeTotal: pedidos.length, pagina: 1, paginas: 1 } };
+  return { ...fixture, filtros, resultado: { ...fixture.resultado, pedidos: encontrados.slice((pagina - 1) * 50, pagina * 50), contagensStatus, quantidadeTotal: encontrados.length, pagina, paginas: Math.ceil(encontrados.length / 50) } };
 }
+// Pacotes da rolagem, respondidos pela própria prévia.
+const buscarOriginal = window.fetch.bind(window);
+window.fetch = async (entrada, opcoes) => {
+  const url = new URL(String(entrada instanceof Request ? entrada.url : entrada), location.origin);
+  if (url.pathname !== "/api/vendas/pedidos/lista") return buscarOriginal(entrada, opcoes);
+  await new Promise(r => setTimeout(r, 150));
+  return Response.json(consultaFixture(Object.fromEntries(url.searchParams)).resultado);
+};
 function detalheFixture(p: PedidoGestor): PedidoDetalhado {
   const base = criarDetalheFixture();
   const forma = p.formaPagamentoInformada;

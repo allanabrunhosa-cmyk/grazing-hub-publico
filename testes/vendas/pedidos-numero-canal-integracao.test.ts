@@ -73,4 +73,20 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Número do canal em Po
     expect(evento.antes).toMatchObject({ numeroCanal: "11111" }); expect(evento.depois).toMatchObject({ numeroCanal: "22222" });
     await expect(sim.prisma.pedidoVenda.update({ where: { id: r.id }, data: { numeroCanal: "abc" } })).rejects.toThrow();
   });
+  it("soma orçamentos à fila sem entrar em Todos e lê os pacotes da rolagem sem repetir", async () => {
+    const confirmado = await novo("33333"); await confirmarPedido(confirmado.id, 1, chave(), sessao);
+    const orcamento = await novo("44444");
+    const ids = async (filtro: Parameters<typeof listarPedidos>[0]) => (await listarPedidos(filtro)).pedidos.map(p => p.id);
+    const todos = await listarPedidos({ status: "operacionais" }), juntos = await listarPedidos({ status: "operacionais", incluirOrcamentos: true });
+    expect(todos.pedidos.map(p => p.id)).toContain(confirmado.id); expect(todos.pedidos.map(p => p.id)).not.toContain(orcamento.id);
+    expect(juntos.pedidos.map(p => p.id)).toEqual(expect.arrayContaining([confirmado.id, orcamento.id]));
+    expect(juntos.quantidadeTotal).toBe(todos.quantidadeTotal + todos.contagensStatus.orcamento);
+    expect(juntos.contagensStatus).toEqual(todos.contagensStatus); expect(juntos.carteira).toEqual(todos.carteira);
+    expect(await ids({ status: "operacionais", etapaGestor: "rota", incluirOrcamentos: true })).toEqual(await ids({ status: "RASCUNHO" }));
+    expect(await ids({ status: "operacionais", incluirOrcamentos: true, busca: "33333" })).toEqual([confirmado.id]);
+    const base = await pedido(orcamento.id);
+    await sim.prisma.pedidoVenda.createMany({ data: Array.from({ length: 120 }, (_, n) => ({ status: "RASCUNHO" as const, clienteId, chaveCriacao: chave(), hashCriacao: "0".repeat(64), criadoPorId: sessao.userId, fusoHorario: base.fusoHorario, modoFinanceiro: base.modoFinanceiro, createdAt: new Date(Date.UTC(2026, 0, 1, 0, n)) })) });
+    const inteiro = await ids({ status: "RASCUNHO", paginaInicial: 1, pagina: 3 }), partes = [...await ids({ status: "RASCUNHO", pagina: 1 }), ...await ids({ status: "RASCUNHO", paginaInicial: 2, pagina: 3 })];
+    expect(inteiro.length).toBeGreaterThanOrEqual(121); expect(new Set(inteiro).size).toBe(inteiro.length); expect(partes).toEqual(inteiro);
+  });
 });

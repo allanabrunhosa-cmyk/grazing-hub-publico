@@ -1513,7 +1513,7 @@ export async function ajustarCreditoCliente(clienteValor: unknown, origemValor: 
   }, { timeout: 30000 });
 }
 
-export type FiltroPedidos = { clienteId?: string; canalId?: string; produtoId?: string; status?: string; de?: string; ate?: string; pagina?: number; baseData?: string; operacional?: string; busca?: string; etapaGestor?: string; incluirSemData?: boolean; apenasEntreguesRecentes?: boolean; excluirCancelados?: boolean; ordem?: "data-asc" };
+export type FiltroPedidos = { clienteId?: string; canalId?: string; produtoId?: string; status?: string; de?: string; ate?: string; pagina?: number; baseData?: string; operacional?: string; busca?: string; etapaGestor?: string; incluirSemData?: boolean; apenasEntreguesRecentes?: boolean; excluirCancelados?: boolean; ordem?: "data-asc"; /** Soma os orçamentos à situação selecionada. */ incluirOrcamentos?: boolean; /** Primeira página do intervalo que termina em `pagina`. */ paginaInicial?: number };
 function snapshotTexto<Campo extends string>(valor: unknown, campos: Campo[]) {
   if (!valor || typeof valor !== "object" || Array.isArray(valor)) return null;
   const registro = valor as Record<string, unknown>;
@@ -1591,16 +1591,22 @@ export async function listarPedidos(filtro?: FiltroPedidos) {
     if (etapa === "novo") condicoesStatus.push({ OR: [{ status: "CONFIRMADO", statusOperacional: "PENDENTE" }, { status: "RECEBIDO_EXTERNO", origem: "IFOOD" }] });
     else { condicoesStatus.push({ status: "CONFIRMADO" }); where.statusOperacional = { in: estadosEtapasGestor[etapa] }; }
   }
-  if (condicoesStatus.length) where.AND = [...condicoes, ...condicoesStatus];
+  if (filtro?.incluirOrcamentos && filtro.status !== "RASCUNHO") {
+    // Busca, canal e período valem para os dois lados; só a situação é alternativa.
+    const selecao: Prisma.PedidoVendaWhereInput = { ...(where.status ? { status: where.status } : {}), ...(where.statusOperacional ? { statusOperacional: where.statusOperacional } : {}), AND: condicoesStatus };
+    delete where.status; delete where.statusOperacional;
+    where.AND = [...condicoes, { OR: [selecao, { status: "RASCUNHO" }] }];
+  } else if (condicoesStatus.length) where.AND = [...condicoes, ...condicoesStatus];
   const baseCanal: Prisma.PedidoVendaWhereInput = { ...where };
   delete baseCanal.canalId;
   const [total, quantidade, porCanal, porStatus] = await Promise.all([
-    prisma.pedidoVenda.aggregate({ where: { ...where, AND: [...condicoes, ...condicoesStatus, { status: "CONFIRMADO" }] }, _sum: { total: true }, _count: { id: true } }),
+    prisma.pedidoVenda.aggregate({ where: { ...where, AND: [...(Array.isArray(where.AND) ? where.AND : []), { status: "CONFIRMADO" }] }, _sum: { total: true }, _count: { id: true } }),
     prisma.pedidoVenda.count({ where }),
     prisma.pedidoVenda.groupBy({ by: ["canalId"], where: baseCanal, _count: { _all: true } }),
     prisma.pedidoVenda.groupBy({ by: ["status", "statusOperacional", "origem"], where: baseStatus, _count: { _all: true } }),
   ]);
   const paginas = Math.ceil(quantidade / 50), pagina = Math.min(paginaSolicitada, Math.max(1, paginas));
+  const primeira = Number.isSafeInteger(filtro?.paginaInicial) && filtro!.paginaInicial! > 0 ? Math.min(filtro!.paginaInicial!, pagina) : pagina;
   const pedidos = await prisma.pedidoVenda.findMany({ where, select: {
     id: true, numero: true, numeroCanal: true, versao: true, fusoHorario: true, modoFinanceiro: true, origem: true, referenciaPedido: true, clienteId: true, status: true, statusOperacional: true, atendimento: true, prazo: true, dataCompra: true,
     ifood: { select: { snapshotCifrado: true, acompanhamento: true, loja: { select: { modoOperacao: true } } } }, previsaoData: true, previsaoJanela: true, createdAt: true, confirmadoEm: true, entregueEm: true, subtotal: true, total: true, frete: true, desconto: true, outrosCustos: true, formaPagamentoInformada: true, observacoes: true,
@@ -1608,7 +1614,7 @@ export async function listarPedidos(filtro?: FiltroPedidos) {
     documentosSaida: { where: { ambiente: "PRODUCAO", status: { in: ["AUTORIZADO", "CANCELADO"] } }, select: { status: true, ambiente: true } },
     historico: { where: { tipo: { in: ["OPERACAO_PREPARAR", "OPERACAO_EXPEDIR", "OPERACAO_REVISAO", "OPERACAO_OCORRENCIA"] } }, select: { depois: true } },
     itens: { where: { vigente: true }, orderBy: { ordem: "asc" }, select: { id: true, produtoId: true, produto: { select: { fotoUrl: true } }, quantidade: true, observacoes: true, unidadeSnapshot: true, produtoSnapshot: true, escolhasSnapshot: true, estadoComposicao: true, precoAplicado: true, totalLinha: true, reservas: { select: { reservada: true, consumida: true, loteExecucao: true, quantidadeItem: true } } } },
-  }, orderBy: filtro?.ordem === "data-asc" ? [{ createdAt: "asc" }, { numero: "asc" }] : filtro?.baseData === "entrega" ? [{ previsaoData: "asc" }, { numero: "asc" }] : [{ createdAt: "desc" }, { numero: "desc" }], skip: (pagina - 1) * 50, take: 50 });
+  }, orderBy: filtro?.ordem === "data-asc" ? [{ createdAt: "asc" }, { numero: "asc" }] : filtro?.baseData === "entrega" ? [{ previsaoData: "asc" }, { numero: "asc" }] : [{ createdAt: "desc" }, { numero: "desc" }], skip: (primeira - 1) * 50, take: (pagina - primeira + 1) * 50 });
   const rascunhos = new Map(pedidos.filter(p => ["RASCUNHO", "DECLINADO"].includes(p.status)).map(p => [p.id, rascunhoGestor(p.rascunho)]));
   const entradas = [...rascunhos.values()].filter((d): d is PedidoEntrada => d !== null);
   const clienteIds = [...new Set([...pedidos.flatMap(p => p.clienteId ? [p.clienteId] : []), ...entradas.flatMap(d => d.clienteId ? [d.clienteId] : [])])];

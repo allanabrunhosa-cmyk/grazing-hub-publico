@@ -1,6 +1,7 @@
 import React from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 const sim = vi.hoisted(() => ({ exigir: vi.fn(), permitir: vi.fn(), identidade: vi.fn(), configurar: vi.fn(), listar: vi.fn(), loja: vi.fn(), catalogo: vi.fn() }));
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/permissoes/servidor", () => ({ exigirPermissao: sim.exigir, podeAcessar: sim.permitir }));
 vi.mock("@/lib/contexto-interface", () => ({ identidadeDaInterface: sim.identidade }));
 vi.mock("@/lib/vendas/pedidos", () => ({ consultarMovimentacaoEstoqueGestorPedidos: sim.configurar, listarPedidos: sim.listar }));
@@ -63,11 +64,11 @@ it.each(["quadros", "calendario", "lista"])("consulta a coorte operacional em %s
     expect(sim.listar.mock.lastCall?.[0].excluirCancelados).toBeUndefined();
   }
 });
-it.each(["RASCUNHO", "CANCELADO", "DECLINADO", "ESTORNADO"])("preserva a consulta explícita de %s na Lista, incluindo filtros e paginação", async status => {
-  const filtros = { modo: "lista", status, busca: "Cliente fictício", clienteId: "cliente-ficticio", canalId: "canal-ficticio", pagina: "3", de: "2026-01-01", ate: "2026-10-09" };
-  const tela = await ConteudoGestorPedidos({ searchParams: Promise.resolve(filtros) });
+it.each(["RASCUNHO", "CANCELADO", "DECLINADO", "ESTORNADO"])("preserva a consulta explícita de %s na Lista, incluindo filtros e ignorando página antiga da URL", async status => {
+  const filtros = { modo: "lista", status, busca: "Cliente fictício", clienteId: "cliente-ficticio", canalId: "canal-ficticio", de: "2026-01-01", ate: "2026-10-09" };
+  const tela = await ConteudoGestorPedidos({ searchParams: Promise.resolve({ ...filtros, pagina: "3" }) });
   expect(tela.props.filtros).toEqual(filtros);
-  expect(sim.listar).toHaveBeenCalledExactlyOnceWith({ ...filtros, pagina: 3 });
+  expect(sim.listar).toHaveBeenCalledExactlyOnceWith({ ...filtros, pagina: 1 });
 });
 it.each(["quadros", "lista"])("preserva entregues antigos no resultado operacional de %s sem impor período recente", async modo => {
   const resultado = { pedidos: [{ id: "entregue-antigo-ficticio", status: "CONFIRMADO", operacional: "ENTREGUE", criadoEm: "2025-01-01T12:00:00Z", entregueEm: "2025-01-02T12:00:00Z" }], quantidadeTotal: 1, pagina: 1, paginas: 1 };
@@ -80,6 +81,12 @@ it("preserva uma situação explicitamente filtrada na URL", async () => {
   const tela = await ConteudoGestorPedidos({ searchParams: Promise.resolve({ status: "CONFIRMADO" }) });
   expect(tela.props.filtros.status).toBe("CONFIRMADO");
   expect(sim.listar).toHaveBeenCalledWith(expect.objectContaining({ status: "CONFIRMADO" }));
+});
+it("soma orçamentos à consulta somente quando o filtro está ligado", async () => {
+  await ConteudoGestorPedidos({ searchParams: Promise.resolve({ orcamentos: "1" }) });
+  expect(sim.listar).toHaveBeenLastCalledWith(expect.objectContaining({ status: "operacionais", incluirOrcamentos: true }));
+  await ConteudoGestorPedidos({ searchParams: Promise.resolve({ orcamentos: "0" }) });
+  expect(sim.listar.mock.lastCall?.[0].incluirOrcamentos).toBeUndefined();
 });
 it("nega acesso antes de consultar estoque ou carteira", async () => {
   sim.exigir.mockRejectedValue(new Error("Acesso negado"));

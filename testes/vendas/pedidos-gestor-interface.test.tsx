@@ -460,7 +460,7 @@ describe("Interface do gestor de pedidos", () => {
     expect(rota.searchParams.get("canalId")).toBe("site"); expect(rota.searchParams.has("pagina")).toBe(false);
   });
 
-  it("mantém orçamento e cancelado fora do Kanban e abre orçamento pela lista sem liberar produção", async () => {
+  it("mantém orçamento e cancelado fora das etapas do Kanban e soma orçamento pelo botão sem liberar produção", async () => {
     const props = criarGestorFixture();
     props.resultado.pedidos = [
       { ...props.resultado.pedidos[0], status: "RASCUNHO", operacional: "PENDENTE" },
@@ -474,11 +474,10 @@ describe("Interface do gestor de pedidos", () => {
     expect(screen.queryByRole("link", { name: "#101" })).toBeNull();
     expect(screen.queryByRole("link", { name: "#102" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Avançar|Retornar|Iniciar preparo/ })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Mais opções de pedidos" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: /Orçamentos/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Orçamento \(/ }));
     const url = new URL(sim.push.mock.lastCall![0], "https://pedidos.grazinghub.com.br");
-    expect(url.searchParams.get("modo")).toBe("lista");
-    expect(url.searchParams.get("status")).toBe("RASCUNHO");
+    expect(url.searchParams.get("modo")).toBe("quadros");
+    expect(url.searchParams.get("orcamentos")).toBe("1");
     expect(url.searchParams.has("pagina")).toBe(false);
     rerender(<GestorPedidos {...props} filtros={{ status: "RASCUNHO", modo: "lista" }} resultado={{ ...props.resultado, pedidos: [props.resultado.pedidos[0]] }} />);
     verificarModo("lista");
@@ -902,19 +901,129 @@ describe("Interface do gestor de pedidos", () => {
     expect((screen.getByRole("textbox", { name: "Buscar pedidos" }) as HTMLInputElement).value).toBe("Caixa");
   });
 
-  it("pagina pelos botões preservando busca e filtros ativos", async () => {
-    const props = criarGestorFixture(); props.filtros = { status: "CONFIRMADO", modo: "lista", busca: "Caixa", canalId: "site", etapaGestor: "pronto", pagina: "2" };
-    props.resultado = { ...props.resultado, quantidadeTotal: 120, pagina: 2, paginas: 3 };
+  function rotaEnviada() { return new URL(sim.push.mock.lastCall![0], "https://pedidos.grazinghub.com.br").searchParams; }
+  function barra() { return { orcamento: screen.getByRole("button", { name: /^Orçamento \(/ }), todos: screen.getByRole("button", { name: /^Todos \(/ }) }; }
+
+  it("liga e desliga orçamento junto de Todos ou sozinho, antes dos demais filtros", async () => {
+    const usuario = userEvent.setup(), props = criarGestorFixture();
+    props.resultado.contagensStatus.orcamento = 3;
+    const { rerender } = render(<GestorPedidos {...props} />);
+    expect(barra().orcamento.getAttribute("aria-pressed")).toBe("false"); expect(barra().todos.getAttribute("aria-pressed")).toBe("true");
+    expect(barra().orcamento.compareDocumentPosition(barra().todos) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(barra().todos.getAttribute("aria-label")).toBe("Todos (5)");
+    await usuario.click(barra().orcamento);
+    expect(rotaEnviada().get("orcamentos")).toBe("1"); expect(rotaEnviada().get("status")).toBe("todos");
+    rerender(<GestorPedidos {...props} filtros={{ status: "todos", orcamentos: "1" }} />);
+    expect(barra().orcamento.getAttribute("aria-pressed")).toBe("true"); expect(barra().todos.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("region", { name: "Orçamento" })).toBeTruthy(); expect(screen.getByRole("region", { name: "Entregue" })).toBeTruthy();
+    await usuario.click(screen.getByRole("button", { name: /^Em preparo \(/ }));
+    expect(rotaEnviada().get("orcamentos")).toBe("1"); expect(rotaEnviada().get("etapaGestor")).toBe("preparo");
+    await usuario.click(barra().todos);
+    expect(rotaEnviada().get("status")).toBe("RASCUNHO"); expect(rotaEnviada().has("orcamentos")).toBe(false);
+    rerender(<GestorPedidos {...props} filtros={{ status: "RASCUNHO" }} />);
+    expect(barra().orcamento.getAttribute("aria-pressed")).toBe("true"); expect(barra().todos.getAttribute("aria-pressed")).toBe("false");
+    verificarModo("quadros"); expect(screen.queryByRole("region", { name: "Entregue" })).toBeNull();
+    await usuario.click(barra().todos);
+    expect(rotaEnviada().get("status")).toBe("operacionais"); expect(rotaEnviada().get("orcamentos")).toBe("1");
+    await usuario.click(barra().orcamento);
+    expect(rotaEnviada().get("status")).toBe("operacionais"); expect(rotaEnviada().has("orcamentos")).toBe(false);
+  });
+
+  it("mostra o orçamento em sua coluna, marcado como não confirmado e sem ação de produção", () => {
+    const props = criarGestorFixture(); props.filtros = { status: "todos", orcamentos: "1" };
+    props.resultado.pedidos[0] = { ...props.resultado.pedidos[0], status: "RASCUNHO", operacional: "PENDENTE", total: "0" };
     render(<GestorPedidos {...props} />);
-    const usuario = userEvent.setup();
-    const paginas = screen.getByRole("navigation", { name: "Páginas de pedidos" });
-    await usuario.click(within(paginas).getByRole("button", { name: "Próxima" }));
-    await usuario.click(within(paginas).getByRole("button", { name: "Anterior" }));
-    expect(sim.push).toHaveBeenCalledTimes(2);
-    for (const [indice, pagina] of [[0, "3"], [1, "1"]] as const) {
-      const url = new URL(sim.push.mock.calls[indice][0], "https://pedidos.grazinghub.com.br");
-      expect(url.searchParams.get("pagina")).toBe(pagina);
-      for (const chave of ["modo", "busca", "canalId", "etapaGestor", "status"] as const) expect(url.searchParams.get(chave)).toBe(props.filtros[chave]);
+    const cartao = within(screen.getByRole("region", { name: "Orçamento" })).getByLabelText("Pedido #101");
+    expect(cartao.getAttribute("data-status")).toBe("RASCUNHO");
+    expect(within(cartao).queryByText("Cortesia")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Iniciar preparo.*#101/ })).toBeNull();
+  });
+
+  it("troca a tag de nota por Cortesia no pedido sem valor, sem esconder nota existente", () => {
+    const props = criarGestorFixture();
+    Object.assign(props.resultado.pedidos[0], { total: "0" });
+    Object.assign(props.resultado.pedidos[1], { total: "0.00", situacaoNota: "EMITIDA" });
+    render(<GestorPedidos {...props} />);
+    const selos = (numero: number) => [...screen.getByLabelText(`Pedido #${numero}`).querySelectorAll(".gestor-cartao-fechamento [data-slot=badge]")].map(e => e.getAttribute("aria-label"));
+    expect(selos(101)).toEqual(["Cortesia: pedido sem valor, não gera nota fiscal"]);
+    expect(selos(102)).toEqual(["Nota fiscal emitida"]);
+    expect(selos(103)).toEqual([]);
+  });
+
+  describe("rolagem infinita", () => {
+    const buscar = vi.fn();
+    beforeEach(() => { buscar.mockReset(); vi.stubGlobal("fetch", buscar); });
+    afterEach(() => { vi.unstubAllGlobals(); });
+    function pacote(props: ReturnType<typeof criarGestorFixture>, ids: number[], pagina: number, paginas: number, quantidadeTotal: number) {
+      return { ok: true, json: async () => ({ pedidos: ids.map(n => ({ ...props.resultado.pedidos[0], id: `extra-${n}`, numero: n })), pagina, paginas, quantidadeTotal }) };
     }
+    function consulta(chamada: number) { return new URL(buscar.mock.calls[chamada][0], "https://pedidos.grazinghub.com.br").searchParams; }
+
+    it("acrescenta o próximo pacote à lista com os mesmos filtros, sem páginas nem troca de URL", async () => {
+      const props = criarGestorFixture(); props.filtros = { status: "CONFIRMADO", modo: "lista", busca: "Caixa", canalId: "site" };
+      props.resultado = { ...props.resultado, quantidadeTotal: 7, pagina: 1, paginas: 2 };
+      buscar.mockResolvedValueOnce(pacote(props, [201, 202], 2, 2, 7));
+      render(<GestorPedidos {...props} />);
+      expect(screen.queryByRole("navigation", { name: "Páginas de pedidos" })).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Carregar mais pedidos: Lista de pedidos" }));
+      expect(await screen.findByRole("link", { name: "#202" })).toBeTruthy(); expect(screen.getByRole("link", { name: "#101" })).toBeTruthy();
+      expect(Object.fromEntries(consulta(0))).toEqual({ busca: "Caixa", canalId: "site", status: "CONFIRMADO", modo: "lista", pagina: "2", paginaInicial: "2" });
+      expect(screen.queryByRole("button", { name: /Carregar mais/ })).toBeNull();
+      expect(sim.push).not.toHaveBeenCalled(); expect(sim.refresh).not.toHaveBeenCalled();
+    });
+
+    it("carrega sozinho quando o fim aparece e não repete enquanto espera", async () => {
+      let aparecer = () => {};
+      vi.stubGlobal("IntersectionObserver", class { constructor(f: (e: { isIntersecting: boolean }[]) => void) { aparecer = () => f([{ isIntersecting: true }]); } observe() {} disconnect() {} });
+      const props = criarGestorFixture(); props.filtros = { modo: "lista" }; props.resultado = { ...props.resultado, quantidadeTotal: 6, paginas: 2 };
+      buscar.mockResolvedValueOnce(pacote(props, [201], 2, 2, 6));
+      render(<GestorPedidos {...props} />);
+      expect(buscar).not.toHaveBeenCalled();
+      act(() => { aparecer(); aparecer(); });
+      expect(await screen.findByRole("link", { name: "#201" })).toBeTruthy(); expect(buscar).toHaveBeenCalledTimes(1);
+    });
+
+    it("relê os pacotes abertos ao atualizar e retira o pedido que saiu", async () => {
+      const props = criarGestorFixture(); props.filtros = { modo: "lista" }; props.resultado = { ...props.resultado, quantidadeTotal: 7, paginas: 2 };
+      buscar.mockResolvedValueOnce(pacote(props, [201, 202], 2, 2, 7)).mockResolvedValueOnce(pacote(props, [202], 2, 2, 6));
+      const { rerender } = render(<GestorPedidos {...props} />);
+      await userEvent.click(screen.getByRole("button", { name: /Carregar mais/ })); await screen.findByRole("link", { name: "#201" });
+      rerender(<GestorPedidos {...props} resultado={{ ...props.resultado, quantidadeTotal: 6 }} />);
+      await waitFor(() => expect(screen.queryByRole("link", { name: "#201" })).toBeNull());
+      expect(screen.getByRole("link", { name: "#202" })).toBeTruthy(); expect(consulta(1).get("paginaInicial")).toBe("2");
+      rerender(<GestorPedidos {...props} filtros={{ modo: "lista", busca: "Outra" }} />);
+      expect(screen.queryByRole("link", { name: "#202" })).toBeNull();
+    });
+
+    it("mantém os pedidos e oferece nova tentativa quando a consulta falha", async () => {
+      const props = criarGestorFixture(); props.filtros = { modo: "lista" }; props.resultado = { ...props.resultado, quantidadeTotal: 6, paginas: 2 };
+      buscar.mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce(pacote(props, [201], 2, 2, 6));
+      render(<GestorPedidos {...props} />);
+      await userEvent.click(screen.getByRole("button", { name: /Carregar mais/ }));
+      expect((await screen.findByRole("alert")).textContent).toContain("Não foi possível carregar mais pedidos."); expect(screen.getByRole("link", { name: "#101" })).toBeTruthy();
+      await userEvent.click(screen.getByRole("button", { name: /Tentar carregar novamente/ }));
+      expect(await screen.findByRole("link", { name: "#201" })).toBeTruthy(); expect(consulta(1).get("pagina")).toBe("2");
+    });
+
+    it("cada coluna do quadro carrega a própria etapa e mostra o total dela", async () => {
+      const props = criarGestorFixture(); props.resultado.contagensStatus.preparo = 3;
+      buscar.mockResolvedValueOnce(pacote(props, [201, 202], 1, 1, 3));
+      render(<GestorPedidos {...props} />);
+      const coluna = screen.getByRole("region", { name: "Em preparo" });
+      expect(within(coluna).getByText("3")).toBeTruthy();
+      await userEvent.click(within(coluna).getByRole("button", { name: "Carregar mais pedidos: Em preparo" }));
+      expect(await within(coluna).findByRole("link", { name: "#202" })).toBeTruthy();
+      expect(consulta(0).get("etapaGestor")).toBe("preparo"); expect(consulta(0).get("pagina")).toBe("1");
+      expect(within(coluna).queryByRole("button", { name: /Carregar mais/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Carregar mais/ })).toBeNull();
+    });
+
+    it("atualiza a tela quando o total mudou durante a rolagem", async () => {
+      const props = criarGestorFixture(); props.filtros = { modo: "calendario" }; props.resultado = { ...props.resultado, quantidadeTotal: 6, paginas: 2 };
+      buscar.mockResolvedValueOnce(pacote(props, [201], 2, 2, 7));
+      render(<GestorPedidos {...props} />);
+      await waitFor(() => expect(sim.refresh).toHaveBeenCalledTimes(1));
+      expect(buscar).toHaveBeenCalledTimes(1);
+    });
   });
 });

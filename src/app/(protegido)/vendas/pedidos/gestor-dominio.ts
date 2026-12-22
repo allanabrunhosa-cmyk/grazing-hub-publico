@@ -1,7 +1,7 @@
 import { etapaGestorPedido } from "@/lib/vendas/pedidos-operacao-dominio";
 
 export type ModoGestor = "quadros" | "calendario" | "lista";
-export type GestorFiltros = { busca?: string; clienteId?: string; canalId?: string; produtoId?: string; status?: string; de?: string; ate?: string; pagina?: string; baseData?: string; operacional?: string; etapaGestor?: string; modo?: string; data?: string; visao?: string };
+export type GestorFiltros = { busca?: string; clienteId?: string; canalId?: string; produtoId?: string; status?: string; de?: string; ate?: string; pagina?: string; baseData?: string; operacional?: string; etapaGestor?: string; modo?: string; data?: string; visao?: string; /** "1" soma os orçamentos à seleção atual, sem contá-los em Todos. */ orcamentos?: string };
 export const colunasGestor = [
   { id: "novo", nome: "Novo pedido", estados: ["PENDENTE"], vazio: "Aqui ficam os novos pedidos aguardando o próximo passo." },
   { id: "preparo", nome: "Em preparo", estados: ["EM_PREPARO"], vazio: "Aqui ficam os pedidos em preparo." },
@@ -9,6 +9,8 @@ export const colunasGestor = [
   { id: "rota", nome: "A caminho", estados: ["EM_ENTREGA"], vazio: "Aqui ficam os pedidos a caminho do cliente." },
   { id: "entregues", nome: "Entregue", estados: ["ENTREGUE"], vazio: "Aqui ficam os pedidos entregues." },
 ] as const;
+/** Coluna extra do quadro, exibida somente com o filtro Orçamento ligado. */
+export const colunaOrcamento = { id: "orcamento", nome: "Orçamento", vazio: "Aqui ficam os orçamentos ainda não confirmados." } as const;
 export function modoGestor(valor?: string): ModoGestor { return valor === "calendario" || valor === "lista" ? valor : "quadros"; }
 export function etapaDoPedido(status: string, operacional: string) {
   const etapa = etapaGestorPedido(status, operacional);
@@ -16,6 +18,10 @@ export function etapaDoPedido(status: string, operacional: string) {
 }
 export function nomeStatusGestor(status: string, operacional: string) {
   return etapaDoPedido(status, operacional)?.nome ?? ({ RECEBIDO_EXTERNO: "Aguardando confirmação iFood", RASCUNHO: "Em orçamento", DECLINADO: "Declinado", ESTORNADO: "Estornado", CANCELADO: "Cancelado", HISTORICO: "Histórico", HISTORICO_REVERTIDO: "Histórico revertido" } as Record<string, string>)[status] ?? "Interrompido";
+}
+/** Total zerado já calculado. O orçamento ainda não tem total definitivo e não entra na regra. */
+export function pedidoCortesia(pedido: { status: string; total: string }) {
+  return !["RASCUNHO", "DECLINADO"].includes(pedido.status) && pedido.total.trim() !== "" && Number(pedido.total) === 0;
 }
 export function instantePedidoGestor(pedido: { criadoEm: string; criadoEmExterno?: string }) { return pedido.criadoEmExterno ?? pedido.criadoEm; }
 export function dataPedidoGestor(instante: string, fuso: string) {
@@ -40,7 +46,7 @@ export function tempoPedidoGestor(instante: string, agora = Date.now()) {
   return `há ${dias} d${horasRestantes ? ` ${horasRestantes} h` : ""}`;
 }
 export function rotaGestor(filtros: GestorFiltros, alteracoes: GestorFiltros = {}) {
-  const permitidos = ["busca", "clienteId", "canalId", "produtoId", "status", "de", "ate", "pagina", "baseData", "operacional", "etapaGestor", "modo", "data", "visao"];
+  const permitidos = ["busca", "clienteId", "canalId", "produtoId", "status", "de", "ate", "pagina", "baseData", "operacional", "etapaGestor", "modo", "data", "visao", "orcamentos"];
   const parametros = new URLSearchParams();
   const valores = { ...filtros, ...alteracoes };
   for (const chave of permitidos) { const valor = valores[chave as keyof GestorFiltros]; if (valor) parametros.set(chave, valor); }
