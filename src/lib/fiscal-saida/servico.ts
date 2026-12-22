@@ -9,6 +9,7 @@ import { conferirAcesso } from "@/lib/vendas/pedidos";
 import { ErroPedidoVenda } from "@/lib/vendas/pedidos-dominio";
 import { permissaoEfetiva, type Permissoes, type Excecoes } from "@/lib/permissoes/catalogo";
 import type { AdaptadorFiscalSaida, RespostaFiscalSaida } from "./contrato";
+import { MENSAGEM_BLOQUEIO_PEDIDO_SEM_VALOR, pedidoSemValor } from "./pedido-sem-valor";
 import { BLOQUEIO_PRODUCAO_FISCAL_SAIDA, obterAdaptadorFiscalSaida } from "./provedor";
 import { sanitizarHtmlNfceBrasilNfe, validarXmlCancelamentoBrasilNfe } from "./brasilnfe/arquivos";
 import { conferirIdentidadeBrasilNfe, ErroConsultaBrasilNfe } from "./brasilnfe/consulta";
@@ -93,6 +94,7 @@ export async function prepararFiscalSaida(pedidoId: string, versao: number, sess
     const anterior = await tx.documentoFiscalSaida.findFirst({ where: { pedidoId, versaoPedido: versao, ambiente, modeloDocumento: Number(modelo) }, orderBy: { revisaoFiscal: "desc" } });
     const p = await tx.pedidoVenda.findUniqueOrThrow({ where: { id: pedidoId }, include: { itens: { where: { vigente: true }, orderBy: { ordem: "asc" }, include: { produto: { include: { grupoFiscal: true } } } }, lancamentosFinanceiros: { where: { tipo: "RECEITA", status: { not: "CANCELADO" } }, select: { id: true, valor: true, dataVencimento: true, formaPagamentoId: true } } } });
     if (p.versao !== versao || p.status !== "CONFIRMADO") throw new ErroPedidoVenda("Reabra um pedido confirmado para preparar sua revisão atual.");
+    if (pedidoSemValor(p.total)) throw new ErroPedidoVenda(MENSAGEM_BLOQUEIO_PEDIDO_SEM_VALOR);
     const emitente = await tx.configuracaoLoja.findUnique({ where: { id: "singleton" }, select: { nome: true, cnpj: true, endereco: true } });
     const calculado = revisaoConsolidada ? await calcularPreviaPedidoComRevisaoConsolidada(tx, p, modelo, { ...operacao, ambiente }, versoesRevisao) : await calcularPreviaPedido(tx, p, modelo, { ...operacao, ambiente });
     // Rejeição/cancelamento certo pode originar outra identidade. A anterior
@@ -140,6 +142,7 @@ async function solicitarAcaoComAdaptador(id: string, acao: "ENVIAR" | "CONSULTAR
     if (d.provedor && (d.provedor !== adapter.id || d.ambiente !== adapter.ambiente) || ["HOMOLOGACAO", "PRODUCAO"].includes(d.ambiente) && d.ambiente !== adapter.ambiente) throw new ErroPedidoVenda("O documento pertence a outro emissor/ambiente; reconcilie a configuração original.");
     if ((d.acao && acao !== "CONSULTAR") || (d.leaseAte && d.leaseAte > new Date())) throw new ErroPedidoVenda("Solicitação já em processamento. Aguarde ou consulte o histórico.");
     if (acao === "ENVIAR") {
+      if (pedidoSemValor(d.pedido.total)) throw new ErroPedidoVenda(MENSAGEM_BLOQUEIO_PEDIDO_SEM_VALOR);
       if (adapter.id === "BRASIL_NFE") exigirTransmissaoBrasilNfeLiberada({ documentoId: d.id, ambiente: adapter.ambiente, modelo: d.modeloDocumento ?? undefined, operacao: "ENVIAR" });
       const payload = d.payload as { versao?: number; tributacao?: { apto?: boolean; pendencias?: string[]; perfilEmissor?: string } };
       if (payload.versao !== 1 && (payload.versao !== 2 || payload.tributacao?.apto !== true)) throw new ErroPedidoVenda(`Prévia fiscal pendente: ${payload.tributacao?.pendencias?.join("; ") ?? "recalcular a revisão com o motor tributário"}.`);

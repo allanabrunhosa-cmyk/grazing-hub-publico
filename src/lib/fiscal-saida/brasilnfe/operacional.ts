@@ -3,6 +3,7 @@ import "server-only";
 import { codigoFiscalCorrespondeProduto } from "../codigos-produtos";
 import { instanteEmissaoRecenteBrasilNfe, MENSAGEM_PREVIA_NFCE_EXPIRADA } from "./datas-emissao";
 import { presencaAutomaticaPedido } from "@/lib/tributacao/pedidos";
+import { MENSAGEM_BLOQUEIO_PEDIDO_SEM_VALOR, pedidoSemValor } from "../pedido-sem-valor";
 import { rejeicaoFiscalCorrigivel } from "../rejeicao";
 import { createHash } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
@@ -301,6 +302,7 @@ export async function prepararEmissaoPedidoBrasilNfe(pedidoId: string, versaoPed
     || contextoPreparacao.revisaoConsolidada?.confirmarAprovacao === true) return falhar("A preparação não aprova regras. Confira a presença e aprove somente no clique final de emissão.");
   const p = await prisma.$transaction(async tx => { await conferirAcesso(tx, sessao, ["consultar", "fiscal"], pedidoId); return tx.pedidoVenda.findUniqueOrThrow({ where: { id: pedidoId } }); });
   if (p.status !== "CONFIRMADO" || p.versao !== versaoPedido) return falhar("Reabra a revisão vigente de um pedido confirmado.");
+  if (pedidoSemValor(p.total)) return falhar(MENSAGEM_BLOQUEIO_PEDIDO_SEM_VALOR);
   const preservado = await prisma.documentoFiscalSaida.findFirst({ where: { pedidoId, versaoPedido, ambiente, modeloDocumento: modelo }, orderBy: { revisaoFiscal: "desc" } });
   const documentoPreservado = objeto(objeto(objeto(preservado?.payload).tributacao).documento), presencaPreservada = documentoPreservado.IndicadorPresenca;
   const presencaValida = (v: unknown): v is NonNullable<ContextoPreparacaoFiscalPedido["indicadorPresenca"]> => typeof v === "number" && [1, 2, 3, 4, 5, 9].includes(v) && (modelo !== 55 || v !== 4);

@@ -71,6 +71,11 @@ describe("Prévia local prepara fotografia e histórico sem transmissão ou efei
     expect(s.escrita.mock.calls).toEqual([[{ tipo: "PREPARADO_LOCAL", documentoId: r.documento!.id }]]);
     expect(JSON.stringify(comercial)).toBe(anterior); expect(s.rede).not.toHaveBeenCalled();
   });
+  it.each([[55, "HOMOLOGACAO"], [65, "HOMOLOGACAO"], [55, "PRODUCAO"], [65, "PRODUCAO"]] as const)("modelo%s/%s recusa pedido sem valor com o motivo, sem preparar documento", async (modelo, ambiente) => {
+    s.pedido.mockResolvedValue({ ...pedido(), total: new Prisma.Decimal("0.00") });
+    await expect(prepararEmissaoPedidoBrasilNfe("pedido-ficticio", 5, modelo, ambiente, sessao)).rejects.toThrow(/pedido sem valor.*R\$ 0,00.*Não é possível gerar nota fiscal de venda sem valor/);
+    expect(s.preparar).not.toHaveBeenCalled(); expect(s.escrita).not.toHaveBeenCalled(); expect(s.rede).not.toHaveBeenCalled();
+  });
   it("preserva identidade, tentativas e histórico de resultado incerto no mesmo contexto", async () => {
     const d = documento(); s.fotografias = [d]; const anterior = structuredClone(d);
     const r = await prepararEmissaoPedidoBrasilNfe("pedido-ficticio", 5, 55, "HOMOLOGACAO", sessao);
