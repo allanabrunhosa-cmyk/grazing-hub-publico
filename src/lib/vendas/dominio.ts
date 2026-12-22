@@ -317,7 +317,7 @@ export function validarGrupo(entrada: unknown): GrupoEntrada {
   });
   semDuplicados(opcoes.map(o => o.id).filter(Boolean), "Opções");
   semDuplicados(opcoes.map(o => o.nome.toLocaleLowerCase("pt-BR")), "Nomes das opções");
-  return { ...validarCategoria(d), tipo: d.tipo, categoriaId: opcional(d.categoriaId, "Grupo da categoria", 100), ...limites, repetir: d.tipo === "EXTRAS" ? true : d.tipo === "OPCAO" ? false : booleano(d.repetir, "Repetir"), opcoes };
+  return { ...validarCategoria(d), tipo: d.tipo, categoriaId: opcional(d.categoriaId, "Grupo da categoria", 100), ...limites, repetir: d.tipo === "EXTRAS" ? true : booleano(d.repetir, "Repetir"), opcoes };
 }
 export function validarProduto(entrada: unknown): ProdutoEntrada {
   const d = objeto(entrada);

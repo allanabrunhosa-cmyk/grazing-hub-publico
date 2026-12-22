@@ -234,6 +234,16 @@ describe("Cenários NCM por configuração", () => {
     const desigual = { ...item([{ ...escolha(), quantidadeEscolhida: "2", valor: "0.00" }, { ...escolha("opcao-b"), quantidadeEscolhida: "1", valor: "0.00" }]), total: "90.00" };
     expect(calcularTributacao(contexto, [desigual], vs).linhas.map(l => [l.quantidade, l.valor])).toEqual([["2.000000", "60.00"], ["1.000000", "30.00"]]);
   });
+  it("Opção com um item leva o nome e o NCM dele; com mais de um, uma linha só com o nome do produto e o NCM da primeira escolhida", () => {
+    const c = classificacao(); c.configuracaoNcm!.modoFiscal = "UNIDADES_SEPARADAS";
+    const vs = versoes(c), op = (id: string, q = "1") => ({ ...escolha(id), grupoTipo: "OPCAO", nome: `Sabor ${id}`, quantidadeEscolhida: q });
+    const linhas = (...es: ReturnType<typeof op>[]) => { const r = calcularTributacao(contexto, [{ ...item(es), quantidade: "3", total: "161.77" }], vs); expect(r.pendencias).toEqual([]); expect(r.apto).toBe(true); expect(r.totalMercadorias).toBe("161.77"); return r.linhas.map(l => [l.nome, l.ncm, l.quantidade, l.valor]); };
+    expect(linhas(op("opcao-b"))).toEqual([["Família fictícia — Sabor opcao-b", "19053100", "3.000000", "161.77"]]);
+    expect(linhas(op("opcao-a"), op("opcao-b"))).toEqual([["Família fictícia", "08061000", "3.000000", "161.77"]]);
+    expect(linhas(op("opcao-b"), op("opcao-a"))).toEqual([["Família fictícia", "19053100", "3.000000", "161.77"]]);
+    // O mesmo sabor repetido continua sendo uma única opção e um único produto.
+    expect(linhas(op("opcao-b", "2"))).toEqual([["Família fictícia — Sabor opcao-b", "19053100", "3.000000", "161.77"]]);
+  });
   it("marca de insumo simples não gera revisão; troca de material ou preparação alterada mantém o NCM e pede revisão", () => {
     const c = classificacao(); delete c.configuracaoNcm; c.ncm = "08061000"; c.analiseNcm = analise("Descrição A fictícia");
     const materiais = { algoritmo: "grazing.material-fiscal.v1" as const, insumos: [{ insumoId: "insumo-simples", hash: "a".repeat(64), transitiva: false }, { insumoId: "preparacao", hash: "c".repeat(64), transitiva: true }] };
