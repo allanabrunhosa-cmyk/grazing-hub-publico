@@ -30,15 +30,18 @@ beforeEach(() => {
   s.calcular.mockImplementation(contexto => ({ apto: false, pendencias: ["Revisão de parâmetros ainda pendente."], contexto, perfilId: "perfil-ficticio", regime: "SIMPLES_NACIONAL", linhas: [], totalMercadorias: "0.00", justificativas: [] }));
 });
 describe("Canal Site fotografado no pedido", () => {
-  it.each(["55", "65"] as const)("retirada do Site identifica Internet automaticamente no modelo%s", async modelo => {
+  it.each(["55", "65"] as const)("retirada do Site: NF-e identifica Internet com frete 4 e NFC-e sai presencial sem transporte, modelo%s", async modelo => {
     const p = massa(); p.atendimento = "RETIRADA"; p.canalNomeSnapshot = " Site "; const antes = JSON.stringify(p);
     const r = await calcularPreviaPedido(tx, p, modelo, { ambiente: "PRODUCAO", consumidorFinal: true });
-    expect(r.documento.IndicadorPresenca).toBe(2); expect(r.pendencias.some(p => /presença\/canal/.test(String(p)))).toBe(false); expect(JSON.stringify(p)).toBe(antes);
+    // Decisão de 22/12/2026: SEFAZ recusa NFC-e não presencial (717) e NFC-e com frete fora da entrega (753).
+    expect(r.documento.IndicadorPresenca).toBe(modelo === "55" ? 2 : 1); expect(r.documento.Transporte).toEqual(modelo === "55" ? { ModalidadeFrete: 4 } : undefined);
+    expect(r.pendencias.some(p => /presença\/canal/.test(String(p)))).toBe(false); expect(JSON.stringify(p)).toBe(antes);
   });
   it("NF-e de entrega do Site usa Internet e NFC-e conserva entrega a domicílio", async () => {
     const p = massa(); p.canalNomeSnapshot = "Site";
     expect((await calcularPreviaPedido(tx, p, "55")).documento.IndicadorPresenca).toBe(2);
     expect((await calcularPreviaPedido(tx, p, "65")).documento.IndicadorPresenca).toBe(4);
+    for (const modelo of ["55", "65"] as const) expect((await calcularPreviaPedido(tx, p, modelo)).documento.Transporte).toBeUndefined();
   });
   it.each(["Site parceiro", "GF", "iFood", null])("não presume Internet para canal%s", async canal => {
     const p = massa(); p.atendimento = "RETIRADA"; p.canalNomeSnapshot = canal;
@@ -95,7 +98,12 @@ describe("Montagem de revisão e identidade em homologação", () => {
     expect(r.previa.revisaoConsolidada).toEqual(r.revisaoConsolidada); expect(r.pendencias).toContain("Revisão de parâmetros ainda pendente."); expect(proposta.status).toBe("RASCUNHO");
     const recebidas = s.calcular.mock.calls[0][2] as VersaoFiscalDto[]; expect(recebidas.find(v => v.id === proposta.id)!.status).toBe("ATIVO");
   });
-  it.each(["55", "65"] as const)("RETIRADA modelo%s não presume venda presencial e conserva o pedido", async modelo => {
+  it("RETIRADA em NFC-e de qualquer canal sai presencial, sem pendência de presença", async () => {
+    const p = massa(); p.atendimento = "RETIRADA"; p.canalNomeSnapshot = "Canal comercial sintético"; const antes = JSON.stringify(p);
+    const r = await calcularPreviaPedido(tx, p, "65", { ambiente: "HOMOLOGACAO", consumidorFinal: true, indicadorIe: 9 });
+    expect(r.documento.IndicadorPresenca).toBe(1); expect(r.documento.Transporte).toBeUndefined(); expect(r.pendencias.some(x => /presença\/canal/.test(String(x)))).toBe(false); expect(JSON.stringify(p)).toBe(antes);
+  });
+  it.each(["55"] as const)("RETIRADA modelo%s fora do Site não presume o canal da venda e conserva o pedido", async modelo => {
     const p = massa(); p.atendimento = "RETIRADA"; p.canalNomeSnapshot = "Canal comercial sintético"; const antes = JSON.stringify(p);
     const r = await calcularPreviaPedido(tx, p, modelo, { ambiente: "HOMOLOGACAO", consumidorFinal: true, indicadorIe: 9 });
     expect(r.apto).toBe(false); expect(r.pendencias).toContain(`Confirmar presença/canal da operação ${modelo === "55" ? "NF-e" : "NFC-e"}; retirada ou atendimento comercial não comprovam presença fiscal.`); expect(r.documento.IndicadorPresenca).toBe(0); expect(JSON.stringify(p)).toBe(antes);
