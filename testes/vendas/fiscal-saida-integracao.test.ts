@@ -244,6 +244,18 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Saída fiscal durável
     expect(novo.id).not.toBe(d.id); expect((await sim.prisma.documentoFiscalSaida.findUniqueOrThrow({ where: { id: d.id } })).payload).toEqual(d.payload);
     await expect(solicitarAcaoFiscalSaida(d.id, "ENVIAR", "", sessao)).rejects.toThrow("não pode ser enviada");
   });
+  it("consulta inconclusiva não devolve a conferência uma rejeição sem chave nem protocolo; autorização posterior continua valendo", async () => {
+    const d = await pedido(), a = sim.adapter = adaptador();
+    const local = (estado: RespostaFiscalSaida["status"], eventoId: string, extra = {}): RespostaFiscalSaida => ({ documentoId: d.id, eventoId, ordenacao: "LOCAL_OBSERVACAO", status: estado, ...extra });
+    vi.mocked(a.enviar).mockResolvedValue(local("REJEITADO", "rejeicao-ficticia", { erro: "Rejeição fictícia" }));
+    await solicitarAcaoFiscalSaida(d.id, "ENVIAR", "", sessao); await processarFiscalSaida();
+    await sim.prisma.documentoFiscalSaida.update({ where: { id: d.id }, data: { acao: "CONSULTAR", leaseToken: "consulta-atual", leaseAte: new Date(Date.now() + 120000) } });
+    await aplicarRetornoFiscalSaida(a, local("PENDENTE_CONFERENCIA", "ausencia-ficticia", { erro: "Emissor não localizou a nota fictícia" }), "consulta-atual");
+    expect(await sim.prisma.documentoFiscalSaida.findUnique({ where: { id: d.id } })).toMatchObject({ status: "REJEITADO", ultimoErro: "Rejeição fictícia", acao: null, leaseToken: null });
+    expect(await sim.prisma.eventoFiscalSaida.count({ where: { documentoId: d.id, tipo: "RETORNO_IGNORADO" } })).toBe(1);
+    await aplicarRetornoFiscalSaida(a, local("AUTORIZADO", "autorizacao-tardia-ficticia", { referencia: `ref-${d.id}`, numero: "123", serie: "1", chave: chaveFicticia(), protocolo: "90071992547409930001" }));
+    expect(await sim.prisma.documentoFiscalSaida.findUnique({ where: { id: d.id } })).toMatchObject({ status: "AUTORIZADO", protocolo: "90071992547409930001" });
+  });
   it("repreparar rejeição certa cria revisão fiscal nova e não libera segunda emissão enquanto resultado posterior está pendente", async () => {
     const a = sim.adapter = brasilNfeInteiramenteMockado(); const d = await pedido(); const fotografia = structuredClone(d.payload);
     vi.mocked(a.enviar).mockResolvedValue({ ...retorno(d.id, "REJEITADO"), erro: "IE fictícia corrigida no emissor após rejeição certa" });

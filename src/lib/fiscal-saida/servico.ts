@@ -193,7 +193,10 @@ export async function aplicarRetornoFiscalSaida(a: AdaptadorFiscalSaida, r: Resp
     if (!Number.isSafeInteger(sequencia) || sequencia! < 0 || sequencia! > 2147483647) throw new Error("Ordenação fiscal inválida");
     const pendenciaCancelamento = r.status === "PENDENTE_CONFERENCIA" && (d.acao === "CANCELAR" || d.cancelamentoPendente);
     const pendenciaConsultaAtual = r.status === "PENDENTE_CONFERENCIA" && r.ordenacao === "LOCAL_OBSERVACAO" && !!leaseToken && d.acao === "CONSULTAR";
-    const ignorado = identidadeDivergente || r.status === "NAO_ENCONTRADO" && !!d.protocolo || sequencia! < d.ultimaSequencia || (!anterior && sequencia === d.ultimaSequencia) || (["CANCELADO", "DENEGADO"].includes(d.status) && r.status !== d.status) || (d.status === "AUTORIZADO" && !["AUTORIZADO", "CANCELADO"].includes(r.status) && !pendenciaCancelamento && !pendenciaConsultaAtual);
+    // Falha já registrada sem chave nem protocolo não volta para conferência por uma consulta
+    // inconclusiva (emissor não localiza a nota). Autorização encontrada depois continua valendo.
+    const rejeicaoPreservada = d.status === "REJEITADO" && r.status === "PENDENTE_CONFERENCIA" && !d.chaveFiscal && !d.protocolo && !d.cancelamentoPendente;
+    const ignorado = rejeicaoPreservada || identidadeDivergente || r.status === "NAO_ENCONTRADO" && !!d.protocolo || sequencia! < d.ultimaSequencia || (!anterior && sequencia === d.ultimaSequencia) || (["CANCELADO", "DENEGADO"].includes(d.status) && r.status !== d.status) || (d.status === "AUTORIZADO" && !["AUTORIZADO", "CANCELADO"].includes(r.status) && !pendenciaCancelamento && !pendenciaConsultaAtual);
     if (!anterior) {
       await tx.eventoFiscalSaida.create({ data: { documentoId: d.id, chave, tipo: ignorado ? "RETORNO_IGNORADO" : "RETORNO", dados: json({ ...r, ...(r.ordenacao === "LOCAL_OBSERVACAO" ? { sequenciaLocal: sequencia } : {}), hash: resumo }) } });
       if (r.ordenacao === "LOCAL_OBSERVACAO") await tx.documentoFiscalSaida.update({ where: { id: d.id }, data: { ultimaSequenciaObservada: sequencia } });
