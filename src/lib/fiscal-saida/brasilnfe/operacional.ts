@@ -25,6 +25,7 @@ import { conferirIdentidadeBrasilNfe, ErroConsultaBrasilNfe } from "./consulta";
 import { obterClienteHomologacaoBrasilNfe, conferirAcessoOperacaoBrasilNfe, versaoCredenciaisBrasilNfe } from "./configuracao";
 import { ErroHttpBrasilNfe } from "./cliente";
 import { sanitizarMetadadosErroBrasilNfe } from "./diagnostico-http";
+import { obterRecusaEnvioBrasilNfe } from "./detalhes-diagnostico";
 import { obterPreRequisitosBrasilNfe, obterPreRequisitosEmissaoBrasilNfe } from "./pre-requisitos";
 import { obterRegimeFiscalEmpresaBrasilNfe } from "./regime-empresa";
 import { dataCivilCertificadoBrasilNfe, restaurarPreRequisitosBrasilNfe, ufAusenteConferidaNoPainelBrasilNfe } from "./pre-requisitos-dominio";
@@ -442,8 +443,9 @@ export async function obterAdaptadorOperacionalBrasilNfe(sessao: SessaoAtual, do
   const conferirFalha = async <T>(operacao: string, acao: () => Promise<T>): Promise<T> => {
     try { return await acao(); } catch (erro) {
       const metadados = sanitizarMetadadosErroBrasilNfe(erro instanceof ErroHttpBrasilNfe || erro instanceof ErroConsultaBrasilNfe ? erro.diagnosticoSeguro : null);
+      const recusaEnvio = operacao === "ENVIAR" ? obterRecusaEnvioBrasilNfe(erro) : null;
       await prisma.$transaction(async tx => { await conferirAcesso(tx, sessao, ["fiscal"]); const d = await tx.documentoFiscalSaida.findUniqueOrThrow({ where: { id: documentoId }, select: { leaseToken: true } });
-        if (d.leaseToken) await tx.eventoFiscalSaida.upsert({ where: { chave: `emissao-manual-falha:${documentoId}:${operacao}:${d.leaseToken}` }, create: { documentoId, chave: `emissao-manual-falha:${documentoId}:${operacao}:${d.leaseToken}`, tipo: "EMISSAO_MANUAL_FALHA_TECNICA", dados: json({ operacao, metadados }) }, update: {} }); });
+        if (d.leaseToken) await tx.eventoFiscalSaida.upsert({ where: { chave: `emissao-manual-falha:${documentoId}:${operacao}:${d.leaseToken}` }, create: { documentoId, chave: `emissao-manual-falha:${documentoId}:${operacao}:${d.leaseToken}`, tipo: "EMISSAO_MANUAL_FALHA_TECNICA", dados: json({ operacao, metadados, ...(recusaEnvio ? { recusaEnvio } : {}) }) }, update: {} }); });
       throw erro;
     }
   };

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { motivoValidacaoXmlNfe } from "./texto-xml";
 import { ETAPAS_CONTRATO_BRASILNFE, sanitizarMetadadosErroBrasilNfe } from "./diagnostico-http";
 import type { CategoriaDiagnosticoBrasilNfe, EtapaContratoBrasilNfe, MetadadosErroBrasilNfe } from "./diagnostico-http";
-import { guardarDetalhesTemporariosErroBrasilNfe, prepararDiagnosticoServicosBrasilNfe, observarEnvelopeConsultaNotaBrasilNfe } from "./detalhes-diagnostico";
+import { guardarDetalhesTemporariosErroBrasilNfe, guardarRecusaEnvioBrasilNfe, observarRecusaEnvioBrasilNfe, prepararDiagnosticoServicosBrasilNfe, observarEnvelopeConsultaNotaBrasilNfe } from "./detalhes-diagnostico";
 export { obterDetalhesTemporariosErroBrasilNfe } from "./detalhes-diagnostico";
 export { ETAPAS_CONTRATO_BRASILNFE } from "./diagnostico-http";
 export type { EtapaContratoBrasilNfe, MetadadosErroBrasilNfe } from "./diagnostico-http";
@@ -362,6 +362,8 @@ export class ClienteBrasilNfe {
         ...((consulta === "numeracao" || consulta === "atualizarNumeracao") && typeof dados.status === "boolean" ? { statusFornecedor: dados.status, tipoStatusFornecedor: "BOOLEANO" as const, estadoStatusFornecedor: dados.status ? "TRUE" as const : "FALSE" as const } : {}),
       });
       if (observacaoServicos) guardarDetalhesTemporariosErroBrasilNfe(final, observacaoServicos.detalhes);
+      // O texto do emissor não entra em Error nem em log; segue saneado até o evento de falha do envio.
+      if (consulta === "envio") guardarRecusaEnvioBrasilNfe(final, observarRecusaEnvioBrasilNfe(dados, { token: this.#token, userToken: this.#userToken }));
       throw final;
     }
   }
