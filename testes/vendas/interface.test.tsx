@@ -354,6 +354,15 @@ describe("catálogo expansível e regras próprias",()=>{
     await userEvent.click(screen.getByRole("button",{name:"Confirmar preço de Produto catálogo"}));
     await waitFor(() => expect(sim.salvar).toHaveBeenCalledWith("p",1,"70.00"));
   });
+  it("categoria do tipo Opção permite definir mais de uma escolha no produto",async()=>{
+    sim.salvar.mockResolvedValue({ok:true});render(<ProdutosVenda dados={{...catalogo,grupos:catalogo.grupos.map(g=>({...g,tipo:"OPCAO" as const}))}} adicionar editar/>);
+    const u=userEvent.setup();await u.click(screen.getByRole("button",{name:"Editar Produto catálogo"}));
+    await u.click(screen.getByRole("button",{name:"Receita"}));
+    expect(screen.queryByText("Escolha única")).toBeNull();
+    fireEvent.change(screen.getByRole("spinbutton",{name:/Máximo de Escolhas de queijo; vazio significa uma escolha/}),{target:{value:"2"}});
+    await u.click(screen.getByRole("button",{name:"Salvar"}));
+    expect(sim.salvar).toHaveBeenCalledWith(expect.objectContaining({grupos:[expect.objectContaining({usarPadrao:false,maximo:2})]}));
+  });
   it("altera os limites e desmarca opção só no vínculo deste produto",async()=>{
     sim.salvar.mockResolvedValue({ok:true});render(<ProdutosVenda dados={catalogo} adicionar editar/>);
     const u=userEvent.setup();await u.click(screen.getByRole("button",{name:"Editar Produto catálogo"}));

@@ -97,6 +97,14 @@ export function calcularTributacao(contexto: ContextoFiscal, itens: ItemComercia
       const todas = linha.escolhas ?? [], es = todas.filter(e => c.configuracaoNcm!.grupoIds.includes(e.grupoId ?? ""));
       const valorDiscriminado = linha.contextoKit || linha.valorEscolhasDiscriminado;
       if (!es.length || valorDiscriminado && es.length !== 1) { adicionar(`${linha.nome}: unidades separadas exigem opções individualizadas; configuração multissabor exige componentes/rateios documentados separados.`); return; }
+      // Regra de 21/12/2026: as escolhas de Opção formam um único produto na nota. Uma opção: nome
+      // do produto + opção. Mais de uma: só o nome do produto, com o NCM da primeira escolhida.
+      // Pedido fotografado com outro tipo, ou sem tipo, segue as regras abaixo.
+      if (!valorDiscriminado && es.every(e => e.grupoTipo === "OPCAO")) {
+        const [primeira, ...demais] = es;
+        expandir({ ...linha, id: demais.length ? linha.id : `${linha.id}:unidade:${primeira.opcaoId}`, nome: demais.length ? linha.nome : `${linha.nome} — ${primeira.nome}`, unidadeSeparadaResolvida: true, escolhas: [{ ...primeira, quantidadeEscolhida: "1" }, ...todas.filter(x => !c.configuracaoNcm!.grupoIds.includes(x.grupoId ?? ""))], justificativas: [...linha.justificativas, demais.length ? `Mais de uma opção escolhida (${es.map(e => e.nome).join("; ")}): nota com o nome do produto e o NCM da primeira opção, ${primeira.nome}, sem dividir valor ou quantidade.` : `Opção ${primeira.opcaoId} representa o produto inteiro; valor e quantidade comerciais preservados.`] }, caminho);
+        return;
+      }
       // Uma única opção escolhida é a mercadoria inteira da linha: o preço cobrado no
       // principal pertence a ela, sem rateio. Duas ou mais exigem valor por opção.
       // Sabores sem preço próprio (incluídos no preço do principal): o valor da linha é dividido

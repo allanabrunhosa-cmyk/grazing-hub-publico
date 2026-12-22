@@ -1,5 +1,6 @@
 import { classificacaoComercial } from "./classificacao";
 import { ehEscolhaInterna } from "./tipos-complemento";
+import { ordemDasEscolhas } from "./escolhas-grupo";
 import { pedidoEmAcompanhamento } from "@/lib/ifood/acompanhamento-dominio";
 import { exigirEfeitoOperacional } from "@/lib/ifood/acompanhamento";
 import { diaNoFuso, diaValido, somarDias, intervaloDatasPedidos } from "./pedidos-agenda-dominio";
@@ -405,7 +406,10 @@ export async function calcularPedido(tx: Tx, d: PedidoEntrada, pagamentoAnterior
     const precoAplicado = entrada.precoManual === null ? precoOriginal : dinheiro(entrada.precoManual);
     const bruto = limite(centavos(precoAplicado.plus(acrescimos).mul(quantidade)), "Total do item");
     if (!bruto.greaterThan(0)) throw new ErroPedidoVenda("O item precisa ter valor positivo.");
-    const escolhas = grupos.flatMap(g => g.opcoes.filter(o => entrada.escolhas[o.id]).map(o => ({ grupoId: g.id, grupoNome: g.nome, grupoTipo: g.tipo, opcaoId: o.id, opcaoNome: o.nome, produtoId: o.produtoId, quantidade: entrada.escolhas[o.id], multiplicador: o.composicao == null ? o.quantidade : "1", composicao: o.composicao, preco: o.preco, limites: limitesEfetivos(g, g.vinculo) })));
+    // Em Opção a primeira escolha define o NCM da nota: a fotografia segue a ordem do cliente.
+    const ordemOpcoes = ordemDasEscolhas(entrada.escolhas, entrada.ordemEscolhas);
+    const escolhidas = <T extends { id: string }>(tipo: string, opcoes: T[]) => { const feitas = opcoes.filter(o => entrada.escolhas[o.id]); return tipo === "OPCAO" ? feitas.sort((a, b) => ordemOpcoes.indexOf(a.id) - ordemOpcoes.indexOf(b.id)) : feitas; };
+    const escolhas = grupos.flatMap(g => escolhidas(g.tipo, g.opcoes).map(o => ({ grupoId: g.id, grupoNome: g.nome, grupoTipo: g.tipo, opcaoId: o.id, opcaoNome: o.nome, produtoId: o.produtoId, quantidade: entrada.escolhas[o.id], multiplicador: o.composicao == null ? o.quantidade : "1", composicao: o.composicao, preco: o.preco, limites: limitesEfetivos(g, g.vinculo) })));
     const opcionais = await tx.produtoVenda.findMany({ where: { id: { in: escolhas.map(o => o.produtoId).filter((v): v is string => !!v) } }, include: { componentes: { include: { insumo: true } } } });
     const composicao = produto.componentes.map(c => ({ insumoId: c.insumoId, nome: c.insumo.nome, unidade: c.unidade, quantidade: c.quantidade.mul(complementoAvulso?.multiplicador ?? "1").toString(), origem: "PRODUTO" }));
     let pendente = produto.componentes.length === 0 && produto.tipo !== "PERSONALIZADO";

@@ -55,6 +55,15 @@ test("disponibilidade preserva o cadastro do complemento ao trocar abas", async 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
+test("Opção explica a nota com uma ou mais escolhas e permite configurar repetição", async ({ page }, info) => {
+  await page.getByRole("button", { name: "Editar Sabor do suco", exact: true }).click();
+  const dialogo = page.getByRole("dialog");
+  await expect(dialogo.getByText(/Com mais de um, leva só o nome do produto e o NCM da primeira opção escolhida/)).toBeVisible();
+  await expect(dialogo.getByText(/Sem máximo informado, vale uma escolha/)).toBeVisible();
+  await expect(dialogo.getByRole("checkbox", { name: "Permitir repetir o mesmo complemento" })).not.toBeChecked();
+  expect(await dialogo.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath("opcao-multipla.png"), fullPage: true });
+});
 test("categoria seleciona Produto e mantém a disponibilidade e o grupo próprios", async ({ page }, info) => {
   await page.getByRole("button", { name: "Editar Queijos da montagem", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Tipo *" })).toBeVisible();

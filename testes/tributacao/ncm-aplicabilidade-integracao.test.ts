@@ -462,6 +462,21 @@ describe.skipIf(process.env.ESTRUTURA_FISCAL_BANCO_TESTE !== "1")("Aplicabilidad
     const atual = await sim.prisma.$transaction(tx => fotografarReceitaFiscal(tx, dados, false, grupo.opcoes.map(o => o.id)));
     for (const e of i.escolhas) expect(resolverNcmConfiguracao(dados, [{ ...e, quantidadeEscolhida: "1" }], v.id, i.receitaFotografada, atual).pendencias).toEqual([]);
   });
+  it("mais de uma Opção: a fotografia segue a ordem escolhida e a nota usa o NCM da primeira, em uma linha", async () => {
+    const ins = await sim.prisma.insumo.create({ data: { nome: "Recheio exclusivamente fictício", unidade: "UN" } });
+    await sim.prisma.produtoVenda.update({ where: { id: produtoId }, data: { preco: "289" } });
+    const grupo = await sim.prisma.grupoComplementoVenda.create({ data: { nome: `Sabores duplos ${randomUUID()}`, tipo: "OPCAO", minimo: 2, maximo: 2, repetir: false, produtos: { create: { produtoId, minimo: 2, maximo: 2 } }, opcoes: { create: ["Sabor A fictício", "Sabor B fictício"].map((nome, ordem) => ({ nome, ordem, preco: "0", composicao: [{ insumoId: ins.id, unidade: "UN", quantidade: "1" }] })) } }, include: { opcoes: { orderBy: { ordem: "asc" } } } });
+    const [a, b] = grupo.opcoes, analise = classificacao().analiseNcm!;
+    for (const o of grupo.opcoes) await integrarOpcao(o.id);
+    const v = await ativar(entrada(classificacao(produtoId, { ncm: null, estado: "CONFIRMADO", pendencias: [], baseSemIngredientesComprovada: true, configuracaoNcm: { modoFiscal: "UNIDADES_SEPARADAS", grupoIds: [grupo.id], padraoSemEscolhasAutorizado: false, cenarios: [a, b].map((o, n) => ({ id: `duplo-${n}`, nome: o.nome, opcaoIds: [o.id], ncm: n ? "19053100" : "08061000", analiseNcm: analise })) } })));
+    const dados = (await sim.prisma.versaoEstruturaFiscal.findUniqueOrThrow({ where: { id: v.id } })).dados as unknown as ClassificacaoFiscal;
+    const atual = await sim.prisma.$transaction(tx => fotografarReceitaFiscal(tx, dados, false, [a.id, b.id]));
+    for (const [primeira, segunda, ncm] of [[a, b, "08061000"], [b, a, "19053100"]] as const) {
+      const p = await pedidoNovo(produtoId, { [primeira.id]: 1, [segunda.id]: 1 }), i = itensParaTributacao(p)[0];
+      expect(i.escolhas.map(e => e.opcaoId)).toEqual([primeira.id, segunda.id]);
+      expect(resolverNcmConfiguracao(dados, [{ ...i.escolhas[0], quantidadeEscolhida: "1" }], v.id, i.receitaFotografada, atual).classificacao.ncm).toBe(ncm);
+    }
+  });
   it("KIT novo sela conteúdo e rateio; alteração prospectiva não muda fotografia do pedido antigo e DTO comercial oculta fórmulas", async () => {
     await sim.prisma.produtoVenda.update({ where: { id: produtoId }, data: { preco: "100" } });
     const mercadoria = await sim.prisma.produtoVenda.create({ data: { nome: "Mercadoria de kit sintética", preco: "30" } });

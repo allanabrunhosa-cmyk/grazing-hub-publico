@@ -1,4 +1,5 @@
 /** Contrato de entrada do M1; todos os valores enviados pela interface são revalidados no servidor. */
+import { ordemDasEscolhas } from "./escolhas-grupo";
 import { validarIdentidadeCobranca, type IdentidadeCobranca, type ClienteEntrada } from "./dominio";
 import { validarClienteNovoPedido, validarAtualizacaoClientePedido, type AtualizacaoClientePedido } from "./cliente-pedido";
 import { telefoneOpcionalArmazenado } from "./telefone";
@@ -27,6 +28,8 @@ export type ItemPedidoEntrada = {
   quantidade: string;
   observacoes?: string;
   escolhas: Record<string, number>;
+  /** Ordem em que as opções foram escolhidas; a primeira Opção define o NCM da nota. */
+  ordemEscolhas?: string[];
   precoManual: string | null;
 };
 
@@ -178,10 +181,12 @@ export function validarEntradaPedido(valor: unknown): PedidoEntrada {
         if (chave.length > 100 || !Number.isSafeInteger(quantidade) || (quantidade as number) < 0 || (quantidade as number) > 1000) throw new ErroPedidoVenda("Escolha inválida.");
         if (quantidade) quantidades[chave] = quantidade as number;
       }
+      if (item.ordemEscolhas !== undefined && (!Array.isArray(item.ordemEscolhas) || item.ordemEscolhas.length > 200 || item.ordemEscolhas.some(o => typeof o !== "string" || o.length > 100))) throw new ErroPedidoVenda("Ordem das escolhas inválida.");
+      const ordemEscolhas = ordemDasEscolhas(quantidades, item.ordemEscolhas as string[] | undefined);
       const origem = item.complementoAvulso == null ? null : objeto(item.complementoAvulso);
       const complementoAvulso = origem ? { produtoOrigemId: texto(origem.produtoOrigemId, "Produto de origem", 100, true), grupoId: texto(origem.grupoId, "Grupo do complemento", 100, true), opcaoId: texto(origem.opcaoId, "Opção do complemento", 100, true) } : null;
       if (complementoAvulso && Object.values(quantidades).some(q => q > 0)) throw new ErroPedidoVenda("Complemento avulso não recebe outras escolhas.");
-      return { ...(item.itemOrigemId ? { itemOrigemId: texto(item.itemOrigemId, "Item de origem", 100, true) } : {}), produtoId: texto(item.produtoId, "Produto", 100, true), ...(complementoAvulso ? { complementoAvulso } : {}), ...(Object.hasOwn(item, "tipoEmbalagemId") ? { tipoEmbalagemId: id(item.tipoEmbalagemId, "Tipo de embalagem") } : {}), quantidade: texto(item.quantidade, "Quantidade", 32, true), observacoes: texto(item.observacoes, "Observações do produto", 1000), escolhas: quantidades, precoManual: item.precoManual == null || item.precoManual === "" ? null : dinheiro(item.precoManual, "Preço manual") };
+      return { ...(item.itemOrigemId ? { itemOrigemId: texto(item.itemOrigemId, "Item de origem", 100, true) } : {}), produtoId: texto(item.produtoId, "Produto", 100, true), ...(complementoAvulso ? { complementoAvulso } : {}), ...(Object.hasOwn(item, "tipoEmbalagemId") ? { tipoEmbalagemId: id(item.tipoEmbalagemId, "Tipo de embalagem") } : {}), quantidade: texto(item.quantidade, "Quantidade", 32, true), observacoes: texto(item.observacoes, "Observações do produto", 1000), escolhas: quantidades, ...(ordemEscolhas.length > 1 ? { ordemEscolhas } : {}), precoManual: item.precoManual == null || item.precoManual === "" ? null : dinheiro(item.precoManual, "Preço manual") };
     }),
   };
 }

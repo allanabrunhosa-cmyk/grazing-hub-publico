@@ -11,14 +11,15 @@ Andamento: [TASKS](TASKS.md). Histórico da regra de NCM: [revisão de NCM](../r
 | Produto | — | produto | do produto (aba Fiscal completa) |
 | Variável (tamanho) | uma, opcional | produto + variável | não tem; vale o do produto |
 | Complemento **Composição** | mais de um item | produto | não tem; vale o do produto |
-| Complemento **Opção** | apenas um item | produto + opção | da opção |
+| Complemento **Opção**, um item escolhido | um | produto + opção | da opção |
+| Complemento **Opção**, mais de um item | dois ou mais | produto | da primeira opção escolhida |
 | Complemento **Adicional** | produto ou item a mais | adicional | do adicional, em linha própria |
 
 Exemplo de nome: "Torta artesanal grande palmito" = produto + variável + opção.
 
 ## Decisões de 25/11/2026
 
-- **Opção aceita uma única escolha.** Dois sabores no mesmo pedido são dois itens do pedido.
+- ~~Opção aceita uma única escolha.~~ Substituída em 21/12/2026 (seção abaixo).
 - **Composição nunca muda o NCM.** Os Grazing Espetinhos 24un e 48un têm NCM único 2106.90.90
   (o mesmo da Grazing para 2 Vegetariana), escolhido pelo responsável. Aplicado em produção em
   25/11/2026 por `scripts/estrutura-fiscal-espetinhos-ncm-unico.ts`: nova versão da classificação
@@ -32,8 +33,8 @@ Exemplo de nome: "Torta artesanal grande palmito" = produto + variável + opçã
 - `src/lib/vendas/tipos-complemento.ts`: tipos gravados em `GrupoComplementoVenda.tipo`
   (`COMPOSICAO`, `OPCAO`, `COMPLEMENTAR`, `EXTRAS`) e o agrupamento do responsável
   (`COMPLEMENTAR` e `EXTRAS` são **Adicional**). Sem migration: a coluna já é texto.
-- `OPCAO`: `validarGrupo` e `limitesEfetivos` (`dominio.ts`) forçam máximo 1 e sem repetição,
-  também quando o vínculo do produto tem limite próprio. Composição e Opção são escolhas
+- `OPCAO`: `validarGrupo` e `limitesEfetivos` (`dominio.ts`) respeitam os limites cadastrados;
+  sem máximo, vale uma escolha. Composição e Opção são escolhas
   internas (`ehEscolhaInterna`) para receita, estoque e fotografia fiscal.
 - Cadastro de complemento (`vendas/catalogo/catalogo-client.tsx`): o **Tipo** é o primeiro campo.
   Nomes das abas dessa etapa (Itens/Complementos) foram substituídos em 08/12/2026 pela lista única.
@@ -44,6 +45,19 @@ Exemplo de nome: "Torta artesanal grande palmito" = produto + variável + opçã
   explicação de que cada slot corresponde a 1/4 de uma caixa M.
 - Aba Fiscal do produto (`components/fiscal/campos-classificacao.tsx`): produto com NCM por
   escolha mostra a lista de NCMs em vez da frase "NCM definido pela composição do produto".
+
+## Mais de uma opção no mesmo produto — 21/12/2026
+
+- Pedido do responsável (ex.: sanduíches com dois sabores). Com mais de uma opção, a nota tem uma
+  linha com **só o nome do produto** e o **NCM da primeira opção escolhida**; valor e quantidade
+  não são divididos. Com uma opção (mesmo repetida), continua produto + opção e o NCM dela.
+- A regra vale para escolha fotografada como `OPCAO`. Pedido fotografado como Composição ou sem
+  tipo mantém o tratamento anterior (`tributacao/motor.ts`).
+- Primeira escolhida é a ordem do cliente, não a do cadastro: `escolhas-grupo.ts` mantém a ordem
+  na tela, `ItemPedidoEntrada.ordemEscolhas` a preserva no rascunho (o JSONB reordena chaves) e
+  `escolhasSnapshot` a grava. Sem a lista, vale a ordem das chaves recebidas; a MCP aceita o campo.
+- Mínimo, máximo e repetição seguem o cadastro; Opção sem máximo aceita uma escolha.
+- Se a primeira opção não tiver NCM, a nota bloqueia; o sistema não passa para a segunda.
 
 ## NCM do item no cadastro de Opção — 26/11/2026
 
@@ -90,7 +104,7 @@ a **exigir** a linha própria do Adicional (ver a seção seguinte).
 - Composição: NCM do produto (`gruposEquivalentes` ou produto sem configuração), com revisão
   pendente quando aparece sabor novo.
 - Opção: `configuracaoNcm.modoFiscal = "UNIDADES_SEPARADAS"`, uma linha por opção com o NCM do
-  cenário. Com escolha única não há rateio.
+  cenário. Desde 21/12/2026 não há rateio: ver a seção seguinte.
 - Adicional: `ComportamentoFiscal.comportamento = "MERCADORIA"`, linha própria com a
   classificação do item. Em produção (leitura de 25/11/2026) os 38 Extras e os 21 itens de
   Bebidas/Empório já estão assim; 20 dos 21 têm NCM.
@@ -122,7 +136,6 @@ a **exigir** a linha própria do Adicional (ver a seção seguinte).
 
 ## Riscos
 
-- Mudar um complemento para Opção reduz o limite para 1 em todos os produtos vinculados.
 - A classificação fiscal correta de cada produto continua sendo responsabilidade do
   responsável e do contador; o sistema aplica a regra cadastrada.
 
