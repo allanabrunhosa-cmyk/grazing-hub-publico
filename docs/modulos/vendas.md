@@ -789,6 +789,13 @@ indisponível ou retornar uma página, consulta diretamente a
 Cada tentativa tem limite de oito segundos. Uma resposta de outro CNPJ é recusada.
 A auditoria do saneamento registra a fonte que respondeu.
 
+**Receita sem rua ou número — 22/12/2026.** Alguns CNPJs só têm CEP, bairro e cidade na
+fonte. `cnpj-endereco.ts` cobre os dois momentos: `consultarCnpjComCep` (formulários)
+completa rua/bairro pelo CEP oficial e avisa o que falta; `completarEnderecoOficial`
+(salvamento) usa o digitado somente nos campos ausentes na fonte. O que a Receita informa
+continua prevalecendo, e endereço digitado de outro CEP/UF é recusado. O saneamento em lote
+não usa esse complemento. Telefone do cliente gravado sem DDI é aceito e salvo com `+55`.
+
 A prévia fiscal em `fiscal-saida/brasilnfe/operacional.ts` usa
 `identidadeFiscalCobranca`, como a emissão. Exibe razão social para PJ e nome para
 PF. Não completa titular adicional ausente com dados da Principal.

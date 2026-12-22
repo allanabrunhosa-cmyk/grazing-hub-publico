@@ -5,6 +5,7 @@ import type { ClienteVenda } from "@/generated/prisma/client";
 import { cobrancasDoCliente } from "./cliente-cobranca";
 import { chaveEnderecoPostal, camposEnderecoObrigatorios, pendenciaEnderecoPostal } from "./cliente-enderecos";
 import { consultarCnpjVenda } from "./cnpj";
+import { completarEnderecoOficial } from "./cnpj-endereco";
 import { ErroCadastroVenda, validarCliente, validarLivroEnderecosClienteCompleto, type ClienteEntrada, type EnderecoVenda } from "./dominio";
 import { formatarNomesClienteNovo, preservarNomesNaMudancaTipo } from "./clientes-identidade";
 import { LIMITE_TEXTO_FISCAL } from "./limites-fiscais";
@@ -52,9 +53,15 @@ export async function prepararClienteParaSalvar(entrada: unknown): Promise<Clien
       consultas.set(documento, resultado);
     }
     if (!resultado.cadastro) throw new ErroCadastroVenda(resultado.erro || "Não foi possível conferir o endereço do CNPJ. Tente novamente antes de salvar.");
-    const pendencia = pendenciaEnderecoPostal(resultado.cadastro.endereco);
-    if (pendencia) throw new ErroCadastroVenda(`O cadastro oficial do CNPJ não possui endereço completo. ${pendencia}`);
-    const oficial = resultado.cadastro.endereco;
+    let oficial = resultado.cadastro.endereco;
+    if (pendenciaEnderecoPostal(oficial)) {
+      // A Receita nem sempre informa rua e número: o digitado completa somente o que falta na fonte.
+      const completo = completarEnderecoOficial(oficial, endereco);
+      if (!completo) throw new ErroCadastroVenda(`O cadastro oficial do CNPJ não possui endereço completo e está em outro local (${oficial.cep ? `CEP ${oficial.cep.replace(/^(\d{5})(\d{3})$/, "$1-$2")}` : `UF ${oficial.uf}`}). Use o endereço registrado na Receita para completar os dados.`);
+      const pendencia = pendenciaEnderecoPostal(completo);
+      if (pendencia) throw new ErroCadastroVenda(`O cadastro oficial do CNPJ não possui endereço completo. ${pendencia}`);
+      oficial = completo;
+    }
     const razaoSocial = textoOficialOuAbreviado(resultado.cadastro.razaoSocial, endereco.razaoSocial);
     enderecos[indice] = { ...endereco, ...oficial, razaoSocial,
       logradouro: textoOficialOuAbreviado(oficial.logradouro, endereco.logradouro), complemento: textoOficialOuAbreviado(oficial.complemento ?? "", endereco.complemento),
