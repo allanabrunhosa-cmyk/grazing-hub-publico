@@ -419,14 +419,19 @@ estado sintético na Central. Situação **Em revisão** até aprovação visual
   somente canal, com seleção imediata; os filtros existentes no serviço/URL continuam
   compatíveis. Filtros não oferecem cadastro rápido.
 - Busca e filtros são comuns às três visualizações e ficam na URL. Filtros ativos
-  são removíveis; paginação/contagem explicitam o conjunto visível (50 por página).
+  são removíveis. Não há páginas: chegar ao último pedido carrega o próximo pacote de 50.
+  Lista usa o fim da tabela; no quadro cada coluna carrega a própria etapa e mostra o total
+  dela; o calendário completa o período sozinho. O botão Carregar mais atende teclado e erro.
   Datas no calendário são civis, no fuso da loja; pedidos sem data aparecem separados.
 - A abertura padrão consulta a coorte operacional (confirmados não interrompidos
   e recebidos externos iFood), sem corte por idade dos entregues. Filtro explícito
-  na URL permanece visível e removível. Orçamentos e encerramentos são consultados
-  separadamente, por filtro em Lista; calendário respeita o filtro da consulta.
-  Card, evento e linha de orçamento usam o destaque de atenção
-  `warning`/`warning-bg` e Badge warning com texto **Em orçamento**; não oferecem
+  na URL permanece visível e removível. Encerramentos são consultados separadamente,
+  por filtro em Lista; calendário respeita o filtro da consulta.
+- Orçamento é um botão liga/desliga antes de Todos, que não o conta. Ligado, soma os
+  orçamentos à situação selecionada; clicar na situação já marcada a desliga e deixa só
+  orçamentos. No quadro aparece uma coluna Orçamento antes das cinco etapas.
+  Card, evento e linha usam o laranja de Salvar orçamento (`--ds-salvar-*`), distinto do
+  `warning` de Em preparo, e o texto **Em orçamento**; não oferecem
   ações de produção antes da confirmação comercial.
 - Slots datados do calendário mostram número e cliente na primeira linha (nome
   completo no title), janela de entrega e TagCanalVenda na segunda. Button/Popover abrem o
@@ -719,8 +724,9 @@ reutiliza a variante oficial aditiva `salvar`; os demais controles mantêm as pr
   Dados comerciais extensos continuam no detalhe, sem uma tabela de 21 colunas.
 - Kanban organiza cinco etapas: Novo pedido, Em preparo, Pronto para entrega /
   retirada, A caminho e Entregue. Novo pedido reúne pendentes confirmados e
-  recebidos iFood, preservando a autoridade de cada origem. Orçamentos, cancelados
-  e demais encerramentos usam filtros em Lista; não formam blocos no quadro.
+  recebidos iFood, preservando a autoridade de cada origem. Cancelados e demais
+  encerramentos usam filtros em Lista; não formam blocos no quadro. Orçamento tem
+  coluna própria somente com seu filtro ligado.
   Cards compactos mostram número, cliente, destinatário distinto do comprador,
   data completa/janela de entrega, modalidade, quantidade de itens, miniaturas e
   valor. Criação e tempo relativo ficam no detalhe. Quantidades são agrupadas
@@ -731,7 +737,7 @@ reutiliza a variante oficial aditiva `salvar`; os demais controles mantêm as pr
   fica imediatamente à esquerda da busca, inclusive com quebra da barra móvel.
 - Status usa `FiltroOpcoesContadas`; servidor conta antes da paginação, respeitando
   busca e filtros externos e ignorando a seleção do próprio grupo. Contagem de
-  coluna corresponde aos pedidos visíveis, sem representar toda a carteira.
+  coluna é o total da etapa nos filtros atuais, mesmo antes de rolar até o fim.
 - `Button` de fluxo usa tamanho de ícone e destino acessível; menus usam
   `DropdownMenu`. `Resumo do pedido` abre o documento comercial; o ícone de
   impressora preserva comanda térmica e aviso de orçamento, sem repetir impressão

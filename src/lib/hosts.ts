@@ -76,7 +76,7 @@ export function caminhoDedicadoPermitido(caminho: string, identidade: Identidade
     || /^\/api\/etiquetas\/produtos\/[a-zA-Z0-9_-]{1,100}\/(foto|sifs)$/.test(caminho);
   if (identidade !== "pedidos") return false;
   if (caminho === CAMINHO_CHEGADA_HUB) return true;
-  if (caminho === "/api/vendas/clientes/identidade") return true;
+  if (caminho === "/api/vendas/clientes/identidade" || caminho === "/api/vendas/pedidos/lista") return true;
   if (/^\/api\/vendas\/fotos\/[a-zA-Z0-9_-]{1,100}$/.test(caminho)) return true;
   if (/^\/api\/fiscal-saida\/[a-zA-Z0-9_-]{1,100}\/arquivo$/.test(caminho)) return true;
   if ([CAMINHO_PEDIDOS, `${CAMINHO_PEDIDOS}/novo`, `${CAMINHO_PEDIDOS}/gestao`, `${CAMINHO_PEDIDOS}/prontidao`].includes(caminho)) return true;

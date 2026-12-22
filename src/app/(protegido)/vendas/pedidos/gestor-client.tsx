@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useRef, useState, useTransition, type MouseEvent } from "react";
+import { lazy, Suspense, useEffect, useOptimistic, useRef, useState, useTransition, type MouseEvent } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Bike, CalendarDays, CheckCheck, ChefHat, ChevronLeft, ChevronRight, ClipboardList, FileText, History, Loader2, MoreHorizontal, Package, PackageCheck, Plus, Printer, RefreshCw, Settings2, ShoppingBag, Truck, X } from "lucide-react";
@@ -26,7 +26,9 @@ import { numeroPedido } from "@/lib/vendas/numero-canal";
 import type { ConfiguracaoMovimentacaoEstoqueGestor } from "@/lib/vendas/pedidos-operacao-dominio";
 import { mudarStatusGestorPedidoAction } from "./gestor-actions";
 import { ConfigurarEstoqueGestor } from "./configurar-estoque-gestor";
-import { colunasGestor, dataPedidoGestor, etapaDoPedido, horaPedidoGestor, instantePedidoGestor, modoGestor, nomeStatusGestor, rotaGestor, type GestorFiltros, type ModoGestor } from "./gestor-dominio";
+import { CarregarMaisPedidos } from "./carregar-mais-pedidos";
+import { unirPedidos, usePedidosContinuos } from "./use-pedidos-continuos";
+import { colunaOrcamento, colunasGestor, dataPedidoGestor, etapaDoPedido, horaPedidoGestor, instantePedidoGestor, modoGestor, nomeStatusGestor, pedidoCortesia, rotaGestor, type GestorFiltros, type ModoGestor } from "./gestor-dominio";
 import { rotaPopupPedido } from "./pedidos-navegacao";
 import { navegarComPedidoAberto } from "./modal-pedido";
 import { MiniaturasPedido } from "./miniaturas-pedido";
@@ -65,7 +67,7 @@ export function GestorPedidos(props: GestorProps) {
     const pendente = visualizacao.pendente && visualizacao.valor !== modoServidor;
     setVisualizacao({ base: props.filtros, valor: pendente ? visualizacao.valor : modoServidor, pendente });
   }
-  const statusSeparado = ["RASCUNHO", "CANCELADO", "DECLINADO", "ESTORNADO"].includes(props.filtros.status ?? "") || props.filtros.operacional === "INTERROMPIDO";
+  const statusSeparado = ["CANCELADO", "DECLINADO", "ESTORNADO"].includes(props.filtros.status ?? "") || props.filtros.operacional === "INTERROMPIDO";
   const modo = props.filtros.status === "HISTORICO" || statusSeparado && visualizacao.valor === "quadros" ? "lista" : visualizacao.valor;
   const [canal, setCanal] = useState({ base: props.filtros, valor: props.filtros.canalId, pendente: false });
   if (canal.base !== props.filtros) {
@@ -81,9 +83,12 @@ export function GestorPedidos(props: GestorProps) {
     setConsulta({ base: props.filtros, valor: pendente ? consulta.valor : buscaServidor, pendente, agendar: pendente && consulta.agendar });
   }
   const [navegando, navegar] = useTransition();
+  // O segundo clique na barra de situação parte do primeiro, sem esperar a resposta do servidor.
+  const [situacao, anteciparSituacao] = useOptimistic({ status: props.filtros.status, etapaGestor: props.filtros.etapaGestor, operacional: props.filtros.operacional, orcamentos: props.filtros.orcamentos });
   const [dadosLocais, setDadosLocais] = useState({ base: props.resultado, pedidos: props.resultado.pedidos });
   if (dadosLocais.base !== props.resultado) setDadosLocais({ base: props.resultado, pedidos: props.resultado.pedidos });
-  const pedidos = dadosLocais.base === props.resultado ? dadosLocais.pedidos : props.resultado.pedidos;
+  const { faixas, carregar, atualizarPedido } = usePedidosContinuos(props.resultado, props.filtros, () => router.refresh());
+  const pedidos = unirPedidos(dadosLocais.base === props.resultado ? dadosLocais.pedidos : props.resultado.pedidos, faixas);
   const [salvando, setSalvando] = useState<Record<string, boolean>>({});
   const [erros, setErros] = useState<Record<string, string>>({});
   const [mensagem, setMensagem] = useState("");
@@ -102,14 +107,18 @@ export function GestorPedidos(props: GestorProps) {
     return () => clearTimeout(temporizador);
   }, [consulta.agendar, consulta.valor, compondo, rotaBusca, substituir]);
   function mudarBusca(valor: string) { const pendente = valor.trim() !== (props.filtros.busca ?? ""); setConsulta({ base: props.filtros, valor, pendente, agendar: pendente }); }
-  function ir(alteracoes: GestorFiltros = {}, base = props.filtros) {
+  function ir(alteracoes: GestorFiltros = {}, base: GestorFiltros = { ...props.filtros, ...situacao }) {
     const busca = "busca" in alteracoes ? alteracoes.busca : consulta.valor.trim() || undefined;
     const canalId = "canalId" in alteracoes ? alteracoes.canalId : canal.valor;
     const destino = rotaGestor({ ...base, busca, canalId, modo }, alteracoes);
     if (navegarComPedidoAberto(destino)) return false;
     if ("canalId" in alteracoes) setCanal({ base: props.filtros, valor: canalId, pendente: canalId !== props.filtros.canalId });
     setConsulta({ base: props.filtros, valor: busca ?? "", pendente: (busca ?? "") !== (props.filtros.busca ?? ""), agendar: false });
-    navegar(() => router.push(destino, { scroll: false }));
+    navegar(() => {
+      const proxima = { ...base, ...alteracoes };
+      anteciparSituacao({ status: proxima.status, etapaGestor: proxima.etapaGestor, operacional: proxima.operacional, orcamentos: proxima.orcamentos });
+      router.push(destino, { scroll: false });
+    });
     return true;
   }
   function mudarModo(v: ModoGestor) { if (ir({ modo: v, ...(v === "quadros" && statusSeparado ? { status: "operacionais", etapaGestor: undefined, operacional: undefined } : {}), pagina: undefined })) setVisualizacao({ base: props.filtros, valor: v, pendente: v !== modoGestor(props.filtros.modo) }); }
@@ -126,7 +135,7 @@ export function GestorPedidos(props: GestorProps) {
     try {
       const r = await mudarStatusGestorPedidoAction(p.id, p.versao, direcao, chave);
       if ("erro" in r) setErros(v => ({ ...v, [p.id]: r.erro ?? "Não foi possível confirmar o status." }));
-      else { setDadosLocais(v => ({ ...v, pedidos: v.pedidos.map(item => item.id === p.id ? { ...item, versao: r.versao, operacional: r.statusOperacional } : item) })); setMensagem(`Pedido #${numeroPedido(p)}: ${nomeStatusGestor(p.status, r.statusOperacional)}.`); router.refresh(); }
+      else { setDadosLocais(v => ({ ...v, pedidos: v.pedidos.map(item => item.id === p.id ? { ...item, versao: r.versao, operacional: r.statusOperacional } : item) })); atualizarPedido(p.id, { versao: r.versao, operacional: r.statusOperacional }); setMensagem(`Pedido #${numeroPedido(p)}: ${nomeStatusGestor(p.status, r.statusOperacional)}.`); router.refresh(); }
     } catch { setErros(v => ({ ...v, [p.id]: "Resultado não confirmado. Atualize os pedidos antes de repetir." })); }
     finally { travas.current.delete(p.id); setSalvando(v => ({ ...v, [p.id]: false })); }
   }
@@ -191,24 +200,44 @@ export function GestorPedidos(props: GestorProps) {
         <div className="gestor-cartao-cliente"><div className="gestor-cliente-linha">{p.pessoaJuridica && <IconePessoaJuridica />}<p className="gestor-cliente" title={p.cliente}>{p.cliente}</p><SeloRecorrencia ordem={p.ordemNoCliente} /></div>{resumoPedido(p).destinatario && <p className="gestor-destinatario" title={`Para: ${resumoPedido(p).destinatario}`}>Para: {resumoPedido(p).destinatario}</p>}</div>
         <p className="gestor-cartao-agenda"><CalendarDays aria-hidden /><span>{p.dataGestor ? dataEntrega(p.dataGestor) : "Sem data"}{p.previsaoJanela ? ` · ${p.previsaoJanela}` : " · Sem horário"}</span></p>
         <div className="gestor-cartao-tipo"><span>{p.atendimento === "RETIRADA" ? <ShoppingBag /> : <Bike />}{p.atendimento === "RETIRADA" ? "Retirada" : p.atendimento === "LOCAL" ? "No local" : "Entrega"}</span><span>{p.itens} {p.itens === 1 ? "item" : "itens"}</span></div>
-        <div className="gestor-cartao-produtos"><MiniaturasPedido itens={p.itensDetalhes} numero={numeroPedido(p)} /><div className="gestor-cartao-fechamento"><SeloNotaFiscal situacao={p.situacaoNota} compacta={p.itens > 3} /><strong className="gestor-cartao-valor">{valorPedido(p)}</strong></div></div>
+        <div className="gestor-cartao-produtos"><MiniaturasPedido itens={p.itensDetalhes} numero={numeroPedido(p)} /><div className="gestor-cartao-fechamento"><SeloNotaFiscal situacao={p.situacaoNota} cortesia={pedidoCortesia(p)} compacta={p.itens > 3} /><strong className="gestor-cartao-valor">{valorPedido(p)}</strong></div></div>
         {p.acompanhamentoIfood && <TagCanalVenda canal="Acompanhamento — Takeat" />}
       </Link>
       <div className="gestor-cartao-menu">{acoesPrincipais(p)}</div>
       {erro(p)}
     </Card>;
   }
+  const somenteOrcamentos = props.filtros.status === "RASCUNHO";
+  const comOrcamentos = somenteOrcamentos || props.filtros.orcamentos === "1";
   const semData = pedidos.filter(p => !p.dataGestor);
   const deslocamento = (new Date(`${agenda.inicio}T12:00:00Z`).getUTCDay() + 6) % 7;
-  const legenda = <div className="flex flex-wrap gap-2" aria-label="Legenda dos status">{colunasGestor.map(c => <span key={c.id} className="gestor-status" data-etapa={c.id}><Badge variant="outline" className="gestor-status-rotulo">{c.nome}</Badge></span>)}</div>;
-  const filtrosVisiveis = { ...props.filtros, canalId: canal.valor };
+  const legenda = <div className="flex flex-wrap gap-2" aria-label="Legenda dos status">{comOrcamentos && <span className="gestor-status" data-status="RASCUNHO"><Badge variant="outline" className="gestor-status-rotulo">{colunaOrcamento.nome}</Badge></span>}{!somenteOrcamentos && colunasGestor.map(c => <span key={c.id} className="gestor-status" data-etapa={c.id}><Badge variant="outline" className="gestor-status-rotulo">{c.nome}</Badge></span>)}</div>;
+  const filtrosVisiveis = { ...props.filtros, ...situacao, canalId: canal.valor };
   const filtroStatusOperacional = !!filtrosVisiveis.etapaGestor && ["CONFIRMADO", "operacionais"].includes(filtrosVisiveis.status ?? "");
-  const filtrosAtivos = Object.entries(rotulos).filter(([chave]) => filtrosVisiveis[chave as keyof GestorFiltros] && !(chave === "status" && (["todos", "operacionais"].includes(filtrosVisiveis.status ?? "") || filtroStatusOperacional)));
+  const filtrosAtivos = Object.entries(rotulos).filter(([chave]) => filtrosVisiveis[chave as keyof GestorFiltros] && !(chave === "status" && (["todos", "operacionais", "RASCUNHO"].includes(filtrosVisiveis.status ?? "") || filtroStatusOperacional)));
   const contagensStatus = resultado.contagensStatus;
-  const statusSelecionado = filtrosVisiveis.status === "RASCUNHO" ? "orcamento" : filtrosVisiveis.status === "CANCELADO" ? "cancelado" : filtrosVisiveis.status === "DECLINADO" ? "declinado" : filtrosVisiveis.status === "ESTORNADO" ? "estornado" : filtrosVisiveis.operacional === "INTERROMPIDO" ? "interrompido" : filtrosVisiveis.etapaGestor ?? "todos";
+  const statusSelecionado = filtrosVisiveis.status === "RASCUNHO" ? "" : filtrosVisiveis.status === "CANCELADO" ? "cancelado" : filtrosVisiveis.status === "DECLINADO" ? "declinado" : filtrosVisiveis.status === "ESTORNADO" ? "estornado" : filtrosVisiveis.operacional === "INTERROMPIDO" ? "interrompido" : filtrosVisiveis.etapaGestor ?? "todos";
+  const orcamentoSozinho = situacao.status === "RASCUNHO", orcamentoLigado = orcamentoSozinho || situacao.orcamentos === "1";
   function filtrarStatus(valor: string) {
-    ir({ etapaGestor: colunasGestor.some(c => c.id === valor) ? valor : undefined, status: valor === "orcamento" ? "RASCUNHO" : valor === "cancelado" ? "CANCELADO" : "operacionais", ...(valor === "orcamento" || valor === "cancelado" ? { modo: "lista" } : {}), operacional: undefined, pagina: undefined });
+    // Com o orçamento ligado, desmarcar a situação atual deixa somente os orçamentos.
+    if (orcamentoLigado && valor === statusSelecionado) { ir({ status: "RASCUNHO", orcamentos: undefined, etapaGestor: undefined, operacional: undefined, pagina: undefined }); return; }
+    ir({ etapaGestor: colunasGestor.some(c => c.id === valor) ? valor : undefined, status: valor === "cancelado" ? "CANCELADO" : "operacionais", orcamentos: orcamentoLigado ? "1" : undefined, ...(valor === "cancelado" ? { modo: "lista" } : {}), operacional: undefined, pagina: undefined });
   }
+  function alternarOrcamento() {
+    ir({ orcamentos: orcamentoLigado ? undefined : "1", ...(orcamentoSozinho ? { status: "operacionais" } : {}), pagina: undefined });
+  }
+  function maisDaColuna(id: "orcamento" | (typeof colunasGestor)[number]["id"], nome: string, carregados: number) {
+    const f = props.filtros, faixa = faixas[id], total = contagensStatus?.[id] ?? 0;
+    const consultada = id === "orcamento" ? comOrcamentos : !somenteOrcamentos && (!f.etapaGestor || f.etapaGestor === id) && (!f.operacional || etapaDoPedido("CONFIRMADO", f.operacional)?.id === id);
+    if (!consultada || (faixa && faixa.paginas !== null ? faixa.pagina >= faixa.paginas : carregados >= total)) return null;
+    const filtrosColuna = { ...f, orcamentos: undefined, ...(id === "orcamento" ? { status: "RASCUNHO", etapaGestor: undefined, operacional: undefined } : { etapaGestor: id }) };
+    return <CarregarMaisPedidos nome={nome} carregando={!!faixa?.carregando} erro={!!faixa?.erro} pausado={navegando} posicao={faixa?.pagina ?? 0} aoCarregar={() => carregar(id, filtrosColuna, total)} />;
+  }
+  const faixaLista = faixas[""], paginaLista = faixaLista?.pagina || resultado.pagina, faltamNaLista = paginaLista < (faixaLista?.paginas ?? resultado.paginas);
+  // Na lista fica dentro da tabela, que tem rolagem própria; fora dela estaria sempre à vista.
+  const maisDaLista = modo !== "quadros" && faltamNaLista && <CarregarMaisPedidos nome="Lista de pedidos" carregando={!!faixaLista?.carregando} erro={!!faixaLista?.erro} pausado={navegando} imediato={modo === "calendario"} posicao={paginaLista} aoCarregar={() => carregar("", props.filtros, resultado.quantidadeTotal)} />;
+  const colunas = [...(comOrcamentos ? [{ ...colunaOrcamento, icone: FileText, titulo: colunaOrcamento.nome, subtitulo: "Ainda não confirmado" }] : []),
+    ...(somenteOrcamentos ? [] : colunasGestor.map((c, n) => ({ ...c, icone: icones[n], titulo: c.id === "pronto" ? "Pronto para entrega" : c.nome, subtitulo: ["Aguardando confirmação", "Na cozinha", "Entrega ou retirada", "Saiu para entrega", "Pedido finalizado"][n] })))];
   return <div className="gestor-pedidos space-y-3" aria-busy={navegando || undefined}>
     <div className="gestor-cabecalho">
       <BarraAcoes titulo="Pedidos" descricao={props.filtros.status === "HISTORICO" ? "Consulte os pedidos históricos. Os dados são somente leitura." : "Acompanhe e gerencie os pedidos em tempo real."} className="gestor-barra">
@@ -216,12 +245,11 @@ export function GestorPedidos(props: GestorProps) {
         <CampoBusca formato="arredondado" aria-label="Buscar pedidos" placeholder="Buscar por número, cliente ou item…" maxLength={160} value={consulta.valor} onChange={mudarBusca} onCompositionStart={() => setCompondo(true)} onCompositionEnd={() => setCompondo(false)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); setConsulta(v => ({ ...v, agendar: false })); if (!navegarComPedidoAberto(rotaBusca)) navegar(() => substituir(rotaBusca, { scroll: false })); } }} containerClassName="gestor-busca" />
         </div><FiltroCanalVenda contagens={props.resultado.contagensCanal} canais={props.canais} canalId={canal.valor} aoMudar={canalId => ir({ canalId, pagina: undefined })} />
         <DropdownMenu><DropdownMenuTrigger render={<Button variant="outline" size="icon" />} aria-label="Mais opções de pedidos" title="Mais opções"><MoreHorizontal /></DropdownMenuTrigger><DropdownMenuContent align="end" className="min-w-56">
-          <DropdownMenuItem onClick={() => filtrarStatus("orcamento")}><FileText />Orçamentos ({resultado.contagensStatus?.orcamento ?? 0})</DropdownMenuItem>
           <DropdownMenuItem onClick={() => filtrarStatus("cancelado")}>Cancelados ({resultado.contagensStatus?.cancelado ?? 0})</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => ir({ modo: "lista", status: "HISTORICO", etapaGestor: undefined, operacional: undefined, baseData: "criacao", pagina: undefined })}><History />Pedidos históricos</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => ir({ modo: "lista", status: "DECLINADO", etapaGestor: undefined, operacional: undefined, pagina: undefined })}>Declinados</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => ir({ modo: "lista", status: "ESTORNADO", etapaGestor: undefined, operacional: undefined, pagina: undefined })}>Estornados</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => ir({ modo: "lista", status: "CONFIRMADO", etapaGestor: undefined, operacional: "INTERROMPIDO", pagina: undefined })}>Interrompidos</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => ir({ modo: "lista", status: "HISTORICO", orcamentos: undefined, etapaGestor: undefined, operacional: undefined, baseData: "criacao", pagina: undefined })}><History />Pedidos históricos</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => ir({ modo: "lista", status: "DECLINADO", orcamentos: undefined, etapaGestor: undefined, operacional: undefined, pagina: undefined })}>Declinados</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => ir({ modo: "lista", status: "ESTORNADO", orcamentos: undefined, etapaGestor: undefined, operacional: undefined, pagina: undefined })}>Estornados</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => ir({ modo: "lista", status: "CONFIRMADO", orcamentos: undefined, etapaGestor: undefined, operacional: "INTERROMPIDO", pagina: undefined })}>Interrompidos</DropdownMenuItem>
           <DropdownMenuItem onClick={() => { const destino = rotaPopupPedido(`${props.caminhoBase}/gestao`, retorno); if (!navegarComPedidoAberto(destino)) router.push(destino); }}><History />Histórico e gestão</DropdownMenuItem>
           {configurarIfood && <DropdownMenuItem onClick={() => { const destino = "/vendas/pedidos/ifood"; if (!navegarComPedidoAberto(destino)) router.push(destino); }}><Settings2 />Configurar iFood</DropdownMenuItem>}
           <DropdownMenuItem onClick={() => router.refresh()}><RefreshCw />Atualizar pedidos</DropdownMenuItem>
@@ -230,19 +258,20 @@ export function GestorPedidos(props: GestorProps) {
         {capacidades.adicionar && <Button className="gestor-novo" nativeButton={false} render={<Link onClick={e => seguirLink(e, rotaPopupPedido(`${props.caminhoBase}/novo`, retorno))} href={rotaPopupPedido(`${props.caminhoBase}/novo`, retorno)} />}><Plus />Novo pedido</Button>}
       </BarraAcoes>
     </div>
-      {contagensStatus && props.filtros.status !== "HISTORICO" && <FiltroOpcoesContadas nome="Status dos pedidos" valor={statusSelecionado} onValueChange={filtrarStatus} className="gestor-filtros-status" opcoes={[
+      {contagensStatus && props.filtros.status !== "HISTORICO" && <div className="gestor-filtros">
+        <Button type="button" size="sm" variant={orcamentoLigado ? "default" : "outline"} className="gestor-filtro-orcamento" aria-pressed={orcamentoLigado} aria-label={`Orçamento (${contagensStatus.orcamento.toLocaleString("pt-BR")})`} title={orcamentoLigado ? "Ocultar orçamentos" : "Mostrar orçamentos junto da situação selecionada"} onClick={alternarOrcamento}>Orçamento <span className="tabular-nums">{contagensStatus.orcamento.toLocaleString("pt-BR")}</span></Button>
+        <FiltroOpcoesContadas nome="Status dos pedidos" valor={statusSelecionado} onValueChange={filtrarStatus} className="gestor-filtros-status" opcoes={[
         { valor: "todos", nome: "Todos", quantidade: contagensStatus.todos },
         ...colunasGestor.map(c => ({ valor: c.id, nome: c.nome, quantidade: contagensStatus[c.id] })),
         { valor: "cancelado", nome: "Cancelado", quantidade: contagensStatus.cancelado },
-      ]} />}
+      ]} /></div>}
       {!!filtrosAtivos.length && <div className="flex flex-wrap items-center gap-2">{filtrosAtivos.map(([chave, nome]) => { const valor = filtrosVisiveis[chave as keyof GestorFiltros]!; return <Badge key={chave} variant="outline" className="h-auto gap-1 overflow-visible bg-card/80 py-0 pr-0 pl-3.5 font-semibold shadow-xs"><span>{nome}: {valorFiltro(chave as keyof GestorFiltros, valor)}</span><Button type="button" variant="excluir" aria-label={`Remover filtro ${nome}`} onClick={() => ir(chave === "etapaGestor" && filtroStatusOperacional ? { status: undefined, etapaGestor: undefined, operacional: undefined, pagina: undefined } : { [chave]: undefined, pagina: undefined })} /></Badge>; })}</div>}
       {navegando && <p role="status" className="text-sm text-muted-foreground">Carregando pedidos…</p>}{mensagem && <p role="status" className="text-sm text-success">{mensagem}</p>}
       {!pedidos.length && <p role="status" className="rounded-[var(--ds-cartao-raio)] border bg-card p-6 text-sm text-muted-foreground">Nenhum pedido corresponde aos filtros.</p>}
-      {modo === "quadros" && <section aria-label="Quadros de pedidos"><div className="gestor-quadros-rolagem"><div className="gestor-quadros">{colunasGestor.map((c, n) => {
-        const nesta = pedidos.filter(p => etapaDoPedido(p.status, p.operacional)?.id === c.id).sort((a, b) => instantePedidoGestor(b).localeCompare(instantePedidoGestor(a)));
-        const Icone = icones[n];
-        const subtitulos = ["Aguardando confirmação", "Na cozinha", "Entrega ou retirada", "Saiu para entrega", "Pedido finalizado"];
-        return <section key={c.id} className="gestor-coluna" data-etapa={c.id} aria-label={c.nome}><header className="gestor-coluna-cabecalho"><Icone aria-hidden="true" /><div><h2 aria-label={c.nome}>{c.id === "pronto" ? "Pronto para entrega" : c.nome}</h2><p>{subtitulos[n]}</p></div><Badge variant="outline">{nesta.length}</Badge></header>{nesta.length ? <div className="gestor-coluna-pedidos">{nesta.map(p => cartao(p))}</div> : <div className="gestor-coluna-vazia"><Icone className="mx-auto mb-3 size-8 opacity-60" /><p className="text-sm">{c.vazio}</p></div>}</section>;
+      {modo === "quadros" && <section aria-label="Quadros de pedidos"><div className="gestor-quadros-rolagem"><div className="gestor-quadros" data-orcamento={somenteOrcamentos ? "somente" : comOrcamentos ? "junto" : undefined}>{colunas.map(c => {
+        const nesta = pedidos.filter(p => c.id === "orcamento" ? p.status === "RASCUNHO" : etapaDoPedido(p.status, p.operacional)?.id === c.id).sort((a, b) => instantePedidoGestor(b).localeCompare(instantePedidoGestor(a)));
+        const Icone = c.icone, mais = maisDaColuna(c.id, c.nome, nesta.length);
+        return <section key={c.id} className="gestor-coluna" data-etapa={c.id} data-status={c.id === "orcamento" ? "RASCUNHO" : undefined} aria-label={c.nome}><header className="gestor-coluna-cabecalho"><Icone aria-hidden="true" /><div><h2 aria-label={c.nome}>{c.titulo}</h2><p>{c.subtitulo}</p></div><Badge variant="outline">{mais ? Math.max(nesta.length, contagensStatus?.[c.id] ?? 0) : nesta.length}</Badge></header>{nesta.length || mais ? <div className="gestor-coluna-pedidos">{nesta.map(p => cartao(p))}{mais}</div> : <div className="gestor-coluna-vazia"><Icone className="mx-auto mb-3 size-8 opacity-60" /><p className="text-sm">{c.vazio}</p></div>}</section>;
       })}</div></div></section>}
       {modo === "calendario" && <section aria-label="Calendário de pedidos"><div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <GrupoAcoes nome="Período do calendário"><Button variant="outline" size="icon-sm" data-acao-gestor="" aria-label="Período anterior" onClick={() => ir({ modo: "calendario", data: somarDias(agenda.inicio, -1), pagina: undefined })}><ChevronLeft /></Button><Button variant="outline" size="sm" onClick={() => ir({ modo: "calendario", data: diaNoFuso(new Date(), agenda.fuso), pagina: undefined })}>Hoje</Button><Button variant="outline" size="icon-sm" data-acao-gestor="" aria-label="Próximo período" onClick={() => ir({ modo: "calendario", data: somarDias(agenda.fim, 1), pagina: undefined })}><ChevronRight /></Button></GrupoAcoes>
@@ -253,7 +282,7 @@ export function GestorPedidos(props: GestorProps) {
         {agenda.visao === "mes" && Array.from({ length: deslocamento }, (_, n) => <div key={`vazio-${n}`} aria-hidden="true" className="gestor-dia gestor-dia-vazio" />)}
         {agenda.dias.map(d => <section key={d} aria-label={`Pedidos de ${dataCivil(d)}`} className="gestor-dia"><header className="mb-2 flex flex-wrap items-center justify-between gap-1"><h2 className="text-xs font-semibold">{dataCivil(d)}</h2>{capacidades.adicionar && <Button variant="ghost" size="icon-sm" data-acao-gestor="" nativeButton={false} aria-label={`Agendar pedido em ${dataCivil(d)}`} render={<Link onClick={e => seguirLink(e, rotaPopupPedido(`${props.caminhoBase}/novo?data=${d}`, retorno))} href={rotaPopupPedido(`${props.caminhoBase}/novo?data=${d}`, retorno)} />}><Plus /></Button>}</header><div className="gestor-dia-pedidos">{pedidos.filter(p => p.dataGestor === d).map(p => cartao(p, true))}</div></section>)}
         {agenda.visao === "mes" && Array.from({ length: (7 - (agenda.dias.length + deslocamento) % 7) % 7 }, (_, n) => <div key={`vazio-final-${n}`} aria-hidden="true" className="gestor-dia gestor-dia-vazio" />)}
-      </div></div><p className="mt-2 text-xs text-muted-foreground">Datas no fuso {agenda.fuso}. {resultado.paginas > 1 ? "A contagem e os pedidos do calendário correspondem à página atual." : ""}</p>{semData.length > 0 && <section className="mt-4 space-y-3"><h2 className="font-semibold">Pedidos sem data de entrega</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{semData.map(p => cartao(p))}</div></section>}</section>}
+      </div></div><p className="mt-2 text-xs text-muted-foreground">Datas no fuso {agenda.fuso}.{faltamNaLista ? " Os demais pedidos do período ainda estão sendo carregados." : ""}</p>{semData.length > 0 && <section className="mt-4 space-y-3"><h2 className="font-semibold">Pedidos sem data de entrega</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{semData.map(p => cartao(p))}</div></section>}</section>}
       {modo === "lista" && <section aria-label="Lista de pedidos"><div className="gestor-painel-lista rounded-[var(--ds-cartao-raio)] border bg-card"><Table className="gestor-lista"><TableHeader><TableRow>{["Pedido", "Criação", "Cliente", "Canal", "Itens", "Entrega / retirada", "Total", "Status", "Ações"].map(t => <TableHead key={t} className={t === "Total" ? "text-right" : undefined}>{t}</TableHead>)}</TableRow></TableHeader><TableBody>{pedidos.map(p => <TableRow key={p.id} className="gestor-status" data-status={p.status} data-etapa={etapaDoPedido(p.status, p.operacional)?.id} data-selecionado={pedidoSelecionado === p.id || undefined} onClick={e => { if (!(e.target as HTMLElement).closest("button,a,[role=menuitem]")) abrirResumo(p); }}>
           <TableCell><div className="gestor-lista-identificador"><Link className="gestor-numero text-title font-semibold hover:text-primary hover:underline" onClick={e => abrirLinkPedido(e, p)} href={rotaPopupPedido(`${props.caminhoBase}/${p.id}`, retorno)}>#{numeroPedido(p)}</Link>{p.referenciaPedido && <span className="gestor-referencia text-xs text-muted-foreground" title={p.referenciaPedido}>{p.referenciaPedido}</span>}</div></TableCell>
           <TableCell className="tabular-nums"><span className="font-medium">{dataPedidoGestor(instantePedidoGestor(p), p.fusoHorario)}</span><p className="text-xs text-muted-foreground">{horaPedidoGestor(instantePedidoGestor(p), p.fusoHorario)}</p></TableCell>
@@ -264,9 +293,9 @@ export function GestorPedidos(props: GestorProps) {
           <TableCell className="text-right font-semibold tabular-nums">{valorPedido(p)}</TableCell>
           <TableCell><StatusPedido p={p} /></TableCell>
           <TableCell>{acoesPrincipais(p)}{erro(p)}</TableCell>
-        </TableRow>)}</TableBody></Table></div></section>}
+        </TableRow>)}{maisDaLista && <TableRow><TableCell colSpan={9}>{maisDaLista}</TableCell></TableRow>}</TableBody></Table></div></section>}
       {documento && <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Preparando pré-visualização…</p>}><ResumoPedido pedido={documento} fechar={() => setDocumento(null)} /></Suspense>}
 
-    {resultado.paginas > 1 && <nav aria-label="Páginas de pedidos" className="flex flex-wrap items-center justify-end gap-3"><Button variant="outline" size="sm" disabled={resultado.pagina <= 1 || navegando} onClick={() => ir({ modo, pagina: String(resultado.pagina - 1) })}>Anterior</Button><span className="text-sm">Página {resultado.pagina} de {resultado.paginas}</span><Button variant="outline" size="sm" disabled={resultado.pagina >= resultado.paginas || navegando} onClick={() => ir({ modo, pagina: String(resultado.pagina + 1) })}>Próxima</Button></nav>}
+    {modo === "calendario" && maisDaLista}
   </div>;
 }
