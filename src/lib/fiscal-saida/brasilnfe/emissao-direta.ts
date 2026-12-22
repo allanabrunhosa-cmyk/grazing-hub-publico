@@ -82,8 +82,12 @@ export async function emitirNotaPedidoDiretaBrasilNfe(entrada: unknown, sessao: 
   const previa = await prepararEmissaoPedidoBrasilNfe(e.pedidoId, e.versaoPedido, e.modelo, "PRODUCAO", sessao,
     { ...(e.indicadorPresenca === undefined ? {} : { indicadorPresenca: e.indicadorPresenca }), ...(e.pagamentoCartaoNaoIntegrado === true ? { pagamentoCartaoNaoIntegrado: true } : {}) }, { somenteVersoesAtivas: true });
   const pendencias = [...previa.pendencias];
-  const exigeEscolhaPresenca = previa.contextoOperacao?.exigeEscolhaPresenca === true;
+  // Rejeição 717 da SEFAZ: NFC-e só é aceita como presencial (1) ou entrega a domicílio (4).
+  // Presença automática do canal (site = 2) não é enviada; a pessoa escolhe ou emite NF-e.
+  const presencaRecusadaNfce = e.modelo === 65 && typeof previa.contextoOperacao?.indicadorPresenca === "number" && ![1, 4].includes(previa.contextoOperacao.indicadorPresenca);
+  const exigeEscolhaPresenca = previa.contextoOperacao?.exigeEscolhaPresenca === true || presencaRecusadaNfce;
   const exigeEscolhaCartao = false;
+  if (presencaRecusadaNfce) pendencias.push({ campo: "indicadorPresenca", mensagem: "A SEFAZ só aceita NFC-e de venda presencial ou com entrega a domicílio. Escolha Presencial no campo Presença do comprador, se foi o caso, ou emita NF-e (55).", href: "" });
   if (exigeEscolhaPresenca && !pendencias.some(p => p.campo === "indicadorPresenca")) pendencias.push({ campo: "indicadorPresenca", mensagem: "Informe como a venda foi realizada no campo Presença do comprador. Retirada não comprova atendimento presencial.", href: "" });
   const revisao = previa.revisaoConsolidada;
   if (revisao?.pendente) pendencias.push({ campo: "revisaoConsolidada", mensagem: "A configuração fiscal deste produto ainda está em rascunho. Abra sua ficha Fiscal, revise o impacto e aplique pela própria tela antes de emitir.", href: "/financeiro/fiscal/vinculos" });

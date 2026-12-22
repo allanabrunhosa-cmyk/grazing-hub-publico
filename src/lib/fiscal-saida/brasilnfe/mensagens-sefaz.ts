@@ -24,6 +24,7 @@ const emissao: Record<number, string> = {
   591: "CSOSN incompatível com o regime tributário do emitente. Confira o regime da empresa e o ICMS do produto.",
   600: "CSOSN do produto incompatível com destinatário não contribuinte na NF-e. Confira o CSOSN na regra de ICMS dos itens indicados. Corrija o cadastro antes de tentar novamente.",
   611: "Código de barras do produto inválido. Confira o cadastro do item.",
+  717: "NFC-e em operação não presencial. A SEFAZ só aceita NFC-e de venda presencial ou com entrega a domicílio. Confira como a venda foi realizada ou emita NF-e (55).",
   725: "CFOP inválido para NFC-e. Revise a regra fiscal ou o modelo da nota.",
   777: "NCM completo do produto não informado. Complete a classificação fiscal do item.",
   778: "NCM do produto inexistente. Corrija a classificação fiscal do item.",
