@@ -35,6 +35,21 @@ test("emissão direta mantém modelo, alinhamento, teclado e resultado no própr
   await writeFile(resolve(evidencia, `${info.project.name}.json`), JSON.stringify({ largura: info.project.metadata.largura, tema: info.project.metadata.tema, sintetico: true, auditoria }, null, 2));
 });
 
+test("pedido sem valor mostra o motivo do bloqueio no lugar de Emitir", async ({ page }, info) => {
+  await page.route("**/*", rota => new URL(rota.request().url()).origin === origem ? rota.continue() : rota.abort());
+  await page.goto(`/pedido-detalhe.html?fiscal=cortesia&tema=${info.project.metadata.tema}`);
+  const fiscal = page.getByRole("region", { name: "Nota fiscal", exact: true });
+  const aviso = fiscal.getByRole("note", { name: "Emissão bloqueada: pedido sem valor", exact: true });
+  await expect(aviso).toContainText("Não é possível gerar nota fiscal de venda sem valor");
+  await expect(fiscal.getByRole("button", { name: /^Emitir/ })).toHaveCount(0);
+  await aviso.scrollIntoViewIfNeeded();
+  expect(await aviso.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await mkdir(evidencia, { recursive: true });
+  await page.screenshot({ path: resolve(evidencia, `${info.project.name}-cortesia.png`) });
+  const auditorFonte = (await readFile(resolve(raiz, "scripts/auditar-interface.mjs"), "utf8")).replace(/^[\s\S]*?(export function auditarInterface)/, "function auditarInterface");
+  const auditoria = await page.evaluate(fonte => (0, eval)(`(${fonte})(document)`), auditorFonte); expect(auditoria.problemas).toEqual([]);
+});
+
 test("pendência fiscal é clara e cartão não exige conferência de quitação", async ({ page }, info) => {
   await page.route("**/*", rota => new URL(rota.request().url()).origin === origem ? rota.continue() : rota.abort());
   await page.goto(`/pedido-detalhe.html?fiscal=erro&tema=${info.project.metadata.tema}`);

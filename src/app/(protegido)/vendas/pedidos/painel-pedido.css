@@ -34,6 +34,7 @@ div.pedido-detalhe-entrega-rotulo { justify-content: space-between; }
 .pedido-detalhe-resumo-total dt, .pedido-detalhe-resumo-total dd { color: var(--foreground); }
 .pedido-detalhe-resumo-total dd { font-size: 1.25rem; }
 .pedido-detalhe-fiscal[data-fiscal-status="AUTORIZADO"] { background: color-mix(in srgb, var(--success-bg) 35%, var(--card)); border-color: color-mix(in srgb, var(--success) 20%, var(--border)); }
+.pedido-detalhe-fiscal-alerta[data-tom="aviso"] { border-color: color-mix(in srgb, var(--warning) 35%, transparent); background: color-mix(in srgb, var(--warning) 10%, transparent); }
 .pedido-detalhe-fiscal-alerta { display: flex; align-items: flex-start; gap: .5rem; padding: .5rem .75rem; border: 1px solid color-mix(in srgb, var(--destructive) 25%, transparent); border-radius: var(--ds-controle-raio); background: color-mix(in srgb, var(--destructive) 8%, transparent); }
 .pedido-detalhe-secundario { font-size: .8125rem; color: var(--muted-foreground); }
 .pedido-detalhe-cobranca { font-size: .8125rem; }

@@ -114,6 +114,16 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Saída fiscal durável
     expect((await POST(new Request("http://localhost/api/fiscal-saida/retorno", { method: "POST", body: "{}" }))).status).toBe(503);
     await expect(prepararFiscalSaida(d.pedidoId, 1, { ...sessao, versao: 99 })).rejects.toThrow("sessão");
   });
+  it("pedido sem valor não cria documento; zerado depois da preparação, não é enviado", async () => {
+    const d = await pedido(), alheios = await efeitosAlheios();
+    sim.adapter = adaptador();
+    await sim.prisma.pedidoVenda.update({ where: { id: d.pedidoId }, data: { total: 0, desconto: 300 } });
+    const documentos = await sim.prisma.documentoFiscalSaida.count(), eventos = await sim.prisma.eventoFiscalSaida.count();
+    for (const modelo of ["55", "65"] as const) await expect(prepararFiscalSaida(d.pedidoId, d.versaoPedido, sessao, modelo)).rejects.toThrow("Emissão bloqueada: pedido sem valor");
+    await expect(solicitarAcaoFiscalSaida(d.id, "ENVIAR", "Teste sintético", sessao)).rejects.toThrow("Emissão bloqueada: pedido sem valor");
+    expect(await sim.prisma.documentoFiscalSaida.count()).toBe(documentos); expect(await sim.prisma.eventoFiscalSaida.count()).toBe(eventos);
+    expect(sim.adapter.enviar).not.toHaveBeenCalled(); expect(await efeitosAlheios()).toEqual(alheios);
+  });
   it("preparação separa modelo e ambiente, mantendo revisão global e o mesmo pedido comercial", async () => {
     const d = await pedido(), efeitos = await efeitosAlheios(), original = await sim.prisma.pedidoVenda.findUniqueOrThrow({ where: { id: d.pedidoId } });
     const [h55, p65] = await Promise.all([prepararFiscalSaida(d.pedidoId, 1, sessao, "55", { ambiente: "HOMOLOGACAO" }), prepararFiscalSaida(d.pedidoId, 1, sessao, "65", { ambiente: "PRODUCAO" })]);
