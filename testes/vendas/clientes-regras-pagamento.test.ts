@@ -3,7 +3,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { validarCliente, validarRegrasPagamentoCliente } from "@/lib/vendas/dominio";
 import { exigirFormaPagamentoCliente, exigirLimiteCreditoCliente, exigirVencimentoBoletoCliente, saldoDevedorCliente } from "@/lib/vendas/pedidos-regras-pagamento";
 
-const sim = vi.hoisted(() => ({ tx: { $queryRaw: vi.fn(), clienteVenda: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() }, formaPagamentoVenda: { count: vi.fn() }, historicoCadastroVenda: { create: vi.fn() } } }));
+const sim = vi.hoisted(() => ({ tx: { $queryRaw: vi.fn(), pedidoVenda: { findMany: vi.fn(async () => []) }, clienteVenda: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() }, formaPagamentoVenda: { count: vi.fn() }, historicoCadastroVenda: { create: vi.fn() } } }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/prisma", () => ({ prisma: { clienteVenda: sim.tx.clienteVenda, $transaction: (operacao: (tx: unknown) => unknown) => operacao(sim.tx) } }));
 import { salvarCliente, salvarClienteNaTransacao } from "@/lib/vendas/persistencia";

@@ -591,7 +591,7 @@ describe("Novo Pedido sem janelas sobrepostas", () => {
     fireEvent.change(screen.getAllByLabelText("Telefone")[0], { target: { value: "+55 (11) 3333-44445" } });
     expect(valor("Telefone")).toBe("+55 (11) 33334-4445");
     fireEvent.change(screen.getAllByLabelText("Telefone")[0], { target: { value: "+55 (11) 333344445" } });
-    expect(valor("Telefone")).toBe("+55 (11) 3333-4444");
+    expect(valor("Telefone")).toBe("+55 (11) 33334-4445");
     fireEvent.change(screen.getAllByLabelText("Telefone")[0], { target: { value: "+55 (21) 97658-6412" } });
     expect(valor("Telefone")).toBe("+55 (21) 97658-6412");
     fireEvent.click(screen.getByRole("button", { name: "Limpar cliente" }));

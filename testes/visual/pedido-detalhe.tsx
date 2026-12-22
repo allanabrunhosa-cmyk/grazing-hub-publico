@@ -18,5 +18,9 @@ const documentos = ["autorizada", "sem-xml", "pendente", "incerta", "cancelada"]
   protocolo: parametros.get("fiscal") === "incerta" ? null : "000000000000000", formatoImpressao: ["incerta", "sem-xml"].includes(parametros.get("fiscal") ?? "") ? null : "PDF" as const, xmlCancelamentoDisponivel: false, xmlDisponivel: !["incerta", "sem-xml"].includes(parametros.get("fiscal") ?? ""),
 }] : [];
 const pedido = criarDetalheFixture();
+if (parametros.get("cobranca") === "completa") {
+  const cobranca = { ...pedido.enderecoSnapshot!, tipo: "PF" as const, nomeCompleto: "Cliente Exemplo", documento: "00000000000", telefone: "+5519987654321" };
+  Object.assign(pedido, { compradorSnapshot: { nome: "Cliente Exemplo", telefone: "+5519987654321" }, cobrancaSnapshot: { ...cobranca, enderecos: [cobranca], selecionado: 0 } });
+}
 if (parametros.get("fiscal") === "cortesia") Object.assign(pedido, { desconto: "300.00", total: "0.00" });
 createRoot(document.getElementById("root")!).render(<ThemeProvider attribute="class" defaultTheme={parametros.get("tema") === "escuro" ? "dark" : "light"} enableSystem={false}><ProvedorAcesso acesso={{ admin: true, permissoes: {}, excecoes: {} }}><main className="painel-sistema"><h1 className="text-title">Prévia sintética de Pedidos</h1><p>Dados e ações fictícios para inspeção visual.</p></main><ModalPedido detalhe protegerAlteracoes titulo="Pedido #101" descricao="Prévia sintética. Confira os dados do pedido."><DetalhePedido pedido={pedido} dados={dadosDetalhe} capacidades={capacidadesDetalhe} preparar fiscal={{ editar: true, cancelar: true, documentos }} responsavel="Operador Exemplo" /></ModalPedido></ProvedorAcesso></ThemeProvider>);

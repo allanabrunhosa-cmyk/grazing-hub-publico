@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Campo } from "../componentes";
 import type { ClienteEntrada } from "@/lib/vendas/dominio";
-import { editarTelefone, formatarTelefone, TAMANHO_CAMPO_TELEFONE } from "@/lib/vendas/telefone";
+import { formatarTelefone, TAMANHO_CAMPO_TELEFONE, telefoneArmazenado } from "@/lib/vendas/telefone";
 import { alterarTipoClientePreservandoNomes } from "@/lib/vendas/clientes-identidade";
 import type { AvisoIdentidadeCliente } from "@/lib/vendas/cliente-identidade-consulta";
 import { documentoIdentificaCliente } from "@/lib/vendas/cliente-pedido";
@@ -14,7 +14,7 @@ export const novoClientePedido = (): ClienteEntrada => ({ id: "", versao: 0, nom
 
 /** DDI, DDD e número no mesmo campo; o valor guardado é +55 seguido apenas dos dígitos. */
 export function CampoTelefone({ nome, valor, alterar, obrigatorio = false, somenteLeitura = false }: { nome: string; valor: string | null | undefined; alterar: (valor: string) => void; obrigatorio?: boolean; somenteLeitura?: boolean }) {
-  return <Campo nome={obrigatorio ? `${nome} *` : nome}><Input type="tel" inputMode="tel" autoComplete="tel" readOnly={somenteLeitura} required={obrigatorio && !somenteLeitura} pattern="\+55 \([0-9]{2}\) [0-9]{4,5}-[0-9]{4}" title="DDI +55, DDD e telefone com oito ou nove dígitos" maxLength={TAMANHO_CAMPO_TELEFONE} placeholder="+55 (11) 99999-9999" value={formatarTelefone(valor)} onChange={e => alterar(editarTelefone(valor, e.target.value))} /></Campo>;
+  return <Campo nome={obrigatorio ? `${nome} *` : nome}><Input type="tel" inputMode="tel" autoComplete="tel" readOnly={somenteLeitura} required={obrigatorio && !somenteLeitura} pattern="\+55 \([0-9]{2}\) [0-9]{4,5}-[0-9]{4}" title="DDI +55, DDD e telefone com oito ou nove dígitos" maxLength={TAMANHO_CAMPO_TELEFONE} placeholder="+55 (11) 99999-9999" value={formatarTelefone(valor)} onChange={e => alterar(telefoneArmazenado(e.target.value))} /></Campo>;
 }
 
 type PropriedadesCliente = { valor: ClienteEntrada; alterar: (valor: ClienteEntrada) => void; somenteLeitura?: boolean };

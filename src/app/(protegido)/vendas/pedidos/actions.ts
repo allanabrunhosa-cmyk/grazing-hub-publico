@@ -32,7 +32,7 @@ export async function executarOperacaoPedidoAction(id: string, versao: number, c
 }
 
 function falha(erro: unknown) { return { erro: erro instanceof ErroPedidoVenda || erro instanceof ErroCadastroVenda ? erro.message : "Não foi possível concluir a operação. Seu preenchimento foi preservado." }; }
-function atualizar(id: string) { revalidatePath("/vendas/pedidos/producao"); revalidatePath("/vendas/pedidos/calendario"); revalidatePath("/vendas/pedidos"); revalidatePath(`/vendas/pedidos/${id}`); revalidatePath("/financeiro"); revalidatePath("/financeiro/fluxo-de-caixa"); revalidatePath("/financeiro/movimentacoes"); }
+function atualizar(id: string) { revalidatePath("/vendas/pedidos/producao"); revalidatePath("/vendas/pedidos/calendario"); revalidatePath("/vendas/pedidos"); revalidatePath("/vendas/clientes"); revalidatePath(`/vendas/pedidos/${id}`); revalidatePath("/financeiro"); revalidatePath("/financeiro/fluxo-de-caixa"); revalidatePath("/financeiro/movimentacoes"); }
 
 export async function criarRascunhoPedidoAction(entrada: unknown, chave: string) {
   const sessao = await exigirPermissao("vendas.pedidos", "adicionar");

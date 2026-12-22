@@ -173,6 +173,8 @@ export function validarCliente(entrada: unknown): ClienteEntrada {
     : d.contato;
   if (d.tipo === "PF") textoFiscal(texto(d.nome, "Nome", 160, true), "Nome Completo");
   textoFiscal(texto(d.razaoSocial, "Razão social", 160), "Razão social");
+  // Um só formato no cadastro, nas cobranças e nos pedidos. Texto legado que não forma telefone é conservado.
+  const telefone = opcional(d.telefone, "Telefone", 40);
   return { ...identidade(d), nome: texto(d.nome, "Nome", 160, true),
     ...(Object.hasOwn(d, "primeiroNome") ? { primeiroNome: opcional(d.primeiroNome, "Primeiro nome", 160) } : {}),
     ...(Object.hasOwn(d, "sobrenome") ? { sobrenome: opcional(d.sobrenome, "Sobrenome", 160) } : {}),
@@ -183,7 +185,7 @@ export function validarCliente(entrada: unknown): ClienteEntrada {
     ...(Object.hasOwn(d, "dataNascimento") ? { dataNascimento: dataNascimento || null } : {}),
     ...(Object.hasOwn(d, "entregaPadrao") ? { entregaPadrao: validarEntregaPadraoCliente(d.entregaPadrao) } : {}),
     tipo: d.tipo === "PJ" ? "PJ" : "PF", documento: documento || null, email,
-    telefone: opcional(d.telefone, "Telefone", 40), contato: opcional(contato, "Contato"), observacoes: opcional(d.observacoes, "Observações", 2000), enderecos, ativo: booleano(d.ativo, "Ativo"),
+    telefone: telefone && (telefoneOpcionalArmazenado(telefone) ?? telefone), contato: opcional(contato, "Contato"), observacoes: opcional(d.observacoes, "Observações", 2000), enderecos, ativo: booleano(d.ativo, "Ativo"),
     ...(d.regrasPagamento === undefined ? {} : { regrasPagamento: validarRegrasPagamentoCliente(d.regrasPagamento) }) };
 }
 function conferirPostaisCliente(enderecos: unknown[], livro: string) {

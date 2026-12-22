@@ -190,6 +190,20 @@ describe("Pedido confirmado simplificado", () => {
     await userEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
     expect(sim.editar).toHaveBeenCalledWith(p.id, 2, { cobranca: { pais: "Brasil", ...p.enderecoSnapshot, numero: "42" }, motivo: "Atualização de faturamento" }, expect.any(String));
   });
+  it("mostra o telefone da cobrança e o conserva ao alterar só o endereço", async () => {
+    sim.editar.mockResolvedValue({ ok: true });
+    const p = criarDetalheFixture(), cobranca = { ...p.enderecoSnapshot!, tipo: "PF" as const, nomeCompleto: "Cliente Exemplo", documento: "12345678901", telefone: "+5519987654321" };
+    tela({ ...p, cobrancaSnapshot: { ...cobranca, enderecos: [cobranca], selecionado: 0 } });
+    await userEvent.click(screen.getByText("Cobrança / faturamento"));
+    await userEvent.click(screen.getByRole("button", { name: "Editar endereço de cobrança" }));
+    const telefone = screen.getByLabelText("Telefone da cobrança") as HTMLInputElement;
+    expect(telefone.value).toBe("+55 (19) 98765-4321"); expect(telefone.readOnly).toBe(false);
+    expect(screen.getByText(/também atualizam o cadastro do cliente/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Número *"), { target: { value: "42" } });
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Atualização de faturamento" } });
+    await userEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    expect(sim.editar.mock.calls[0][2].cobranca).toMatchObject({ numero: "42", telefone: "+5519987654321" });
+  });
   it("salva agenda e cobrança juntas em uma ação explícita, preservando a composição", async () => {
     sim.editar.mockResolvedValue({ ok: true, versao: 3 });
     const p = criarDetalheFixture();
