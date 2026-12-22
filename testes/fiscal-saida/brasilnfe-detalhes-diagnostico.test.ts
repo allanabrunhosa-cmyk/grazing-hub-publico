@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { ClienteBrasilNfe, ErroHttpBrasilNfe, obterDetalhesTemporariosErroBrasilNfe } from "@/lib/fiscal-saida/brasilnfe/cliente";
-import { prepararDiagnosticoServicosBrasilNfe } from "@/lib/fiscal-saida/brasilnfe/detalhes-diagnostico";
+import { guardarRecusaEnvioBrasilNfe, observarRecusaEnvioBrasilNfe, obterRecusaEnvioBrasilNfe, prepararDiagnosticoServicosBrasilNfe } from "@/lib/fiscal-saida/brasilnfe/detalhes-diagnostico";
 import { sanitizarMetadadosErroBrasilNfe } from "@/lib/fiscal-saida/brasilnfe/diagnostico-http";
 
 const TOKEN = "token-sintetico-seguro-empresa", USER_TOKEN = "user-sintetico-seguro-usuario";
@@ -224,5 +224,28 @@ describe("Metadados persistíveis sem texto livre", () => {
       indicadores: ["ERROS_PREENCHIDOS"], camposAusentes: ["ERROR"], camposSuprimidos: ["STATUS"] });
     expect(JSON.stringify(seguro)).not.toMatch(/token-sintetico|user-sintetico/);
     expect(Object.isFrozen(seguro?.indicadores)).toBe(true);
+  });
+});
+
+describe("Motivo saneado da recusa do envio", () => {
+  it("conserva o motivo técnico, o ambiente e os nomes de campos, sem dados pessoais nem credenciais", () => {
+    const recusa = observarRecusaEnvioBrasilNfe({ Error: "Limite de notas do plano atingido", Avisos: [], "campo com espaço": 1,
+      ReturnNF: { Ok: false, CodTipoAmbiente: 0, CodStatusRespostaSefaz: 0, DsStatusRespostaSefaz: "Cliente Fulano de Tal CPF 12345678901", ChaveNF: null } }, credenciais);
+    expect(recusa).toMatchObject({ error: { estado: "EXIBIDO", valor: "Limite de notas do plano atingido" }, descricao: { estado: "SUPRIMIDO", valor: null },
+      retornoPresente: true, ambiente: 0, ok: false, codigoSefaz: 0, campos: ["Avisos", "Error", "ReturnNF"] });
+    expect(recusa.camposRetorno).toEqual(["ChaveNF", "CodStatusRespostaSefaz", "CodTipoAmbiente", "DsStatusRespostaSefaz", "Ok"]);
+    expect(JSON.stringify(recusa)).not.toMatch(/Fulano|12345678901/);
+  });
+  it("suprime credencial refletida, palavras desconhecidas e valores fora do limite", () => {
+    const recusa = observarRecusaEnvioBrasilNfe({ Error: `Falha com ${TOKEN}`, ReturnNF: { CodTipoAmbiente: 12345678901, DsStatusRespostaSefaz: "Empresa Sigilosa bloqueada por pagamento vencido" } }, credenciais);
+    expect(JSON.stringify(recusa)).not.toMatch(/token-sintetico|Sigilosa/);
+    expect(recusa).toMatchObject({ ambiente: null, ok: null, descricao: { estado: "EXIBIDO" } });
+    expect(recusa.descricao.valor).toContain("pagamento vencido");
+    expect(observarRecusaEnvioBrasilNfe({ Error: "" }, credenciais)).toMatchObject({ retornoPresente: false, error: { estado: "VAZIO" }, descricao: { estado: "AUSENTE" } });
+  });
+  it("entrega a recusa uma única vez ao evento de falha", () => {
+    const erro = new Error("sintético"), recusa = observarRecusaEnvioBrasilNfe({ Error: "Serviço indisponível" }, credenciais);
+    guardarRecusaEnvioBrasilNfe(erro, recusa);
+    expect(obterRecusaEnvioBrasilNfe(erro)).toBe(recusa); expect(obterRecusaEnvioBrasilNfe(erro)).toBeNull(); expect(obterRecusaEnvioBrasilNfe(null)).toBeNull();
   });
 });

@@ -43,7 +43,10 @@ const PALAVRAS_TECNICAS = new Set(("a ao aos as com da das de do dos e em entre 
   + "obrigatorio obrigatoria operacao operacoes parametro parametros pendente permissao permissoes permite permitido permitida possui prazo preenchido preenchida problema processamento producao protocolo recebido recebida recusado recusada registro registradas registrados requisicao resposta restrito restrita retorne retornar sem senha senhas servico servicos sistema solicitacao solicitado solicitada status sucesso tempo tente tentativa token tokens usertoken usuario usuarios validar validacao valido valida verifique vinculo "
   + "access authentication authorization denied error invalid permission permissions service services unavailable forbidden required not configured token user company status request response failed timeout retry "
   + "disabled enabled credential credentials provider new unknown code codes unauthorized authorized active inactive operation license available registered found missing check account scope "
-  + "habilitado habilitada habilitar desabilitado desabilitada encontrada encontrado habilitacao insuficiente incorretas incorretos inexistente necessario necessaria necessario novamente contratado contratacao identificador interno capacidade pagamento vencido vencida expiracao suprimido").split(/\s+/));
+  + "habilitado habilitada habilitar desabilitado desabilitada encontrada encontrado habilitacao insuficiente incorretas incorretos inexistente necessario necessaria necessario novamente contratado contratacao identificador interno capacidade pagamento vencido vencida expiracao suprimido "
+  // Recusa do envio (22/12/2026): termos de plano, cobrança, fila e duplicidade, sem dados de pessoas.
+  + "plano planos atingido atingida saldo credito creditos mensal franquia pacote inadimplente inadimplencia fatura suspenso suspensa cancelado cancelada aguarde minutos intervalo lote fila sefaz contingencia instabilidade "
+  + "ambiente serie campo campos valor tamanho schema xml rejeicao duplicidade duplicado duplicada enviado enviada ja existe mesmo igual").split(/\s+/));
 const PALAVRAS_AUXILIARES = new Set("a ao aos as com da das de do dos e em entre esta este estes essa esse foi ha na nas no nos o os ou para pela pelo por que se sem sua seu suas seus um uma suprimido".split(" "));
 const RAIZES_TECNICAS = /^(?:conced|confer|consult|vincul|pertenc|grupo|contrat|servic|configur|habilit|ativ|expir|invalid|valid|recus|process|transmit|consum|sincroniz|atualiz|execut|solicit|verific|corrig|reinici|integr|encerr|acess|devolv|document|certific|assin|emit|exced|preench|encontr)(?:a|o|e|as|os|es|s|ar|er|ir|ado|ada|ados|adas|ido|ida|idos|idas|ando|endo|indo|acao|acoes|ivel|iveis)?$/;
 function palavraTecnica(palavra: string): boolean { return palavra.length <= 32 && (PALAVRAS_TECNICAS.has(palavra) || RAIZES_TECNICAS.test(palavra)); }
@@ -182,4 +185,31 @@ export function prepararDiagnosticoServicosBrasilNfe(dados: Objeto, credenciais:
     metadados: Object.freeze({ statusFornecedor, tipoStatusFornecedor: tipo, estadoStatusFornecedor: estado, indicadores: Object.freeze([...indicadores]), camposAusentes, camposSuprimidos }),
     detalhes: Object.freeze({ error, erros: Object.freeze(erros), quantidadeErros: Array.isArray(dados.erros) && lista.length <= 1000 ? lista.length : null, camposAusentes, camposSuprimidos }),
   });
+}
+
+/** Recusa do envio pelo emissor antes da SEFAZ. Guarda somente texto projetado pela lista
+ * técnica (sem nomes, documentos, números longos ou credenciais), valores numéricos curtos e
+ * nomes de campos do envelope. Registrada no evento de falha técnica para diagnóstico. */
+export type RecusaEnvioBrasilNfe = Readonly<{
+  error: CampoTextoDiagnosticoBrasilNfe; descricao: CampoTextoDiagnosticoBrasilNfe; retornoPresente: boolean;
+  ambiente: number | null; ok: boolean | null; codigoSefaz: number | null; campos: readonly string[]; camposRetorno: readonly string[];
+}>;
+const recusasEnvio = new WeakMap<object, RecusaEnvioBrasilNfe>();
+const nomesCampos = (o: Objeto) => Object.freeze(Object.keys(o).filter((k) => /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(k)).slice(0, 30).sort());
+export function observarRecusaEnvioBrasilNfe(dados: Objeto, credenciais: Credenciais): RecusaEnvioBrasilNfe {
+  const nf: Objeto = dados.ReturnNF && typeof dados.ReturnNF === "object" && !Array.isArray(dados.ReturnNF) ? dados.ReturnNF as Objeto : {};
+  const inteiro = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && Math.abs(v) <= LIMITE_STATUS_OBSERVADO_BRASILNFE && !refleteCredencial(String(v), credenciais) ? v : null;
+  const chaveDescricao = ["DsStatusRespostaSefaz", "DsStatusResposta", "DsMotivo"].find((k) => Object.hasOwn(nf, k)) ?? "DsStatusRespostaSefaz";
+  return Object.freeze({
+    error: campoTexto(dados, "Error", LIMITES_DETALHES_DIAGNOSTICO_BRASILNFE.texto, credenciais),
+    descricao: campoTexto(nf, chaveDescricao, LIMITES_DETALHES_DIAGNOSTICO_BRASILNFE.texto, credenciais),
+    retornoPresente: dados.ReturnNF != null, ambiente: inteiro(nf.CodTipoAmbiente), ok: typeof nf.Ok === "boolean" ? nf.Ok : null,
+    codigoSefaz: inteiro(nf.CodStatusRespostaSefaz), campos: nomesCampos(dados), camposRetorno: nomesCampos(nf),
+  });
+}
+export function guardarRecusaEnvioBrasilNfe(erro: object, recusa: RecusaEnvioBrasilNfe): void { recusasEnvio.set(erro, recusa); }
+/** Consumo único, para o evento de falha técnica do próprio envio. */
+export function obterRecusaEnvioBrasilNfe(erro: unknown): RecusaEnvioBrasilNfe | null {
+  if (!erro || typeof erro !== "object") return null;
+  const recusa = recusasEnvio.get(erro) ?? null; recusasEnvio.delete(erro); return recusa;
 }

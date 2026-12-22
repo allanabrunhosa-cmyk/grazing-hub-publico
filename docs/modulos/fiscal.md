@@ -43,6 +43,17 @@ a fonte da emissão. O extra é um `ProdutoVenda` como outro qualquer para o mot
 monta `FiscalProdutoUnificado` (a mesma ficha de Produtos → Fiscal), com as permissões
 `vendas.fiscal` visualizar/editar conferidas na página e de novo nas ações do servidor.
 
+## Motivo da recusa do envio no evento de falha — 22/12/2026
+
+Quando a resposta de `EnviarNotaFiscal` é recusada pela validação do cliente
+(`brasilnfe/cliente.ts`), o evento `EMISSAO_MANUAL_FALHA_TECNICA` passa a levar `recusaEnvio`:
+`Error` e a descrição do retorno projetados pela lista técnica de
+`brasilnfe/detalhes-diagnostico.ts` (palavra fora da lista vira `[suprimido]`; texto com nome,
+documento, número longo ou credencial é suprimido inteiro), ambiente, `Ok` e código observados e
+os nomes dos campos do envelope. Nada disso vai para `Error`, log ou tela. Motivo: em 22/12/2026
+todos os envios passaram a falhar com categoria `CONFIGURACAO` em `ENVIO_ENVELOPE` e o HUB não
+guardava o que o emissor dizia. Termo técnico novo do emissor entra na lista de palavras.
+
 ## Consulta inconclusiva não desfaz rejeição — 22/12/2026
 
 `aplicarRetornoFiscalSaida` (`src/lib/fiscal-saida/servico.ts`) ignora retorno
