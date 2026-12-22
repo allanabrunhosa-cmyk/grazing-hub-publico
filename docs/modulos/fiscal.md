@@ -12,8 +12,13 @@ em `PENDENTE_CONFERENCIA`, sem liberar nova emissão.
 - `emitirNotaPedidoDiretaBrasilNfe` não transmite NFC-e com presença diferente de 1 ou 4:
   devolve pendência em `indicadorPresenca` e pede o campo Presença do comprador. A presença
   automática do canal continua igual; a escolha é de quem emite, ou emite-se NF-e (55).
-- Modalidade de frete: NFC-e fora da entrega a domicílio só aceita 9 (rejeição 753). Frete 4
-  na retirada só cabe na NF-e. A regra automática de retirada ainda depende de decisão.
+- Decisão do responsável em 22/12/2026, retirada automática (`src/lib/tributacao/pedidos.ts`):
+  NFC-e sai com presença 1 (presencial) em qualquer canal e sem grupo de transporte; NF-e
+  mantém presença 2 no canal site (demais canais continuam pedindo o campo) e informa
+  `Transporte.ModalidadeFrete` 4, transporte próprio do destinatário. Entrega não mudou.
+- `validarSnapshotBrasilNfe` recusa NFC-e com frete diferente de 9 fora da entrega a domicílio
+  (rejeição 753). O campo `Transporte` segue o contrato do piloto (`payload-local-tipos.ts`);
+  a primeira NF-e de retirada autorizada em produção é a prova de aceite pelo emissor.
 
 ## Emissão bloqueada em pedido sem valor — 22/12/2026
 

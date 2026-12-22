@@ -44,6 +44,8 @@ export type DocumentoBrasilNfe = {
   Finalidade: 1;
   IndicadorPresenca: 0 | 1 | 2 | 3 | 4 | 5 | 9;
   ConsumidorFinal: boolean;
+  /** modFrete. O motor informa somente 4 (transporte próprio do destinatário) na NF-e de retirada. */
+  Transporte?: { ModalidadeFrete: 0 | 1 | 2 | 3 | 4 | 9 };
   /** Informações complementares do documento: a API traduz para infAdic.infCpl. */
   Observacao?: string;
   /** Informação destinada ao Fisco: a API traduz para infAdic.infAdFisco. */
