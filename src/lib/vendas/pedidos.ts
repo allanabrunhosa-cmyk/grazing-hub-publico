@@ -23,6 +23,8 @@ import { precosOpcoes } from "./complementos";
 import { permiteOpcaoAvulsa } from "./pedidos-catalogo";
 import { salvarClienteNaTransacao } from "./persistencia";
 import { prepararClienteParaSalvar, type ClientePreparado } from "./cliente-cobranca-servidor";
+import { pedidoComIdentidadeFixada } from "./cliente-sincronia";
+import { cadastroComEdicaoDoPedido, cobrancaDoCadastroSalvo, compradorSincronizado, destinatarioSincronizado, registro, type PlanoCadastroPedido } from "./cliente-sincronia-dominio";
 import { validarPagamentoComercial, type PagamentoComercialSnapshot } from "./pedidos-pagamento-comercial";
 import { exigirFormaPagamentoCliente, exigirLimiteCreditoCliente, exigirVencimentoBoletoCliente, saldoDevedorCliente } from "./pedidos-regras-pagamento";
 import { ErroPedidoVenda, erroComplementoIndisponivel, erroProdutoIndisponivel, exigirPedidoConfirmavel, exigirPagamentoConfirmacao, exigirTelefoneDestinatario, quantidadeComercial, validarEntradaPedido, type PedidoEntrada, type ItemPedidoEntrada } from "./pedidos-dominio";
@@ -283,7 +285,7 @@ function vincularLivroSalvoPedido(d: PedidoEntrada, cliente: ClienteVenda): Pedi
   const cobrancaSelecionada = solicitado >= 0 && solicitado < enderecosCobranca.length ? solicitado : 0;
   return { ...d, enderecosCobranca, cobrancaSelecionada, cobranca: enderecosCobranca[cobrancaSelecionada] };
 }
-async function cadastrarClienteDoRascunho(tx: Tx, d: PedidoEntrada, autor: { userId: string; nome: string }, preparado?: ClientePreparado) {
+async function cadastrarClienteDoRascunho(tx: Tx, d: PedidoEntrada, autor: { userId: string; nome: string }, preparado?: ClientePreparado, pedidoId?: string) {
   const cliente = d.clienteId ? await tx.clienteVenda.findUnique({ where: { id: d.clienteId } }) : null;
   if (cliente?.unificadoEmId) throw new ErroPedidoVenda("Este cadastro foi unificado. Selecione o cadastro da empresa.");
   if (!d.clienteNovo && !d.clienteAtualizacao) return { entrada: cliente ? vincularPrincipalPedido(d, cliente) : d, clienteVersao: undefined };
@@ -294,7 +296,7 @@ async function cadastrarClienteDoRascunho(tx: Tx, d: PedidoEntrada, autor: { use
     if (!antes?.ativo || antes.unificadoEmId) throw new ErroPedidoVenda("Selecione um cliente ativo.");
     if (normalizarEmailCliente(atualizacao.email) !== normalizarEmailCliente(antes.email)) throw new ErroPedidoVenda("O e-mail do cliente não pode ser alterado pelo pedido.");
     if (!preparado) throw new ErroPedidoVenda("Reabra os dados do cliente antes de salvar.");
-    await salvarClienteNaTransacao(tx, preparado.entrada, autor, "CADASTRO", preparado.comprovacao);
+    await salvarClienteNaTransacao(tx, preparado.entrada, autor, "CADASTRO", preparado.comprovacao, pedidoId);
     const salvo = await tx.clienteVenda.findUniqueOrThrow({ where: { id: d.clienteId! } });
     return { entrada: vincularLivroSalvoPedido({ ...d, clienteAtualizacao: undefined }, salvo), clienteVersao: atualizacao.versao + 1 };
   }
@@ -333,7 +335,8 @@ export async function calcularPedido(tx: Tx, d: PedidoEntrada, pagamentoAnterior
   if (!canal) throw new ErroPedidoVenda("Selecione um canal cadastrado.");
   const comprador = { id: cliente.id, nome: cliente.nome, primeiroNome: cliente.primeiroNome, sobrenome: cliente.sobrenome, tipo: cliente.tipo, documento: cliente.documento, razaoSocial: cliente.razaoSocial, inscricaoEstadual: cliente.inscricaoEstadual, email: cliente.email, telefone: cliente.telefone, contato: cliente.contato };
   const cobrancas = cobrancasDoCliente(clienteParaCobranca(cliente));
-  const cobranca = d.cobranca ?? cobrancas.find(e => e.nome === "Cobrança") ?? cobrancas[0] ?? null;
+  const cobrancaPreferida = Math.max(0, cobrancas.findIndex(e => e.nome === "Cobrança"));
+  const cobranca = d.cobranca ?? cobrancas[cobrancaPreferida] ?? null;
   if (cobranca?.titularPendente === true) throw new ErroPedidoVenda("Titular pendente. Confirme o CNPJ antes de faturar.");
   const destinatario = d.destinatario?.nome ? d.destinatario : { nome: cliente.nome, contato: cliente.telefone ?? cliente.contato ?? "" };
   const itens: {
@@ -474,7 +477,7 @@ export async function calcularPedido(tx: Tx, d: PedidoEntrada, pagamentoAnterior
   }
   const total = limite(subtotal.minus(desconto).plus(frete).plus(outrosCustos), "Total do pedido");
   const pagamento = await pagamentoComercial(tx, d, true, pagamentoAnterior);
-  return { clienteId: cliente.id, canalId: canal.id, canalNomeSnapshot: canal.nome, atendimento: d.atendimento!, prazo: d.prazo!, previsaoData: dataCivil(d.previsaoData), previsaoJanela: d.previsaoJanela, compradorSnapshot: json(comprador), cobrancaSnapshot: d.cobranca ? json({ ...d.cobranca, nome: "Cobrança", ...(d.enderecosCobranca ? { enderecos: d.enderecosCobranca, selecionado: d.cobrancaSelecionada } : {}) }) : cobranca ? json(cobranca) : Prisma.DbNull, destinatarioSnapshot: json(destinatario), enderecoSnapshot: d.atendimento === "ENTREGA" ? json(d.endereco) : Prisma.DbNull, observacoes: d.observacoes || null, formaPagamentoInformada: pagamento?.tipo ?? d.formaPagamentoInformada ?? null, pagamentoInformadoSnapshot: pagamento ? json(pagamento) : Prisma.DbNull,
+  return { clienteId: cliente.id, canalId: canal.id, canalNomeSnapshot: canal.nome, atendimento: d.atendimento!, prazo: d.prazo!, previsaoData: dataCivil(d.previsaoData), previsaoJanela: d.previsaoJanela, compradorSnapshot: json(comprador), cobrancaSnapshot: d.cobranca ? json({ ...d.cobranca, nome: "Cobrança", ...(d.enderecosCobranca ? { enderecos: d.enderecosCobranca, selecionado: d.cobrancaSelecionada } : {}) }) : cobranca ? json({ ...cobranca, nome: "Cobrança", enderecos: cobrancas, selecionado: cobrancaPreferida }) : Prisma.DbNull, destinatarioSnapshot: json(destinatario), enderecoSnapshot: d.atendimento === "ENTREGA" ? json(d.endereco) : Prisma.DbNull, observacoes: d.observacoes || null, formaPagamentoInformada: pagamento?.tipo ?? d.formaPagamentoInformada ?? null, pagamentoInformadoSnapshot: pagamento ? json(pagamento) : Prisma.DbNull,
     subtotal: subtotal.toFixed(2), desconto: desconto.toFixed(2), frete: frete.toFixed(2), outrosCustos: outrosCustos.toFixed(2), total: total.toFixed(2), itens };
 }
 
@@ -533,7 +536,7 @@ export async function salvarRascunhoPedido(pedidoId: unknown, versaoAtual: unkno
     const dataCompra = d.dataCompra ?? original.dataCompra?.slice(0, 10) ?? null;
     if (d.dataCompra && d.dataCompra !== original.dataCompra?.slice(0, 10) && (original.origem !== "INTERNO" || original.status !== "RASCUNHO")) throw new ErroPedidoVenda("A data da compra só pode mudar em um orçamento manual.");
     await pagamentoComercial(tx, d);
-    const { entrada: cadastroSalvo, clienteVersao } = await cadastrarClienteDoRascunho(tx, d, autor, clientePreparado);
+    const { entrada: cadastroSalvo, clienteVersao } = await cadastrarClienteDoRascunho(tx, d, autor, clientePreparado, id);
     const salvo = { ...cadastroSalvo, ...(dataCompra ? { dataCompra } : {}) };
     const atualizado = await tx.pedidoVenda.updateMany({ where: { id, versao: versaoPedido, status: "RASCUNHO" }, data: { clienteId: salvo.clienteId, numeroCanal: await conferirNumeroCanal(tx, salvo, false), dataCompra: dataCivil(dataCompra), ...await referenciaUnica(tx, salvo, id), rascunho: json(salvo), versao: { increment: 1 } } });
     exigirAtualizado(atualizado.count);
@@ -662,7 +665,7 @@ function exigirComercialPreservado(pedido: PedidoEdicao, d: PedidoEntrada) {
  * comerciais, nem reconsulta o catálogo dos produtos já vendidos. */
 export async function revisarPedido(pedidoId: unknown, versaoAtual: unknown, valor: unknown, operacao: unknown, sessao: SessaoAtual) {
   const d = validarEntradaPedido(valor);
-  const informacoes = validarInformacoesPedido({ previsaoData: d.previsaoData, previsaoJanela: d.previsaoJanela, cobranca: d.cobranca ?? null, destinatario: d.destinatario, motivo: "Atualização de informações do pedido" });
+  const informacoes = validarInformacoesPedido({ previsaoData: d.previsaoData, previsaoJanela: d.previsaoJanela, ...(d.cobranca ? { cobranca: d.cobranca } : {}), destinatario: d.destinatario, motivo: "Atualização de informações do pedido" });
   return editarInformacoesPedidoInterna(pedidoId, versaoAtual, informacoes, operacao, sessao, { tipo: "REVISADO", entradaComercial: d });
 }
 
@@ -670,8 +673,26 @@ export async function editarInformacoesPedido(pedidoId: unknown, versaoAtual: un
   return editarInformacoesPedidoInterna(pedidoId, versaoAtual, validarInformacoesPedido(valor), operacao, sessao, { tipo: "INFORMACOES_ATUALIZADAS" });
 }
 
+type CadastroDaEdicao = { plano: PlanoCadastroPedido; preparado: ClientePreparado };
+/** Cobrança e destinatário editados no pedido pertencem ao cadastro. A consulta de CNPJ ocorre antes da transação final. */
+async function prepararCadastroDaEdicao(id: string, versaoPedido: number, d: InformacoesPedidoEntrada, sessao: SessaoAtual): Promise<CadastroDaEdicao | undefined> {
+  if (!d.cobranca && !d.destinatario) return undefined;
+  const plano = await prisma.$transaction(async tx => {
+    await conferirAcesso(tx, sessao, ["consultar", "revisar"], id);
+    const pedido = await tx.pedidoVenda.findUnique({ where: { id }, select: { clienteId: true, versao: true, status: true, cobrancaSnapshot: true, destinatarioSnapshot: true, enderecoSnapshot: true } });
+    if (!pedido?.clienteId || pedido.versao !== versaoPedido || ["RASCUNHO", "DECLINADO"].includes(pedido.status)) return null;
+    const cliente = await tx.clienteVenda.findUnique({ where: { id: pedido.clienteId } });
+    if (!cliente || cliente.unificadoEmId) return null;
+    const alteracao = cadastroComEdicaoDoPedido(cliente, { cobranca: pedido.cobrancaSnapshot, destinatario: pedido.destinatarioSnapshot, endereco: pedido.enderecoSnapshot }, d);
+    if (!alteracao) return null;
+    return { ...alteracao, entrada: { ...alteracao.entrada, dataNascimento: cliente.dataNascimento?.toISOString().slice(0, 10) ?? null } };
+  }, { timeout: 30000 });
+  return plano ? { plano, preparado: await prepararClienteParaSalvar(plano.entrada) } : undefined;
+}
+
 async function editarInformacoesPedidoInterna(pedidoId: unknown, versaoAtual: unknown, d: InformacoesPedidoEntrada, operacao: unknown, sessao: SessaoAtual, contexto: { tipo: string; entradaComercial?: PedidoEntrada }) {
   const id = identificador(pedidoId), versaoPedido = versao(versaoAtual), chaveOperacao = chave(operacao), resumo = hash({ tipo: contexto.tipo, id, versaoPedido, d, entradaComercial: contexto.entradaComercial, usuarioId: sessao.userId });
+  const cadastro = await prepararCadastroDaEdicao(id, versaoPedido, d, sessao);
   return prisma.$transaction(async tx => {
     const autor = await conferirAcesso(tx, sessao, ["consultar", "revisar"], id);
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('vendas-cadastros'))`;
@@ -697,7 +718,26 @@ async function editarInformacoesPedidoInterna(pedidoId: unknown, versaoAtual: un
       dados.previsaoJanela = d.previsaoJanela;
       dados.prazo = previsao ? "AGENDADO" : "IMEDIATO";
     }
-    if (Object.hasOwn(d, "cobranca")) {
+    const cobrancaAnterior = registro(pedido.cobrancaSnapshot);
+    // Clientes antigos de UI podem alterar só o endereço. Conserva o titular e o telefone já fotografados.
+    if (d.cobranca && !d.cobranca.tipo && cobrancaAnterior?.tipo) d.cobranca = { ...d.cobranca, ...validarIdentidadeCobranca(cobrancaAnterior, true), ...(d.cobranca.telefone === undefined ? {} : { telefone: d.cobranca.telefone }) };
+    if (d.cobranca && d.cobranca.telefone === undefined && typeof cobrancaAnterior?.telefone === "string") d.cobranca = { ...d.cobranca, telefone: cobrancaAnterior.telefone };
+    let alinhadoAoCadastro = false;
+    if (cadastro && pedido.clienteId) {
+      try { await conferirAcesso(tx, sessao, ["editarCliente"], id); }
+      catch { throw new ErroPedidoVenda("Esta alteração também atualiza o cadastro do cliente, e seu acesso não permite editar Clientes."); }
+      const antesCliente = await tx.clienteVenda.findUniqueOrThrow({ where: { id: pedido.clienteId } });
+      await salvarClienteNaTransacao(tx, cadastro.preparado.entrada, autor, "CADASTRO", cadastro.preparado.comprovacao, id);
+      const salvo = await tx.clienteVenda.findUniqueOrThrow({ where: { id: pedido.clienteId } });
+      const comprador = registro(pedido.compradorSnapshot);
+      if (comprador) dados.compradorSnapshot = json(compradorSincronizado(comprador, antesCliente, salvo, !await pedidoComIdentidadeFixada(tx, id)));
+      if (d.cobranca && cadastro.plano.indice !== null) { dados.cobrancaSnapshot = json(cobrancaDoCadastroSalvo(d.cobranca, salvo, cadastro.plano)); alinhadoAoCadastro = true; }
+      if (!Object.hasOwn(d, "destinatario")) {
+        const destinatario = destinatarioSincronizado(registro(pedido.destinatarioSnapshot), pedido.enderecoSnapshot, antesCliente, salvo, false);
+        if (destinatario) dados.destinatarioSnapshot = json(destinatario);
+      }
+    }
+    if (Object.hasOwn(d, "cobranca") && !alinhadoAoCadastro) {
       const anterior = pedido.cobrancaSnapshot as { enderecos?: unknown[]; selecionado?: number; tipo?: "PF" | "PJ" } | null;
       if (!d.cobranca && anterior?.selecionado === 0) throw new ErroPedidoVenda("A cobrança Principal não pode ser removida.");
       if (d.cobranca && anterior?.selecionado === 0) {
@@ -711,8 +751,6 @@ async function editarInformacoesPedidoInterna(pedidoId: unknown, versaoAtual: un
           }
         }
       }
-      // Clientes antigos de UI podem alterar só o endereço. Conserva o titular já fotografado.
-      if (d.cobranca && !d.cobranca.tipo && anterior?.tipo) d.cobranca = { ...d.cobranca, ...validarIdentidadeCobranca(anterior, true) };
       const selecionado = anterior?.selecionado ?? 0;
       const enderecos = d.cobranca && Array.isArray(anterior?.enderecos) ? anterior.enderecos.map((e, i) => i === selecionado ? d.cobranca : e) : null;
       dados.cobrancaSnapshot = d.cobranca ? json({ ...d.cobranca, nome: "Cobrança", ...(enderecos ? { enderecos, selecionado } : {}) }) : Prisma.DbNull;
@@ -730,9 +768,9 @@ async function editarInformacoesPedidoInterna(pedidoId: unknown, versaoAtual: un
       const canalId = ["RASCUNHO", "DECLINADO"].includes(pedido.status) ? validarEntradaPedido(pedido.rascunho).canalId : pedido.canalId;
       dados.numeroCanal = await conferirNumeroCanal(tx, { canalId, numeroCanal: d.numeroCanal }, true);
     }
-    const antes = json({ numeroCanal: pedido.numeroCanal, previsaoData: pedido.previsaoData, previsaoJanela: pedido.previsaoJanela, prazo: pedido.prazo, cobrancaSnapshot: pedido.cobrancaSnapshot, destinatarioSnapshot: pedido.destinatarioSnapshot });
+    const antes = json({ numeroCanal: pedido.numeroCanal, previsaoData: pedido.previsaoData, previsaoJanela: pedido.previsaoJanela, prazo: pedido.prazo, ...(cadastro ? { compradorSnapshot: pedido.compradorSnapshot } : {}), cobrancaSnapshot: pedido.cobrancaSnapshot, destinatarioSnapshot: pedido.destinatarioSnapshot });
     exigirAtualizado((await tx.pedidoVenda.updateMany({ where: { id, versao: versaoPedido }, data: { ...dados, versao: { increment: 1 } } })).count);
-    const depois = await tx.pedidoVenda.findUniqueOrThrow({ where: { id }, select: { numeroCanal: true, previsaoData: true, previsaoJanela: true, prazo: true, cobrancaSnapshot: true, destinatarioSnapshot: true } });
+    const depois = await tx.pedidoVenda.findUniqueOrThrow({ where: { id }, select: { numeroCanal: true, previsaoData: true, previsaoJanela: true, prazo: true, ...(cadastro ? { compradorSnapshot: true } : {}), cobrancaSnapshot: true, destinatarioSnapshot: true } });
     await evento(tx, id, contexto.tipo, chaveOperacao, resumo, autor, versaoPedido, versaoPedido + 1, antes, json(depois), d.motivo);
     return tx.pedidoVenda.findUniqueOrThrow({ where: { id }, select: { id: true, numero: true, versao: true, status: true, statusOperacional: true } });
   }, { timeout: 30000 });

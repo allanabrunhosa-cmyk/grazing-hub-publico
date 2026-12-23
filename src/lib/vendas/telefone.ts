@@ -1,12 +1,17 @@
 /** Telefone brasileiro em campo único: DDI fixo +55, DDD e número de oito ou nove dígitos. */
 export const TAMANHO_CAMPO_TELEFONE = 20;
 
-/** DDD + número digitados. Mais de onze dígitos iniciados por 55 indicam DDI colado. */
+/** DDD + número têm até onze dígitos: o que passa disso e começa por 55 é DDI repetido, não DDD. */
+function semDdiRepetido(digitos: string) {
+  let nacionais = digitos;
+  while (nacionais.length > 11 && nacionais.startsWith("55")) nacionais = nacionais.slice(2);
+  return nacionais;
+}
+
+/** DDD + número digitados. Aceita o DDI colado ou digitado por cima do +55 fixo da máscara. */
 export function digitosNacionaisTelefone(valor: string | null | undefined) {
   const texto = (valor ?? "").trim();
-  if (texto.startsWith("+55")) return texto.slice(3).replace(/\D/g, "").slice(0, 11);
-  const digitos = texto.replace(/\D/g, "");
-  return (digitos.length > 11 && digitos.startsWith("55") ? digitos.slice(2) : digitos).slice(0, 11);
+  return semDdiRepetido((texto.startsWith("+55") ? texto.slice(3) : texto).replace(/\D/g, "")).slice(0, 11);
 }
 
 /** Máscara progressiva: +55 (11) 3456-7890 ou +55 (11) 97658-6412. */
@@ -27,22 +32,23 @@ export function telefoneArmazenado(valor: string | null | undefined) {
 export function telefoneCompleto(valor: string | null | undefined) {
   const texto = (valor ?? "").trim();
   if (!/^[+\d\s().-]+$/.test(texto) || (texto.startsWith("+") && !texto.startsWith("+55"))) return false;
-  const digitos = texto.replace(/\D/g, "");
-  const nacionais = texto.startsWith("+55") || (digitos.length > 11 && digitos.startsWith("55")) ? digitos.slice(2) : digitos;
+  const digitos = (texto.startsWith("+55") ? texto.slice(3) : texto).replace(/\D/g, "");
+  const nacionais = semDdiRepetido(digitos);
   // A máscara limita a digitação; o servidor não pode aceitar um número truncado.
-  return /^\d{10,11}$/.test(nacionais);
+  if (!/^\d{10,11}$/.test(nacionais)) return false;
+  // DDI repetido só é descartado quando sobra um número brasileiro possível.
+  return !(texto.startsWith("+55") && nacionais !== digitos) || /^[1-9]{2}(?:9\d{8}|[2-5]\d{7})$/.test(nacionais);
+}
+
+/** DDD 55 com nove dígitos que não começam por 9 não existe: é o DDI no lugar do DDD, com o final cortado. */
+export function telefoneComDdiNoLugarDoDdd(valor: string | null | undefined) {
+  return /^55[0-8]\d{8}$/.test(digitosNacionaisTelefone(valor));
 }
 
 /** Telefone opcional: vazio continua vazio; preenchido precisa estar completo (`null` = inválido). */
 export function telefoneOpcionalArmazenado(valor: string | null | undefined) {
   if (!(valor ?? "").trim()) return "";
   return telefoneCompleto(valor) ? telefoneArmazenado(valor) : null;
-}
-
-/** Apagar um separador da máscara apaga também o dígito anterior a ele. */
-export function editarTelefone(anterior: string | null | undefined, digitado: string) {
-  const antes = digitosNacionaisTelefone(anterior), depois = digitosNacionaisTelefone(digitado);
-  return telefoneArmazenado(digitado.length < formatarTelefone(anterior).length && depois === antes ? antes.slice(0, -1) : depois);
 }
 
 /** Exibição tolerante: valores antigos fora do padrão aparecem como foram gravados. */

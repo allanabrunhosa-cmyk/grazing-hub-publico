@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { editarTelefone, exibirTelefone, formatarTelefone, telefoneArmazenado, telefoneOpcionalArmazenado } from "@/lib/vendas/telefone";
+import { exibirTelefone, formatarTelefone, telefoneArmazenado, telefoneComDdiNoLugarDoDdd, telefoneOpcionalArmazenado } from "@/lib/vendas/telefone";
 import { validarEntregaPadraoCliente } from "@/lib/vendas/dominio";
 import { exigirTelefoneDestinatario, validarEntradaPedido } from "@/lib/vendas/pedidos-dominio";
 
@@ -17,10 +17,26 @@ describe("telefone em campo único", () => {
     for (const colado of ["+55 (11) 97658-6412", "5511976586412", "(11) 97658-6412", "+55 (11) 97658-641299"]) expect(telefoneArmazenado(colado)).toBe("+5511976586412");
     expect(telefoneArmazenado("55976586412")).toBe("+5555976586412");
   });
-  it("apagar separador remove o dígito anterior em vez de travar a edição", () => {
-    expect(editarTelefone("+5511976586412", "+55 (11) 976586412")).toBe("+551197658641");
-    expect(editarTelefone("+5511", "+55 (1")).toBe("+551");
-    expect(editarTelefone("+551", "+55 (")).toBe("");
+  it("digitar o DDI tecla a tecla não o transforma em DDD nem corta o final do número", () => {
+    for (const digitado of ["+5519987654321", "5519987654321", "+55 (19) 98765-4321", "19987654321"]) {
+      let valor = "", visivel = "";
+      for (const tecla of digitado) { valor = telefoneArmazenado(visivel + tecla); visivel = formatarTelefone(valor); }
+      expect(valor, digitado).toBe("+5519987654321");
+    }
+  });
+  it("DDD 55 verdadeiro continua aceito e o DDI no lugar do DDD é reconhecido", () => {
+    expect(telefoneArmazenado("+5555987654321")).toBe("+5555987654321");
+    expect(telefoneComDdiNoLugarDoDdd("+5555199876543")).toBe(true);
+    for (const valido of ["+5555987654321", "+555532123456", "+5519987654321", "", null]) expect(telefoneComDdiNoLugarDoDdd(valido)).toBe(false);
+  });
+  it("colar o mesmo número em outro formato ou apagar um separador nunca corta o final", () => {
+    for (const colado of ["11976586412", "11 97658-6412", "+5511976586412", "+55 (11)97658-6412", "+55 (11) 976586412"]) expect(telefoneArmazenado(colado), colado).toBe("+5511976586412");
+  });
+  it("apagar pelo final remove um dígito por vez até esvaziar", () => {
+    let visivel = formatarTelefone("+5511976586412"), passos = 0;
+    while (visivel && passos < 20) { visivel = formatarTelefone(telefoneArmazenado(visivel.slice(0, -1))); passos++; }
+    expect([visivel, passos]).toEqual(["", 11]);
+    expect(telefoneArmazenado("+55 (1")).toBe("+551"); expect(telefoneArmazenado("+55 (")).toBe("");
   });
   it("exibe valores antigos fora do padrão sem reinterpretá-los", () => {
     expect(exibirTelefone("+5511976586412")).toBe("+55 (11) 97658-6412");

@@ -45,9 +45,8 @@ trocada de volta pelo texto longo e o cadastro nunca salvava (14/12/2026). Ender
 anteriores.
 
 Cuidados: `validarIdentidadeCobranca` continua aceitando 160 para não travar a edição de
-pedidos antigos, cujo retrato de cobrança não acompanha o cadastro. Cadastro antigo acima do
-limite só é recusado quando for salvo de novo. O retrato do titular Principal não muda por
-"Editar informações"; a correção do pedido 100 foi feita por
+pedidos com nota emitida, cujo titular e endereço não acompanham o cadastro. Cadastro antigo acima do
+limite só é recusado quando for salvo de novo. A correção do pedido 100 foi feita por
 `scripts/cliente-razao-social-60-pedido100.ts`. Em 28/11/2026, `scripts/clientes-razao-social-60.ts`
 abreviou os três cadastros restantes e os pedidos 98 e 99; não sobrou cadastro nem pedido acima
 do limite.
@@ -581,7 +580,7 @@ Configuração e simulador somente em Vendas & Pedidos → Configurações → E
 - A confirmação exige preço único positivo ou configuração obrigatória paga. `PrecoProdutoVenda.ativo` é legado e não participa do contrato. Revisões preservam preços/composição de itens comerciais inalterados, usando `pedidos-preco-historico.ts`; mudar somente origem ou observação não renegocia uma venda antiga.
 - Produção e calendário são modos do gestor dedicado. Os favoritos antigos redirecionam para o gestor; a consulta restrita de produção e a permissão `vendas.pedidos.producao` continuam nos serviços operacionais. Materiais exigem também Inventário. A agenda usa a data civil de entrega e o fuso do pedido; reagendamento é explícito e auditado.
 - Impressão do Gestor/Quadros e comanda/resumo operacional usam `src/lib/vendas/impressao-pedido.ts`: 80 mm padrão, área útil de 72 mm, margens 4 mm e altura contínua do driver. Produção mantém A4 opcional. Número do pedido, data civil/janela, quantidade e observações gerais/dos itens têm destaque preto sólido. A comanda de produção seleciona explicitamente observações dos itens, sem expor snapshots pessoais/financeiros; revisão e avisos de não preparar são preservados. No navegador/driver escolher bobina 80 mm, escala 100% e desativar cabeçalhos/rodapés. Contrato visual em `docs/design-system/inventario.md` (EX-IMP-02), Em revisão. HTML pelo navegador não homologa impressão física nem usa o conector Raspberry de Etiquetas. Reserva e consumo continuam no livro de estoque existente; sem composição, venda/agenda são permitidas e execução física fica pendente.
-- Novo Pedido abre como rota interceptada em `src/app/(protegido)/vendas/pedidos/@modal/(.)novo`, com o mesmo conteúdo de `novo/conteudo.tsx` usado pela URL direta. O cadastro rápido exige `vendas.clientes:adicionar` no servidor e salva o endereço de cobrança no cliente; a cobrança pode ser ajustada para um pedido sem alterar o cadastro, e a confirmação conserva seu snapshot, destinatário, entrega, observações por item, frete, outros custos e forma de pagamento informada. A busca do catálogo agrupa por primeira categoria, usando o Combobox oficial. CEP brasileiro consulta ViaCEP; Logradouro, Bairro, Cidade e UF são somente leitura, inclusive em falha de consulta (corrigir CEP/tentar novamente). Número e complemento permanecem manuais; endereço estrangeiro conserva preenchimento manual obrigatório. Respostas antigas são ignoradas ao trocar CEP/país ou ocultar entrega. Modo Retirada oculta o endereço de entrega e o envia nulo ao salvar; cobrança permanece. Copiar cobrança leva endereço, nome e telefone da seleção para a entrega escolhida, com feedback discreto. Qtd. usa InputComSufixo com unidade fixa. Cupom permanece indisponível até existir contrato comercial. No modo `EXTERNO`, a forma informada não cria cobrança nem quitação.
+- Novo Pedido abre como rota interceptada em `src/app/(protegido)/vendas/pedidos/@modal/(.)novo`, com o mesmo conteúdo de `novo/conteudo.tsx` usado pela URL direta. O cadastro rápido exige `vendas.clientes:adicionar` no servidor e salva o endereço de cobrança no cliente; cadastro e pedidos seguem o [cadastro único](#cadastro-único-do-cliente-nos-pedidos--22122026), e a confirmação grava seu snapshot, destinatário, entrega, observações por item, frete, outros custos e forma de pagamento informada. A busca do catálogo agrupa por primeira categoria, usando o Combobox oficial. CEP brasileiro consulta ViaCEP; Logradouro, Bairro, Cidade e UF são somente leitura, inclusive em falha de consulta (corrigir CEP/tentar novamente). Número e complemento permanecem manuais; endereço estrangeiro conserva preenchimento manual obrigatório. Respostas antigas são ignoradas ao trocar CEP/país ou ocultar entrega. Modo Retirada oculta o endereço de entrega e o envia nulo ao salvar; cobrança permanece. Copiar cobrança leva endereço, nome e telefone da seleção para a entrega escolhida, com feedback discreto. Qtd. usa InputComSufixo com unidade fixa. Cupom permanece indisponível até existir contrato comercial. No modo `EXTERNO`, a forma informada não cria cobrança nem quitação.
 
 ### Gestor e horários (27/09/2026)
 
@@ -745,7 +744,30 @@ Campos de identidade são aditivos no JSON de endereços/snapshot. Sem migration
 
 Informações gerais é a fonte de tipo, CPF/CNPJ e nomes da Principal. Razão social e inscrições da Principal são editadas ali. O painel Principal repete a identidade com campos somente leitura, seletor desabilitado e botão de vínculo fixado. Endereço postal permanece editável. Cobrança 2…20 conserva identidade independente. Consulta do CNPJ geral preenche o endereço da Principal, com proteção de campos alterados e bloqueio de gravação durante a consulta.
 
-`identidadePrincipalCliente`/`cobrancasDoCliente` centralizam o vínculo e a recuperação de documentos da versão de 17/10 guardados somente no JSON. `validarCliente` aplica o contrato no servidor, inclusive no salvamento indireto por Pedidos. Novos pedidos e orçamentos normalizam a Principal pela identidade do cadastro salvo, sem aceitar titular forjado no payload. Leitura de pedido confirmado usa sua fotografia; edição postal da Principal preserva o titular histórico. Cobranças legadas sem índice continuam sem inferência de origem. [Aceite e evidências](../features/clientes-cobranca/SPEC.md).
+`identidadePrincipalCliente`/`cobrancasDoCliente` centralizam o vínculo e a recuperação de documentos da versão de 17/10 guardados somente no JSON. `validarCliente` aplica o contrato no servidor, inclusive no salvamento indireto por Pedidos. Novos pedidos e orçamentos normalizam a Principal pela identidade do cadastro salvo, sem aceitar titular forjado no payload. Leitura de pedido confirmado usa sua fotografia, mantida alinhada pelo cadastro único (seção seguinte). Cobranças legadas sem índice continuam sem inferência de origem. [Aceite e evidências](../features/clientes-cobranca/SPEC.md).
+
+### Cadastro único do cliente nos pedidos — 22/12/2026
+
+O cadastro é a fonte única; o pedido guarda uma cópia que acompanha o cadastro nos dois sentidos.
+Regras puras em `cliente-sincronia-dominio.ts`; gravação em `cliente-sincronia.ts`.
+
+- **Cadastro → pedidos.** `salvarClienteNaTransacao` chama `sincronizarPedidosDoCliente` na mesma transação.
+  Telefone e e-mail acompanham em orçamentos e pedidos confirmados, cancelados ou estornados. Titular, CPF/CNPJ e
+  endereço de cobrança acompanham só em orçamento e pedido confirmado **sem nota emitida ou em transmissão**
+  (`notaFixaIdentidade`). Copia-se apenas o campo que mudou no cadastro, além do CPF/CNPJ em branco no pedido; dado que o cadastro nunca teve não apaga o do pedido.
+- **Pedido → cadastro.** Alterar cobrança ou destinatário no detalhe do pedido grava o cadastro na mesma transação
+  e alinha os outros pedidos do cliente. Exige também `vendas.clientes:editar`; sem ele, nada é gravado.
+  A Principal passou a ser editável no pedido. Titular de terceiro sem correspondência entra como nova cobrança do cliente;
+  se o endereço já pertence a outro titular do livro, ou o cliente não tem endereço e o titular é outra pessoa, fica só no pedido.
+- **Destinatário.** Acompanha quando repetia o telefone do cliente ou quando a entrega correspondente do cadastro mudou.
+- **Fora da sincronia:** pedidos do iFood e históricos importados, orçamentos recusados, itens, valores e documentos fiscais.
+- **Rastro.** Cada pedido alterado sobe de versão e recebe o evento `CADASTRO_SINCRONIZADO`. Pedido aberto em outra tela pede reabertura.
+- **Ordem das travas:** `vendas-cadastros` → pedidos (`travarPedidosDoCliente`) → linha do cliente. Não inverter: crédito e devolução travam pedido antes de cliente.
+- Orçamento salvo por integração com cobrança própria e sem `clienteAtualizacao` conserva o endereço informado só nele.
+
+**Telefone com DDI.** Digitar ou colar o `55` não o transforma mais em DDD (`semDdiRepetido` em `telefone.ts`),
+e colar o mesmo número em outro formato não corta o último dígito (o campo guarda exatamente os dígitos presentes).
+O servidor recusa número novo com DDI no lugar do DDD (`telefoneComDdiNoLugarDoDdd`); legado inalterado não trava a edição.
 
 ### Identidade por e-mail — 19/10/2026
 

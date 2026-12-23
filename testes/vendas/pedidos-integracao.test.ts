@@ -967,7 +967,7 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Pedidos M1 no PostgreS
     expect((await sim.prisma.clienteVenda.findUniqueOrThrow({ where: { id: c.id } })).nome).toBe(c.nome);
     expect(await sim.prisma.historicoCadastroVenda.count({ where: { registroId: c.id } })).toBe(0);
   });
-  it("falha de salvamento desfaz atualização cadastral e a confirmação usa os novos dados sem reescrever vendas anteriores", async () => {
+  it("falha de salvamento desfaz atualização cadastral e a confirmação usa os novos dados, que também alinham a venda anterior sem nota", async () => {
     const { c, atualizacao } = await clienteParaAtualizar();
     await sim.prisma.clienteVenda.update({ where: { id: c.id }, data: { formasPagamentoHabilitadas: Prisma.DbNull } });
     const d = { ...entrada(), clienteId: c.id, atendimento: "RETIRADA", prazo: "IMEDIATO", previsaoData: null, previsaoJanela: null };
@@ -981,7 +981,7 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Pedidos M1 no PostgreS
     const salvo = await salvarRascunhoPedido(r.id, r.versao, { ...d, clienteAtualizacao: atualizacao }, chave(), sessao);
     await confirmarPedido(salvo.id, salvo.versao, chave(), sessao);
     expect((await sim.prisma.pedidoVenda.findUniqueOrThrow({ where: { id: salvo.id } })).compradorSnapshot).toMatchObject({ nome: "Atualizado Fictício", email: c.email });
-    expect((await sim.prisma.pedidoVenda.findUniqueOrThrow({ where: { id: antigo.id } })).compradorSnapshot).toEqual(snapshot);
+    expect((await sim.prisma.pedidoVenda.findUniqueOrThrow({ where: { id: antigo.id } })).compradorSnapshot).toEqual({ ...(snapshot as object), nome: "Atualizado Fictício", primeiroNome: "Atualizado" });
   });
   it("preserva cadastro e condições comerciais de boleto na confirmação e revisão, sem efeitos financeiros", async () => {
     const f = await sim.prisma.formaPagamentoVenda.create({ data: { nome: "Boleto comercial fictício", tipo: "BOLETO", permiteParcelamento: true, maximoParcelas: 2 } });

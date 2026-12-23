@@ -3,7 +3,7 @@ import { erroObservacoesProduto } from "./observacoes-produto";
 import { herdarParametrosFiscais } from "@/lib/tributacao/heranca";
 import { prisma } from "@/lib/prisma";
 import { Prisma, type UnidadeMedida } from "@/generated/prisma/client";
-import { ErroCadastroVenda, validarCategoria, validarCategoriaComercial, validarCliente, validarGrupo, validarProduto, validarFiscal, limitesEfetivos, decimal, opcoesEfetivas, lerAjustesOpcoes, type ComposicaoComplemento } from "./dominio";
+import { ErroCadastroVenda, type EntregaPadraoCliente, validarCategoria, validarCategoriaComercial, validarCliente, validarGrupo, validarProduto, validarFiscal, limitesEfetivos, decimal, opcoesEfetivas, lerAjustesOpcoes, type ComposicaoComplemento } from "./dominio";
 import { validarOrdem, conferirOrdem } from "./ordem";
 import { permissaoEfetiva, type Permissoes, type Excecoes } from "@/lib/permissoes/catalogo";
 import { RECURSOS_STATUS_VENDA, type TipoStatusVenda } from "./status-cadastro";
@@ -11,6 +11,8 @@ import { historicoFiscalGrupoJsonb, historicoFiscalJsonb, lerFiscalGrupoTexto, l
 import { formatarNomesClienteNovo, preservarNomesNaMudancaTipo } from "./clientes-identidade";
 import { conferirIdentidadeCliente } from "./clientes-unicidade";
 import { conferirPreparacaoCliente, prepararClienteParaSalvar } from "./cliente-cobranca-servidor";
+import { sincronizarPedidosDoCliente, travarPedidosDoCliente } from "./cliente-sincronia";
+import { entregaComTelefoneDoCliente } from "./cliente-sincronia-dominio";
 import { alocarCodigoProdutoNaTransacao } from "./codigos-produtos";
 import { agendarVerificacaoRevisaoNcm } from "@/lib/tributacao/revisao-ncm-agenda";
 import { ErroCodigoProduto } from "./codigo-produto";
@@ -38,7 +40,7 @@ export async function salvarCliente(entrada: unknown, autor: Autor) {
   const preparado = await prepararClienteParaSalvar(entrada);
   return transacao(tx => salvarClienteNaTransacao(tx, preparado.entrada, autor, "CADASTRO", preparado.comprovacao));
 }
-export async function salvarClienteNaTransacao(tx: Banco, entrada: unknown, autor: Autor, origem: "CADASTRO" | "LEGADO" = "CADASTRO", comprovacao?: object) {
+export async function salvarClienteNaTransacao(tx: Banco, entrada: unknown, autor: Autor, origem: "CADASTRO" | "LEGADO" = "CADASTRO", comprovacao?: object, pedidoEmGravacaoId?: string) {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('vendas-cadastros'))::text`;
   let cliente = formatarNomesClienteNovo(validarCliente(entrada));
   const antes = cliente.id ? await tx.clienteVenda.findUnique({ where: { id: cliente.id } }) : null;
@@ -47,10 +49,13 @@ export async function salvarClienteNaTransacao(tx: Banco, entrada: unknown, auto
   if (!cliente.email && !cliente.documento && ((!cliente.id && origem !== "LEGADO") || antes?.documento)) throw new ErroCadastroVenda("Informe o e-mail ou o CPF/CNPJ para identificar o cliente.");
   if (antes?.unificadoEmId) throw new ErroCadastroVenda("Este cadastro foi unificado. Abra o cadastro da empresa para editar.");
   if (antes) cliente = validarCliente(preservarNomesNaMudancaTipo({ ...antes, tipo: antes.tipo === "PJ" ? "PJ" : "PF" }, cliente));
-  const { id, versao, regrasPagamento, entregaPadrao, ...validado } = cliente;
+  const { id, versao, regrasPagamento, entregaPadrao: entregaInformada, ...validado } = cliente;
   conferirVersao(antes, id, versao);
   if (origem === "CADASTRO") conferirPreparacaoCliente(cliente, antes, comprovacao);
   await conferirIdentidadeCliente(tx, cliente);
+  const entregaAnterior = antes?.entregaPadrao as EntregaPadraoCliente | null | undefined;
+  const entregaAlinhada = antes ? entregaComTelefoneDoCliente(entregaInformada === undefined ? entregaAnterior : entregaInformada, antes.telefone, validado.telefone) : entregaInformada;
+  const entregaPadrao = entregaInformada === undefined && entregaAlinhada === entregaAnterior ? undefined : entregaAlinhada;
   const dados = { ...validado, ...(entregaPadrao !== undefined ? { entregaPadrao: entregaPadrao === null ? Prisma.DbNull : fotografia(entregaPadrao) } : {}), ...(validado.dataNascimento !== undefined ? { dataNascimento: validado.dataNascimento ? new Date(`${validado.dataNascimento}T00:00:00Z`) : null } : {}) };
     if (regrasPagamento?.formasPagamentoIds?.length) {
       const formas = await tx.formaPagamentoVenda.count({ where: { id: { in: regrasPagamento.formasPagamentoIds } } });
@@ -59,8 +64,11 @@ export async function salvarClienteNaTransacao(tx: Banco, entrada: unknown, auto
     // Entradas legadas não podem limpar restrições que desconhecem.
     const regras = regrasPagamento === undefined ? {} : { formasPagamentoHabilitadas: regrasPagamento.formasPagamentoIds ?? Prisma.DbNull,
       boletoDiasAposEntrega: regrasPagamento.boletoDiasAposEntrega, limiteCreditoAberto: regrasPagamento.limiteCreditoAberto };
+    if (antes && origem === "CADASTRO") await travarPedidosDoCliente(tx, id);
     const depois = id ? await tx.clienteVenda.update({ where: { id }, data: { ...dados, ...regras, versao: { increment: 1 } } }) : await tx.clienteVenda.create({ data: { ...dados, ...regras } });
     await historico(tx, autor, "CLIENTE", depois.id, antes, depois);
+    // Quem grava a partir de um pedido atualiza esse pedido na própria operação, sob a versão dele.
+    if (antes && origem === "CADASTRO") await sincronizarPedidosDoCliente(tx, antes, depois, autor, pedidoEmGravacaoId);
     return depois.id;
 }
 export async function salvarCategoria(entrada: unknown, autor: Autor) {

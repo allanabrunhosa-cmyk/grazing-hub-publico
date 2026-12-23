@@ -9,6 +9,7 @@ import { completarEnderecoOficial } from "./cnpj-endereco";
 import { ErroCadastroVenda, validarCliente, validarLivroEnderecosClienteCompleto, type ClienteEntrada, type EnderecoVenda } from "./dominio";
 import { formatarNomesClienteNovo, preservarNomesNaMudancaTipo } from "./clientes-identidade";
 import { LIMITE_TEXTO_FISCAL } from "./limites-fiscais";
+import { digitosNacionaisTelefone, telefoneComDdiNoLugarDoDdd } from "./telefone";
 
 /** Só objetos emitidos neste processo comprovam consulta anterior à transação. */
 export type ClientePreparado = { entrada: ClienteEntrada; comprovacao: object };
@@ -33,6 +34,8 @@ export function normalizarClienteParaSalvar(entrada: unknown, antes: ClienteVend
   if (cliente.id && !antes) throw new ErroCadastroVenda("Cadastro não encontrado.");
   if (antes && antes.versao !== cliente.versao) throw new ErroCadastroVenda("Este cadastro foi alterado em outra tela. Reabra para conferir antes de salvar.");
   if (antes) cliente = validarCliente(preservarNomesNaMudancaTipo({ ...antes, tipo: antes.tipo === "PJ" ? "PJ" : "PF" }, cliente));
+  // Número legado inalterado não trava a edição dos outros campos.
+  if (telefoneComDdiNoLugarDoDdd(cliente.telefone) && digitosNacionaisTelefone(cliente.telefone) !== digitosNacionaisTelefone(antes?.telefone)) throw new ErroCadastroVenda("Confira o telefone: o código do país (55) foi informado no lugar do DDD.");
   return cliente;
 }
 
