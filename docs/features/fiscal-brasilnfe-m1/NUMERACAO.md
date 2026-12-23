@@ -50,6 +50,7 @@ até existir coordenação durável comum entre os dois fluxos.
 
 - Tela: `/financeiro/fiscal/numeracao`, com leitura de `financeiro.fiscal.painel`.
 - Consulta manual: `configuracoes.brasilnfe` / editar, com guarda central revalidada no servidor. Intervalo de 30 segundos; sem repetição automática.
+- Emissão: `conferirSequenciaManual` reaproveita a leitura de até 30 segundos. Se uma nota própria foi autorizada **depois** dessa leitura, o número lido já foi consumido (emissões seguidas): o contador é relido na hora, uma vez, com a posterioridade reconferida sob a trava. Divergência que persiste na leitura nova, ou sem autorização posterior comprovada, continua bloqueando a emissão.
 - Getter para prévia: `obterNumeracaoFiscalBrasilNfe(sessao)`, aceita leitura central fiscal/financeira/integração. Consulta somente o banco.
 - Resultado estruturado em `EventoConfiguracaoBrasilNfe`, vinculado à versão da configuração e hash do emitente. Mudança invalida a projeção anterior. Respostas brutas, credenciais e mensagens externas não são persistidas.
 - Comparação por CNPJ da chave, modelo, ambiente e série. Documentos autorizados ou posteriormente cancelados continuam consumindo número. Exibe somente a autorização comprovada no HUB. Leitura limitada a 1000 documentos informa sua limitação, sem alegar cobertura externa completa.

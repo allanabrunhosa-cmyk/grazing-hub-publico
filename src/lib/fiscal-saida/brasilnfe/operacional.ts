@@ -39,6 +39,7 @@ import { PRODUTO_DECLARACAO_FCI_GRAZING1, AVISO_DECLARACAO_FCI } from "@/lib/tri
 import type { ComplementosDocumentoBrasilNfe } from "./regras-tributarias-dominio";
 import { registrarCapacidadeEmissaoManualBrasilNfe } from "./capacidade-operacional";
 import { consultarNumeracaoFiscalBrasilNfe, obterNumeracaoFiscalBrasilNfe, type NumeracaoFiscalBrasilNfeDto } from "./numeracao";
+import { leituraNumeracaoSuperadaBrasilNfe } from "./numeracao-dominio";
 import { executarComAutorizacaoManualBrasilNfe, exigirTransmissaoBrasilNfeLiberada, liberacaoTransmissaoBrasilNfe } from "./bloqueio-transmissao";
 import { ErroEmissaoPedidoBrasilNfe, habilitacaoCorrespondeBrasilNfe, versaoConfiguracaoVigenteBrasilNfe, restaurarHabilitacaoEmissaoBrasilNfe, validarComandoEmissaoPedidoBrasilNfe, validarDecisaoProducao65BrasilNfe, selarDecisaoProducao65BrasilNfe, type DecisaoProducao65BrasilNfe, type AmbienteEmissaoBrasilNfe, type HabilitacaoEmissaoBrasilNfe } from "./operacional-dominio";
 export { ErroEmissaoPedidoBrasilNfe } from "./operacional-dominio";
@@ -210,10 +211,12 @@ async function pendenciasAmbiente(sessao: SessaoAtual, modelo: 55 | 65, ambiente
   if (modelo === 65 && (csc.codigo !== true || csc.identificador !== true)) add("csc", `Conferir CSC e identificador de ${ambiente === "HOMOLOGACAO" ? "homologação" : "produção"} pelo canal protegido. Somente presença confirmada por consulta é aceita.`);
   return pendencias;
 }
-async function conferirSequenciaManual(sessao: SessaoAtual, modelo: 55 | 65, ambiente: AmbienteEmissaoBrasilNfe, versao: number) {
+export async function conferirSequenciaManual(sessao: SessaoAtual, modelo: 55 | 65, ambiente: AmbienteEmissaoBrasilNfe, versao: number) {
   let numeracao = await obterNumeracaoFiscalBrasilNfe(sessao);
   const idade = numeracao.consulta.consultadoEm ? Date.now() - Date.parse(numeracao.consulta.consultadoEm) : Infinity;
   if (numeracao.consulta.situacao !== "CONCLUIDA" || idade < 0 || idade > 30_000) numeracao = await consultarNumeracaoFiscalBrasilNfe({ versao }, sessao);
+  // Emissões seguidas: a nota anterior consumiu o número lido há poucos segundos.
+  else if (leituraNumeracaoSuperadaBrasilNfe(numeracao)) numeracao = await consultarNumeracaoFiscalBrasilNfe({ versao }, sessao, { renovarSuperada: true });
   const linhas = numeracao.linhas.filter(l => l.modelo === modelo && l.ambiente === (ambiente === "PRODUCAO" ? 1 : 2) && l.padrao);
   const serie = modelo === 55 ? "6" : "7";
   if (numeracao.consulta.situacao !== "CONCLUIDA" || numeracao.versaoConfiguracao !== versao || linhas.length !== 1 || linhas[0].serie !== serie || linhas[0].divergencia) return falhar(`Conferir a série padrão ${serie} e o contador do modelo ${modelo} neste ambiente. Nenhuma numeração foi alterada ou reservada.`);
