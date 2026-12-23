@@ -754,7 +754,7 @@ Regras puras em `cliente-sincronia-dominio.ts`; gravação em `cliente-sincronia
 - **Cadastro → pedidos.** `salvarClienteNaTransacao` chama `sincronizarPedidosDoCliente` na mesma transação.
   Telefone e e-mail acompanham em orçamentos e pedidos confirmados, cancelados ou estornados. Titular, CPF/CNPJ e
   endereço de cobrança acompanham só em orçamento e pedido confirmado **sem nota emitida ou em transmissão**
-  (`notaFixaIdentidade`). Copia-se apenas o campo que mudou no cadastro; dado que o cadastro nunca teve não apaga o do pedido.
+  (`notaFixaIdentidade`). Copia-se apenas o campo que mudou no cadastro, além do CPF/CNPJ em branco no pedido; dado que o cadastro nunca teve não apaga o do pedido.
 - **Pedido → cadastro.** Alterar cobrança ou destinatário no detalhe do pedido grava o cadastro na mesma transação
   e alinha os outros pedidos do cliente. Exige também `vendas.clientes:editar`; sem ele, nada é gravado.
   A Principal passou a ser editável no pedido. Titular de terceiro sem correspondência entra como nova cobrança do cliente;

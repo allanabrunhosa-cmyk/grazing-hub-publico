@@ -64,7 +64,7 @@ export function compradorSincronizado(comprador: Registro, antes: CadastroSincro
   const novo = { ...comprador };
   if (informado(antes.telefone, depois.telefone) && !mesmoTelefone(comprador.telefone, depois.telefone)) novo.telefone = depois.telefone;
   if (informado(antes.email, depois.email) && texto(comprador.email).toLowerCase() !== texto(depois.email).toLowerCase()) novo.email = depois.email;
-  if (identidade) for (const campo of IDENTIDADE_COMPRADOR) if ((antes[campo] ?? "") !== (depois[campo] ?? "")) novo[campo] = depois[campo] ?? null;
+  if (identidade) for (const campo of IDENTIDADE_COMPRADOR) if ((antes[campo] ?? "") !== (depois[campo] ?? "") || (campo === "documento" && !digitos(comprador.documento) && digitos(depois.documento))) novo[campo] = depois[campo] ?? null;
   return novo;
 }
 
@@ -83,7 +83,9 @@ export function cobrancaSincronizada(cobranca: Registro | null, antes: CadastroS
     return novo;
   }
   const copiar = (campos: readonly string[]) => { for (const campo of campos) if (para[campo] === undefined) delete novo[campo]; else novo[campo] = para[campo]; };
-  if (mudou(TITULAR, de, para)) copiar([...TITULAR, "titularPendente"]);
+  // CPF/CNPJ em branco no pedido é completado pelo cadastro do mesmo titular.
+  const semDocumento = !digitos(cobranca.documento) && !!digitos(para.documento) && (!cobranca.tipo || cobranca.tipo === para.tipo);
+  if (semDocumento || mudou(TITULAR, de, para)) copiar([...TITULAR, "titularPendente"]);
   if (mudou(POSTAL, de, para)) copiar(POSTAL);
   if (JSON.stringify(novo) === JSON.stringify(cobranca) && cobranca.selecionado === destino) return cobranca;
   return comLivro(novo, livroDepois, destino);

@@ -26,6 +26,13 @@ describe("cadastro → pedido", () => {
     expect(cobrancaSincronizada(cobranca(), antes, depois, true)).toMatchObject({ numero: "99", telefone: certo, selecionado: 0 });
     expect(cobrancaSincronizada(cobranca(), antes, depois, false)).toMatchObject({ numero: "10", telefone: certo });
   });
+  it("CPF em branco no pedido sem nota é completado pelo cadastro", () => {
+    const c = cliente(), semCpf = cobranca({ documento: "" });
+    expect(cobrancaSincronizada(semCpf, c, c, true)?.documento).toBe("12345678901");
+    expect(cobrancaSincronizada(semCpf, c, c, false)?.documento).toBe("");
+    expect(compradorSincronizado({ documento: null }, c, c, true).documento).toBe("12345678901");
+    expect(compradorSincronizado({ documento: null }, c, c, false).documento).toBeNull();
+  });
   it("cobrança de terceiro sem correspondência não recebe dados do cliente", () => {
     const c = cobranca({ ...terceiro, ...postal("77"), selecionado: undefined });
     expect(cobrancaSincronizada(c, cliente({ telefone: cortado }), cliente(), true)).toBe(c);
