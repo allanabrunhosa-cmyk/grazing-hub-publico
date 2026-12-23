@@ -19,6 +19,9 @@ export type PortaOperacaoBrasilNfe = {
   autorizar(operacao: "ENVIAR" | "CONSULTAR" | "CANCELAR" | "DOCUMENTOS", identidade: IdentidadeFiscalSaida): Promise<void>;
   preparar(identidade: IdentidadeFiscalSaida, fotografia: Prisma.JsonValue): Promise<ResultadoPayloadLocalBrasilNfe>;
   obterAutorizacao(identidade: IdentidadeFiscalSaida): Promise<DadosAutorizacaoBrasilNfe | null>;
+  /** Chamada só quando a consulta não localiza a nota. Devolve o motivo quando há prova de que
+   * o emissor recusou o envio antes da SEFAZ; nulo mantém a conferência. */
+  confirmarRecusaEnvio?(identidade: IdentidadeFiscalSaida): Promise<string | null>;
 };
 export class ErroAdaptadorBrasilNfe extends Error {
   constructor() { super(BLOQUEIO_OPERACIONAL_BRASILNFE_M1); this.name = "ErroAdaptadorBrasilNfe"; }
@@ -76,6 +79,10 @@ export class AdaptadorBrasilNfeM1 implements AdaptadorFiscalSaida {
       return respostaFiscalBrasilNfe(i, { status: "CANCELADO", referencia: a.chave, chave: a.chave, numero: a.numero, serie: a.serie, protocolo: a.protocolo, protocoloCancelamento: a.protocoloCancelamento }, 135);
     }
     const evidencia = await this.consultarEvidencias(i);
+    if (!evidencia.encontrada && !evidencia.notaPrincipal && !evidencia.historico.length && !autorizacao) {
+      const motivo = await this.porta!.confirmarRecusaEnvio?.(i);
+      if (motivo) return respostaFiscalBrasilNfe(i, { status: "REJEITADO", erro: motivo });
+    }
     return interpretarRecuperacaoFiscalBrasilNfe(evidencia, i);
   }
   async cancelar(identidade: IdentidadeFiscalSaida, motivo: string): Promise<RespostaFiscalSaida> {

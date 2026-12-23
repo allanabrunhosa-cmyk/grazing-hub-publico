@@ -332,6 +332,39 @@ describe.skipIf(process.env.BRASILNFE_BANCO_TESTE !== "1")("Revisão consolidada
     expect(envios[1].Pagamentos).toMatchObject([{ FormaPagamento: "03" }]);
     expect(await efeitos()).toEqual({ financeiro: 0, estoque: 0, recebidas: 0 });
   }, 15000);
+  describe("Recusa do emissor antes da SEFAZ", () => {
+    const recusa = (Error: string, ReturnNF: object = {}) => response({ Error, Avisos: [], Base64Xml: null, Base64File: null,
+      ReturnNF: { Ok: false, CodTipoAmbiente: 0, CodStatusRespostaSefaz: 0, ChaveNF: null, Numero: 0, Serie: 0, NumeroProtocolo: null, DsStatusRespostaSefaz: null, ...ReturnNF } });
+    const numeracao = (Numero: number) => response({ status: true, Error: "", Avisos: [], Numeracoes: [{ ModeloDocumento: 65, TipoAmbiente: 1, Serie: "7", Numero, Padrao: true }] });
+    const emitir = (pedidoId: string) => emitirNotaPedidoDiretaBrasilNfe({ pedidoId, versaoPedido: 1, modelo: 65 }, sessao);
+    it("assinatura pausada vira falha com motivo e libera uma emissão nova, sem reenviar a recusada", async () => {
+      const p = await pedido(), antes = s.http.mock.calls.length;
+      s.http.mockResolvedValueOnce(response(empresa())).mockResolvedValueOnce(recusa("Assinatura pausada para FULANO SIGILOSO, CNPJ 12.345.678/0001-95.\nEntre em contato: https://exemplo.invalid"))
+        .mockResolvedValueOnce(consultaAindaNaoLocalizada()).mockResolvedValueOnce(numeracao(1));
+      const r = await emitir(p.id);
+      expect(r).toMatchObject({ ok: true, conferirAntesDeRepetir: false, documento: { status: "REJEITADO", numero: null, chaveFiscal: null, protocolo: null, ultimoErro: expect.stringContaining("assinatura ou pagamento do Brasil NFe") } });
+      const eventos = await s.prisma.eventoFiscalSaida.findMany({ where: { documentoId: r.documento!.id } });
+      expect(JSON.stringify([r.documento, eventos])).not.toMatch(/FULANO|SIGILOSO|12\.345|exemplo\.invalid/);
+      s.http.mockResolvedValueOnce(response(empresa())).mockResolvedValueOnce(response(retornoDireto(65, "71")));
+      const nova = await emitir(p.id);
+      expect(nova).toMatchObject({ ok: true, documento: { status: "AUTORIZADO", numero: "71" } }); expect(nova.documento!.id).not.toBe(r.documento!.id);
+      expect(s.http.mock.calls.slice(antes).filter(v => String(v[0]).endsWith("/EnviarNotaFiscal")).map(v => JSON.parse(String(v[1]?.body)).IdentificadorInterno)).toEqual([r.documento!.id, nova.documento!.id]);
+    }, 15000);
+    it.each([
+      ["número avançou sem nota conhecida", () => recusa("Assinatura pausada"), () => numeracao(2)],
+      ["numeração indisponível", () => recusa("Assinatura pausada"), () => new Response("", { status: 503 })],
+      ["retorno trouxe número", () => recusa("Assinatura pausada", { Numero: 9 }), null],
+      ["falha de comunicação com a SEFAZ", () => recusa("Tempo limite excedido na comunicação com a SEFAZ"), null],
+    ] as const)("%s: mantém em conferência e não envia outra nota", async (_caso, envio, contador) => {
+      const p = await pedido(), antes = s.http.mock.calls.length;
+      s.http.mockResolvedValueOnce(response(empresa())).mockResolvedValueOnce(envio()).mockResolvedValueOnce(consultaAindaNaoLocalizada());
+      if (contador) s.http.mockResolvedValueOnce(contador());
+      expect(await emitir(p.id)).toMatchObject({ documento: { status: "PENDENTE_CONFERENCIA" }, conferirAntesDeRepetir: true });
+      s.http.mockResolvedValueOnce(consultaAindaNaoLocalizada()); if (contador) s.http.mockResolvedValueOnce(contador());
+      expect(await emitir(p.id)).toMatchObject({ erro: expect.stringContaining("não enviou outra nota"), documento: { status: "PENDENTE_CONFERENCIA" } });
+      expect(s.http.mock.calls.slice(antes).filter(v => String(v[0]).endsWith("/EnviarNotaFiscal"))).toHaveLength(1);
+    }, 15000);
+  });
   it.each([600, 777, 383, 232])("novo clique consulta rejeição %s e permite trocar NF-e por NFC-e sem reenvio incerto", async codigo => {
     const numeroRejeitada = String(codigo + 100), numeroNova = String(codigo + 200);
     const p = await pedido(); await s.prisma.pedidoVenda.update({ where: { id: p.id }, data: { canalNomeSnapshot: "Site" } });

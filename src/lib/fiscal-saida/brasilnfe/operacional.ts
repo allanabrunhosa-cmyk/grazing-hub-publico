@@ -26,6 +26,7 @@ import { obterClienteHomologacaoBrasilNfe, conferirAcessoOperacaoBrasilNfe, vers
 import { ErroHttpBrasilNfe } from "./cliente";
 import { sanitizarMetadadosErroBrasilNfe } from "./diagnostico-http";
 import { obterRecusaEnvioBrasilNfe } from "./detalhes-diagnostico";
+import { motivoRecusaAntesDaSefaz, numerosConsumidosDesdeEnvio } from "./recusa-emissor";
 import { obterPreRequisitosBrasilNfe, obterPreRequisitosEmissaoBrasilNfe } from "./pre-requisitos";
 import { obterRegimeFiscalEmpresaBrasilNfe } from "./regime-empresa";
 import { dataCivilCertificadoBrasilNfe, restaurarPreRequisitosBrasilNfe, ufAusenteConferidaNoPainelBrasilNfe } from "./pre-requisitos-dominio";
@@ -395,6 +396,27 @@ export async function obterAdaptadorOperacionalBrasilNfe(sessao: SessaoAtual, do
     const plano = await obterComplementosAprovadosDocumentoBrasilNfe(d.id, sessao);
     if (!plano?.resultado.montagemConcluida || plano.ambiente !== ambiente || plano.modelo !== modelo) return falhar("Montagem fiscal pendente ou de outro contexto.");
     return plano.resultado;
+  }, async confirmarRecusaEnvio(identidade) {
+    const evidencias = await prisma.$transaction(async tx => {
+      await conferirAcesso(tx, sessao, ["fiscal"]);
+      const d = await tx.documentoFiscalSaida.findUniqueOrThrow({ where: { id: identidade.documentoId }, select: { chaveFiscal: true, protocolo: true, numero: true, cancelamentoPendente: true } });
+      if (d.chaveFiscal || d.protocolo || d.numero || d.cancelamentoPendente) return null;
+      const eventos = await tx.eventoFiscalSaida.findMany({ where: { documentoId: identidade.documentoId, tipo: "EMISSAO_MANUAL_FALHA_TECNICA" }, select: { dados: true } });
+      const envios = eventos.filter(e => objeto(e.dados).operacao === "ENVIAR"), autorizacao = await tx.eventoFiscalSaida.findUnique({ where: { chave: `emissao-manual-autorizada:${identidade.documentoId}` }, select: { dados: true } });
+      return { motivo: envios.length === 1 ? motivoRecusaAntesDaSefaz(envios[0].dados) : null, sequencia: objeto(objeto(autorizacao?.dados).sequenciaConferida) };
+    });
+    if (!evidencias?.motivo) return null;
+    // Sem a numeração atual não há prova. A falha desta leitura mantém a nota em conferência.
+    const catalogo = await contexto.cliente.consultarNumeracao().catch(() => null), serie = String(evidencias.sequencia.serie);
+    const linhas = catalogo?.numeracoes.filter(n => n.ambiente === (ambiente === "PRODUCAO" ? 1 : 2) && n.modelo === modelo && n.serie === serie) ?? [];
+    const consumidos = linhas.length === 1 ? numerosConsumidosDesdeEnvio(evidencias.sequencia.proximoNumero, linhas[0].numero) : null;
+    if (!consumidos) return null;
+    if (consumidos.length) {
+      // Todo número usado desde o envio precisa pertencer a outra nota conhecida do HUB.
+      const conhecidos = await prisma.documentoFiscalSaida.findMany({ where: { id: { not: identidade.documentoId }, provedor: "BRASIL_NFE", ambiente, modeloDocumento: modelo, serie, numero: { in: consumidos }, chaveFiscal: { not: null } }, select: { numero: true } });
+      if (new Set(conhecidos.map(c => c.numero)).size !== consumidos.length) return null;
+    }
+    return evidencias.motivo;
   }, async autorizar(operacao, identidade) {
     const i = conferirIdentidadeBrasilNfe(identidade);
     if (i.documentoId !== documentoId || i.ambiente !== ambiente || i.modeloDocumento !== modelo || i.emitenteCnpj !== contexto.emitenteCnpj) return falhar("Identidade fora da habilitação manual.");

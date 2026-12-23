@@ -43,6 +43,24 @@ a fonte da emissão. O extra é um `ProdutoVenda` como outro qualquer para o mot
 monta `FiscalProdutoUnificado` (a mesma ficha de Produtos → Fiscal), com as permissões
 `vendas.fiscal` visualizar/editar conferidas na página e de novo nas ações do servidor.
 
+## Recusa do emissor antes da SEFAZ vira falha — 22/12/2026
+
+`brasilnfe/recusa-emissor.ts` reconhece a recusa feita pelo próprio Brasil NFe: `Error` preenchido,
+`Ok=false`, ambiente 0, código SEFAZ 0 e nenhuma chave, número ou protocolo. A consulta feita logo
+após o envio, ou em um clique posterior, grava `REJEITADO` com o motivo e libera nova emissão
+somente quando, além disso:
+
+- o emissor não localiza a nota nem histórico dela;
+- a numeração atual do emissor não avançou desde o envio, ou cada número usado pertence a outra nota
+  com chave no HUB (`confirmarRecusaEnvio` em `operacional.ts`);
+- o texto da recusa não fala de tempo limite, conexão, indisponibilidade, contingência ou duplicidade.
+
+Sem todas as provas a nota continua em conferência. A categoria (`ASSINATURA`, `CERTIFICADO`,
+`ACESSO`, `OUTRA`, `TRANSMISSAO`) é gravada no evento; a tela mostra a orientação e, se restar texto
+após o filtro, a resposta do emissor sem nomes, documentos, links ou credenciais. Eventos anteriores
+sem categoria não são reclassificados. Origem: a assinatura do Brasil NFe foi pausada por fatura em
+aberto e todos os envios do dia ficaram "Em conferência" sem explicação.
+
 ## Motivo da recusa do envio no evento de falha — 22/12/2026
 
 Quando a resposta de `EnviarNotaFiscal` é recusada pela validação do cliente
@@ -50,7 +68,7 @@ Quando a resposta de `EnviarNotaFiscal` é recusada pela validação do cliente
 `Error` e a descrição do retorno projetados pela lista técnica de
 `brasilnfe/detalhes-diagnostico.ts` (palavra fora da lista vira `[suprimido]`; texto com nome,
 documento, número longo ou credencial é suprimido inteiro), ambiente, `Ok` e código observados e
-os nomes dos campos do envelope. Nada disso vai para `Error`, log ou tela. Motivo: em 22/12/2026
+os nomes dos campos do envelope. Nada disso vai para `Error` ou log; na tela, só o descrito na seção acima. Motivo: em 22/12/2026
 todos os envios passaram a falhar com categoria `CONFIGURACAO` em `ENVIO_ENVELOPE` e o HUB não
 guardava o que o emissor dizia. Termo técnico novo do emissor entra na lista de palavras.
 

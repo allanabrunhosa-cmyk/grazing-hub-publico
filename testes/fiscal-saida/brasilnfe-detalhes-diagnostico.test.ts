@@ -243,6 +243,12 @@ describe("Motivo saneado da recusa do envio", () => {
     expect(recusa.descricao.valor).toContain("pagamento vencido");
     expect(observarRecusaEnvioBrasilNfe({ Error: "" }, credenciais)).toMatchObject({ retornoPresente: false, error: { estado: "VAZIO" }, descricao: { estado: "AUSENTE" } });
   });
+  it("conserva o motivo mesmo com quebra de linha, link, documento e nome, que continuam fora", () => {
+    const recusa = observarRecusaEnvioBrasilNfe({ Error: "Assinatura pausada: fatura em aberto.\r\nCliente Fulano Sigiloso, CNPJ 12.345.678/0001-95. Entre em contato: https://painel.exemplo.com.br/abc ou a@b.com", ReturnNF: { Ok: false, CodTipoAmbiente: 0, CodStatusRespostaSefaz: 0, ChaveNF: "", Numero: 0, NumeroProtocolo: null } }, credenciais);
+    expect(recusa).toMatchObject({ error: { estado: "EXIBIDO" }, categoria: "ASSINATURA", semIdentidade: true });
+    expect(recusa.error.valor).toContain("Assinatura pausada: fatura em aberto."); expect(recusa.error.valor).toContain("contato");
+    expect(JSON.stringify(recusa)).not.toMatch(/Fulano|Sigiloso|12\.345|exemplo|abc|a@b/);
+  });
   it("entrega a recusa uma única vez ao evento de falha", () => {
     const erro = new Error("sintético"), recusa = observarRecusaEnvioBrasilNfe({ Error: "Serviço indisponível" }, credenciais);
     guardarRecusaEnvioBrasilNfe(erro, recusa);
