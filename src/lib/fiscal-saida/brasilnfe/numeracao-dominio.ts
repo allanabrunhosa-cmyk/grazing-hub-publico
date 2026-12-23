@@ -51,3 +51,11 @@ export function projetarNumeracaoFiscalBrasilNfe(entrada: { versao: number; emit
   if (linhas.some(l => l.divergencia)) pendencias.unshift("O contador do fornecedor não supera uma autorização local conhecida. Conferência manual necessária; nenhum contador será alterado.");
   return { versaoConfiguracao: entrada.versao, emitente: entrada.emitente, consulta, linhas, pendencias };
 }
+
+/** Uma nota própria autorizada depois da consulta já consumiu o número lido. Isso não
+ * é erro de contador: a leitura envelheceu. Sem data posterior comprovada, a
+ * divergência continua exigindo conferência manual. */
+export function leituraNumeracaoSuperadaBrasilNfe(dto: Pick<NumeracaoFiscalBrasilNfeDto, "consulta" | "linhas">): boolean {
+  const lida = dto.consulta.situacao === "CONCLUIDA" && dto.consulta.consultadoEm ? Date.parse(dto.consulta.consultadoEm) : NaN;
+  return dto.linhas.some(l => l.divergencia !== null && !!l.ultimaAutorizadaLocal?.autorizadaEm && Date.parse(l.ultimaAutorizadaLocal.autorizadaEm) > lida);
+}

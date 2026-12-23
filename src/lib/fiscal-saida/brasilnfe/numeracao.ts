@@ -9,7 +9,7 @@ import { conferirAcessoConsultaNumeracaoBrasilNfe, conferirAcessoNumeracaoBrasil
 import { ClienteBrasilNfe, ErroHttpBrasilNfe } from "./cliente";
 import { ErroConfiguracaoBrasilNfe, validarVersaoBrasilNfe } from "./configuracao-dominio";
 import { MOTIVOS_ATUALIZACAO_NUMERACAO_BRASILNFE, type AtualizacaoNumeracaoBrasilNfeDto, type ComandoAtualizacaoNumeracaoBrasilNfe, type NumeracaoFiscalBrasilNfeDto, type RegistroNumeracaoBrasilNfe } from "./numeracao-dto";
-import { projetarNumeracaoFiscalBrasilNfe, restaurarRegistroNumeracaoBrasilNfe } from "./numeracao-dominio";
+import { leituraNumeracaoSuperadaBrasilNfe, projetarNumeracaoFiscalBrasilNfe, restaurarRegistroNumeracaoBrasilNfe } from "./numeracao-dominio";
 import { conferirCatalogoPosteriorBrasilNfe, conferirContadorAtualizacaoBrasilNfe, ErroAtualizacaoNumeracaoBrasilNfe, validarAtualizacaoNumeracaoBrasilNfe, VALIDADE_CONSULTA_NUMERACAO_BRASILNFE_MS } from "./numeracao-validacao";
 import { sanitizarMetadadosErroBrasilNfe } from "./diagnostico-http";
 import type { NumeracoesBrasilNfeSanitizadas } from "./tipos-http";
@@ -199,8 +199,10 @@ async function reconciliarAtualizacao(tx: Prisma.TransactionClient, pendente: Re
 export async function obterNumeracaoFiscalBrasilNfe(sessao: SessaoAtual): Promise<NumeracaoFiscalBrasilNfeDto> {
   return prisma.$transaction(async tx => { await conferirLeitura(tx, sessao); return projetar(tx, await lerIdentidade(tx)); });
 }
-/** Ação manual de leitura, sujeita às permissões centrais atuais. Não reserva nem atualiza contadores. */
-export async function consultarNumeracaoFiscalBrasilNfe(entrada: unknown, sessao: SessaoAtual): Promise<NumeracaoFiscalBrasilNfeDto> {
+/** Ação manual de leitura, sujeita às permissões centrais atuais. Não reserva nem atualiza contadores.
+ * `renovarSuperada` é exclusivo da emissão: dispensa o intervalo somente quando uma
+ * autorização própria posterior comprova, sob a trava, que a última leitura envelheceu. */
+export async function consultarNumeracaoFiscalBrasilNfe(entrada: unknown, sessao: SessaoAtual, opcoes: { renovarSuperada?: boolean } = {}): Promise<NumeracaoFiscalBrasilNfeDto> {
   if (!entrada || typeof entrada !== "object" || Array.isArray(entrada) || Object.keys(entrada).some(k => k !== "versao")) throw new ErroConfiguracaoBrasilNfe("Consulta de numeração inválida.");
   const versao = (entrada as { versao: unknown }).versao; validarVersaoBrasilNfe(versao);
   const inicio = await prisma.$transaction(async tx => {
@@ -210,7 +212,7 @@ export async function consultarNumeracaoFiscalBrasilNfe(entrada: unknown, sessao
     if (!s.config || s.config.versao !== versao) throw new ErroConfiguracaoBrasilNfe("Configuração alterada. Reabra a tela antes de consultar.");
     if (!s.config.tokenCifrado || !s.config.userTokenCifrado || !/^\d{14}$/.test(s.loja?.cnpj?.replace(/[.\/-]/g, "") ?? "")) throw new ErroConfiguracaoBrasilNfe("Configure o emitente, Token e UserToken no canal protegido da integração.");
     const anterior = await tx.eventoConfiguracaoBrasilNfe.findFirst({ where: { configuracaoId: s.config.id, tipo: TIPOS.inicio }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
-    if (anterior && Date.now() - anterior.createdAt.getTime() < 30000) throw new ErroConfiguracaoBrasilNfe("Aguarde 30 segundos antes de repetir a consulta de numeração.");
+    if (anterior && Date.now() - anterior.createdAt.getTime() < 30000 && !(opcoes.renovarSuperada === true && leituraNumeracaoSuperadaBrasilNfe(await projetar(tx, s)))) throw new ErroConfiguracaoBrasilNfe("Aguarde 30 segundos antes de repetir a consulta de numeração.");
     const evento = await tx.eventoConfiguracaoBrasilNfe.create({ data: { configuracaoId: s.config.id, usuarioId, tipo: TIPOS.inicio, dados: json({ versaoConfiguracao: s.config.versao, emitenteHash: s.emitenteHash }) }, select: { id: true } });
     return { ...s, usuarioId, tentativaId: evento.id, atualizacaoPendente: await ultimaAtualizacao(tx) };
   });

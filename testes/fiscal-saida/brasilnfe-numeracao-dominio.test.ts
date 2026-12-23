@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projetarNumeracaoFiscalBrasilNfe, restaurarRegistroNumeracaoBrasilNfe, type AutorizacaoLocalNumeracao } from "@/lib/fiscal-saida/brasilnfe/numeracao-dominio";
+import { leituraNumeracaoSuperadaBrasilNfe, projetarNumeracaoFiscalBrasilNfe, restaurarRegistroNumeracaoBrasilNfe, type AutorizacaoLocalNumeracao } from "@/lib/fiscal-saida/brasilnfe/numeracao-dominio";
 const hash = "a".repeat(64), cnpj = "0".repeat(14);
 const registro = () => ({ esquema: "grazing.brasilnfe.numeracao", versao: 1, versaoConfiguracao: 3, emitenteHash: hash, consultadoEm: "2026-10-14T12:00:00.000Z", resultado: { numeracoes: [{ ambiente: 2, modelo: 55, serie: "001", numero: "12", padrao: true }], avisosPresentes: false }, falha: null });
 const local = (): AutorizacaoLocalNumeracao => ({ id: "documento-sintetico", ambiente: "HOMOLOGACAO", modeloDocumento: 55, chaveFiscal: ["35", "2610", cnpj, "55", "001", "000000012", "1", "00000000", "0"].join(""), numero: "12", serie: "1", protocolo: "123456789012345", eventos: [{ createdAt: new Date("2026-10-14T11:00:00Z") }] });
@@ -12,6 +12,19 @@ describe("Numeração: projeção vinculada e comparação local restrita", () =
   });
   it.each([{ ambiente: "PRODUCAO" }, { modeloDocumento: 65 }, { serie: "2" }, { chaveFiscal: "1".repeat(44) }, { protocolo: null }])("não mistura autorização de outra identidade: %j", mudanca => {
     const dto = projetar(registro(), [{ ...local(), ...mudanca }]); expect(dto.linhas[0].ultimaAutorizadaLocal).toBeNull(); expect(dto.linhas[0].divergencia).toBeNull();
+  });
+  it.each([
+    ["autorizada depois da leitura", new Date("2026-10-14T12:00:05.000Z"), true],
+    ["autorizada antes da leitura", new Date("2026-10-14T11:59:59.000Z"), false],
+    ["no mesmo instante, sem prova de posterioridade", new Date("2026-10-14T12:00:00.000Z"), false],
+    ["sem data comprovada", null, false],
+  ])("leitura superada exige autorização local posterior: %s", (_caso, autorizadaEm, esperado) => {
+    const dto = projetar(registro(), [{ ...local(), eventos: autorizadaEm ? [{ createdAt: autorizadaEm }] : [] }]);
+    expect(dto.linhas[0].divergencia).toBe("CONTADOR_NAO_SUPERA_AUTORIZADA_LOCAL"); expect(leituraNumeracaoSuperadaBrasilNfe(dto)).toBe(esperado);
+  });
+  it("sem divergência ou sem consulta vigente não há leitura superada", () => {
+    expect(leituraNumeracaoSuperadaBrasilNfe(projetar())).toBe(false); expect(leituraNumeracaoSuperadaBrasilNfe(projetar(null, [local()]))).toBe(false);
+    expect(leituraNumeracaoSuperadaBrasilNfe(projetar({ ...registro(), versaoConfiguracao: 4 }, [local()]))).toBe(false);
   });
   it("auditoria falha não vira contador ou êxito e elimina textos extras", () => {
     const r = { ...registro(), resultado: null, falha: { categoria: "HTTP", httpStatus: 403, etapaContrato: null, statusFornecedor: null, codigoFornecedor: null, Error: "segredo-ficticio" }, Token: "segredo-ficticio" };

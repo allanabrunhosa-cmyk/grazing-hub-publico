@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const banco = vi.hoisted(() => ({ config: { id: "singleton", versao: 3, tokenCifrado: "cifra-sintetica-token", userTokenCifrado: "cifra-sintetica-user" },
   loja: { id: "singleton", nome: "Emitente fictício", cnpj: "00000000000000", enderecoEstruturado: {} },
@@ -10,6 +10,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: vi.fn((fn: (tx: typeof 
 vi.mock("@/lib/crypto", () => ({ cifrar: vi.fn(), decifrar: vi.fn((_cifra: string, contexto: string) => contexto.includes("usertoken") ? "usuario-sintetico-secreto" : "empresa-sintetica-secreta") }));
 import { ClienteBrasilNfe, ErroHttpBrasilNfe } from "@/lib/fiscal-saida/brasilnfe/cliente";
 import { consultarNumeracaoFiscalBrasilNfe, obterNumeracaoFiscalBrasilNfe } from "@/lib/fiscal-saida/brasilnfe/numeracao";
+import { conferirSequenciaManual } from "@/lib/fiscal-saida/brasilnfe/operacional";
 import type { SessaoAtual } from "@/lib/session";
 const sessao = { userId: "usuario-ficticio", versao: 0, admin: false, nome: "Pessoa fictícia", email: "ficticio@example.invalid", permissoes: {}, excecoes: {}, perfilNome: "Fictício" } as SessaoAtual;
 beforeEach(() => {
@@ -62,5 +63,37 @@ describe("Serviço de numeração: banco simulado, autorização real e nenhum e
   it("preserva HTTP 403 seguro sem mensagens externas nem alteração de contador", async () => {
     vi.spyOn(ClienteBrasilNfe.prototype, "consultarNumeracao").mockRejectedValue(new ErroHttpBrasilNfe("EXTERNO", undefined, { categoria: "HTTP", httpStatus: 403 }));
     const r = await consultarNumeracaoFiscalBrasilNfe({ versao: 3 }, sessao); expect(r.consulta).toMatchObject({ situacao: "FALHOU", httpStatus: 403 }); expect(r.linhas).toEqual([]);
+  });
+});
+describe("Conferência da sequência em emissões seguidas", () => {
+  const inicio = Date.parse("2026-10-14T12:00:00.000Z"), aos = (segundos: number) => vi.setSystemTime(new Date(inicio + segundos * 1000));
+  const catalogo = (numero: string) => ({ numeracoes: [{ ambiente: 1 as const, modelo: 55 as const, serie: "6", numero, padrao: true }], avisosPresentes: false });
+  const autorizada = (numero: string, segundos: number) => ({ id: `nota-sintetica-${numero}`, ambiente: "PRODUCAO", modeloDocumento: 55, numero, serie: "6", protocolo: "123456789012345",
+    chaveFiscal: ["35", "2610", "0".repeat(14), "55", "006", numero.padStart(9, "0"), "1", "00000000", "0"].join(""), eventos: [{ createdAt: new Date(inicio + segundos * 1000) }] });
+  const conferir = () => conferirSequenciaManual(sessao, 55, "PRODUCAO", 3);
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); aos(0); });
+  afterEach(() => { vi.useRealTimers(); });
+  it("relê o contador quando a nota anterior foi autorizada após a consulta, sem esperar 30 segundos", async () => {
+    const consultar = vi.spyOn(ClienteBrasilNfe.prototype, "consultarNumeracao").mockResolvedValueOnce(catalogo("41")).mockResolvedValueOnce(catalogo("42"));
+    expect(await conferir()).toMatchObject({ serie: "6", proximoNumero: "41" });
+    banco.tx.documentoFiscalSaida.findMany.mockResolvedValue([autorizada("41", 5)]); aos(20);
+    expect(await conferir()).toMatchObject({ serie: "6", proximoNumero: "42" }); expect(consultar).toHaveBeenCalledTimes(2);
+  });
+  it("sem nota posterior reaproveita a leitura recente", async () => {
+    const consultar = vi.spyOn(ClienteBrasilNfe.prototype, "consultarNumeracao").mockResolvedValue(catalogo("41"));
+    await conferir(); aos(20); expect(await conferir()).toMatchObject({ proximoNumero: "41" }); expect(consultar).toHaveBeenCalledTimes(1);
+  });
+  it("contador do emissor realmente atrasado continua bloqueado e não repete a consulta", async () => {
+    const consultar = vi.spyOn(ClienteBrasilNfe.prototype, "consultarNumeracao").mockResolvedValue(catalogo("41"));
+    await conferir(); banco.tx.documentoFiscalSaida.findMany.mockResolvedValue([autorizada("41", 5)]); aos(20);
+    await expect(conferir()).rejects.toThrow("Conferir a série padrão 6"); expect(consultar).toHaveBeenCalledTimes(2);
+    aos(25); await expect(conferir()).rejects.toThrow("Conferir a série padrão 6"); expect(consultar).toHaveBeenCalledTimes(2);
+  });
+  it("consulta manual mantém o intervalo; a dispensa exige leitura comprovadamente superada", async () => {
+    const consultar = vi.spyOn(ClienteBrasilNfe.prototype, "consultarNumeracao").mockResolvedValue(catalogo("41"));
+    await consultarNumeracaoFiscalBrasilNfe({ versao: 3 }, sessao); aos(20);
+    await expect(consultarNumeracaoFiscalBrasilNfe({ versao: 3 }, sessao, { renovarSuperada: true })).rejects.toThrow("30 segundos");
+    banco.tx.documentoFiscalSaida.findMany.mockResolvedValue([autorizada("41", 5)]);
+    await expect(consultarNumeracaoFiscalBrasilNfe({ versao: 3 }, sessao)).rejects.toThrow("30 segundos"); expect(consultar).toHaveBeenCalledTimes(1);
   });
 });
