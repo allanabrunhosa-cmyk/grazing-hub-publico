@@ -155,7 +155,7 @@ async function calcularPreviaPedidoBase(tx: Prisma.TransactionClient, p: PedidoF
   if (cartaoNfce && perfil?.uf !== "SP") pendencia("Pagamento com cartão não integrado: este fluxo está validado somente para emitente de São Paulo. Confira as exigências da UF do emitente antes de emitir NFC-e.");
   const doc = String(comprador.documento ?? "").replace(/\D/g, "");
   if (modelo === "55" && (!/^\d{11}$|^\d{14}$/.test(doc) || !String(comprador.nome ?? "").trim())) pendencia("NF-e exige documento e identificação fiscal do destinatário.");
-  const destinatario = resolverDestinatarioBrasilNfe({ modelo: Number(modelo) as 55 | 65, indicadorPresenca: presenca, comprador: { ...comprador, indicadorIe }, cobranca: p.cobrancaSnapshot, consumidorFinal, ...(entregaInternaSp ? { enderecoEntrega: endereco } : {}) });
+  const destinatario = resolverDestinatarioBrasilNfe({ modelo: Number(modelo) as 55 | 65, indicadorPresenca: presenca, comprador: { ...comprador, indicadorIe }, cobranca: p.cobrancaSnapshot, consumidorFinal, omitirInscricaoEstadual: entregaInternaSp });
   destinatario.pendencias.forEach(pendencia);
   const pesos = previa.linhas.map(l => l.valor);
   const rateio = (v: Prisma.Decimal) => pesos.length && v.gt(0) ? ratearFiscal(v.toFixed(2), pesos.map(x => new Prisma.Decimal(x).gt(0) ? x : "0.000001")) : pesos.map(() => "0.00");
@@ -170,7 +170,7 @@ async function calcularPreviaPedidoBase(tx: Prisma.TransactionClient, p: PedidoF
   const documento: DocumentoBrasilNfe = { ModeloDocumento: Number(modelo) as 55 | 65, TipoAmbiente: opcoes.ambiente === "PRODUCAO" ? 1 : 2, NaturezaOperacao: "Venda de mercadorias", Finalidade: 1, IndicadorPresenca: presenca, ConsumidorFinal: consumidorFinal, ...(modalidadeFrete === undefined ? {} : { Transporte: { ModalidadeFrete: modalidadeFrete } }), ValorTotal: p.total.toFixed(2), Pagamentos: forma ? [{ FormaPagamento: forma, VlPago: p.total.toFixed(2), ...(pagamentoCartaoNaoIntegrado ? { TipoIntegracao: false } : {}) }] : [], Produtos: previa.linhas.map((l, n) => ({ NmProduto: descricaoProdutoNfe(l.nome), CodProdutoServico: identificacao.codigosProdutos[n].codigo, NCM: l.ncm, EAN: l.gtin ?? "", ...(l.cest ? { CEST: l.cest } : {}), OrigemProduto: Number(l.origem), CFOP: Number(l.cfop), UnidadeComercial: l.unidade, UnidadeComercialTributavel: l.unidade, Quantidade: l.quantidade, QuantidadeTributavel: l.quantidade, ValorUnitario: brutos[n].div(l.quantidade).toFixed(10), ValorUnitarioTributavel: brutos[n].div(l.quantidade).toFixed(10), ValorTotal: brutos[n].toFixed(2), ...(new Prisma.Decimal(descontos[n]).gt(0) ? { ValorDesconto: descontos[n] } : {}), ValorFrete: fretes[n], ValorOutrasDespesas: custos[n], Imposto: traduzirImpostosBrasilNfe(l) })), ...(doc ? { Cliente: { CpfCnpj: doc, NmCliente: String(comprador.nome ?? ""), IndicadorIe: consumidorFinal ? 9 as const : 1 as const } } : {}) };
   previa.linhas.forEach((linha, indice) => { if (linha.fci?.situacao === "EXIGIDA" && linha.fci.numero) documento.Produtos[indice].nFCI = linha.fci.numero; });
   const indicacoes = [...new Set(previa.linhas.flatMap(l => l.justificativas.filter(j => /Imposto Recolhido por Substitui/i.test(j))))];
-  if (entregaInternaSp) indicacoes.push(observacaoEntregaInternaSp(cobranca));
+  if (entregaInternaSp) indicacoes.push(observacaoEntregaInternaSp(endereco));
   if (indicacoes.length) documento.Observacao = indicacoes.join("; ").slice(0, 5000);
   if (destinatario.cliente) documento.Cliente = destinatario.cliente;
   // MOC7, E04-20: somente o nome fiscal de homologação. A identidade e a

@@ -5,23 +5,33 @@
 NF-e de venda a consumo final, com entrega em SP, para empresa com inscrição estadual de outra UF.
 Para a SEFAZ-SP a entrega define a operação: é **interna**, CFOP 5.xxx, mesmo para contribuinte de fora
 ([RC 17268/2018](https://legislacao.fazenda.sp.gov.br/Paginas/RC17268_2018.aspx), itens 4, 5 e 8;
-[RC 20809/2019](https://legislacao.fazenda.sp.gov.br/Paginas/RC20809_2019.aspx), item 6). Com o endereço
-e a IE de fora, a SEFAZ recusa a nota (521).
+[RC 20809/2019](https://legislacao.fazenda.sp.gov.br/Paginas/RC20809_2019.aspx), item 6).
+
+A SEFAZ recusou os dois formatos já tentados em produção:
+
+| Destinatário na nota | Rejeição | Regra |
+| --- | --- | --- |
+| Endereço e IE de fora, indicador 1 | 521 | I08-70, MOC 7.0, Anexo I |
+| Endereço da entrega em SP, sem IE, indicador 9 | 181 | 12E02-10, [NT 2026.007](https://dfe-portal.svrs.rs.gov.br/NFe/Documentos): busca o CNPJ junto com a UF |
+
+A NT 2026.007 v1.12 (item 3.4) retira a UF dessa busca: até 11/01/2027 em teste e **18/01/2027 em
+produção**. A partir daí a 181 deixa de impedir o endereço da entrega, que é o indicado no texto das RCs.
 
 `entregaInternaSpContribuinteOutraUf` (`fiscal-saida/brasil-nfe-destinatario.ts`), usada por
-`calcularPreviaPedido`, troca somente o destinatário da nota:
+`calcularPreviaPedido`, define hoje:
 
-- nome e CNPJ da cobrança, com o **endereço da entrega**; sem IE e com indicador 9;
-- observação de operação interna (art. 52, § 3º, do RICMS/SP), com a cidade e a UF do adquirente.
+- nome, CNPJ e **endereço da cobrança**, sem IE e com indicador 9;
+- observação de operação interna (art. 52, § 3º, do RICMS/SP) com o endereço da entrega.
 
+O grupo próprio de local de entrega não é usado: exige documento e também busca o CNPJ pela UF (185).
 Pedido, cobrança e cadastro não mudam. A regra prevalece sobre o indicador recebido, para que a
 conferência antes do envio refaça o mesmo documento. Ficam de fora: retirada, revenda, entrega fora de
-SP, NFC-e, IE vazia ou ISENTO e emitente de outra UF; esses casos conservam o endereço da cobrança.
+SP, NFC-e, IE vazia ou ISENTO e emitente de outra UF.
 
-**Decisão de 28/12/2026.** O contador confirmou o formato, conforme informado pelo responsável. Dois pontos
-estavam em aberto nas respostas: a RC 20809/2019, item 7, considerou incorreto o indicador 9 em venda de
-balcão a contribuinte mineiro, e as ementas citam o endereço do adquirente, enquanto o texto manda usar o
-da entrega. A aceitação pela SEFAZ ainda não foi observada.
+**Pendências.** O contador confirmou em 28/12/2026 o indicador 9 e o endereço da entrega; o endereço da
+cobrança exige nova confirmação antes de publicar. A SEFAZ ainda pode recusar por IE não informada (232,
+regra 5E17-50) se consultar o cadastro da outra UF: a NT 2019.001 diz que essa consulta é possível na
+operação interestadual ou na SEFAZ Virtual, e aqui a operação é interna. Aceitação ainda não observada.
 
 **Entrega fora de SP** segue sem preparo: não há regra tributária para outra UF, e o motor só aceita
 CFOP 6.101, 6.102 e 6.405, sem 6.107 e 6.108 (venda a não contribuinte).

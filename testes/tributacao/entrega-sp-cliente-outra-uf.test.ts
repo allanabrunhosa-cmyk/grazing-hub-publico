@@ -11,7 +11,7 @@ import { prepararPayloadSnapshotBrasilNfeLocal } from "@/lib/fiscal-saida/brasil
 import { validarSnapshotBrasilNfe } from "@/lib/fiscal-saida/brasil-nfe";
 
 // Massa exclusivamente sintética. Empresa de Goiás com IE compra para consumo e recebe em São Paulo:
-// a venda é interna (RICMS/SP, art. 52, § 3º) e a SEFAZ recusa a nota com o endereço de fora (521).
+// a venda é interna (RICMS/SP, art. 52, § 3º). A SEFAZ recusa a IE de fora (521) e o CNPJ com UF diferente da do cadastro (181).
 const CNPJ_EMITENTE = "00000000000191", IE_GO = "109876547";
 const cobrancaGo = { tipo: "PJ", documento: "12.345.678/0001-95", razaoSocial: "Empresa Sintética de Goiás LTDA", nomeCompleto: "", inscricaoEstadual: IE_GO, inscricaoMunicipal: "", pais: "Brasil", cep: "74000-000", logradouro: "Avenida Sintética", numero: "100", complemento: "Sala 1", bairro: "Setor Fictício", cidade: "Aparecida de Goiânia", uf: "GO" };
 const entregaSp = { pais: "Brasil", cep: "01001-000", logradouro: "Rua da Entrega Sintética", numero: "20", complemento: "Apto 5", bairro: "Bairro Fictício", cidade: "São Paulo", uf: "SP" };
@@ -41,19 +41,20 @@ function preparar(justificativas: string[] = []) {
 }
 
 describe("NF-e para contribuinte de outra UF com entrega em São Paulo", () => {
-  it("usa CNPJ da empresa com o endereço da entrega, sem IE, como não contribuinte", async () => {
+  it("usa CNPJ e endereço do cadastro da empresa, sem IE, como não contribuinte", async () => {
     const p = pedido(), antes = JSON.stringify(p);
     const r = await calcularPreviaPedido(tx, p, "55", emitir);
     expect(r.pendencias).toEqual([]); expect(r.apto).toBe(true);
     expect(r.documento.Cliente).toEqual({ CpfCnpj: "12345678000195", NmCliente: "Empresa Sintética de Goiás LTDA", IndicadorIe: 9,
-      Endereco: { Cep: "01001000", Logradouro: "Rua da Entrega Sintética", Numero: "20", Complemento: "Apto 5", Bairro: "Bairro Fictício", Municipio: "São Paulo", CodMunicipio: "3550308", Uf: "SP", CodPais: 1058, Pais: "BRASIL" } });
+      Endereco: { Cep: "74000000", Logradouro: "Avenida Sintética", Numero: "100", Complemento: "Sala 1", Bairro: "Setor Fictício", Municipio: "Aparecida de Goiânia", CodMunicipio: "5201405", Uf: "GO", CodPais: 1058, Pais: "BRASIL" } });
+    expect(r.documento).not.toHaveProperty("Entrega");
     expect(r.documento.ConsumidorFinal).toBe(true); expect(r.documento.Produtos[0].CFOP).toBe(5101);
     expect(s.calcular.mock.calls[0][0]).toMatchObject({ ufDestino: "SP", destinatario: "CONSUMIDOR_FINAL" });
     expect(JSON.stringify(p)).toBe(antes);
   });
-  it("declara a operação interna e onde a empresa está, preservando a observação de ST", async () => {
+  it("declara a operação interna e o local da entrega, preservando a observação de ST", async () => {
     const r = await calcularPreviaPedido(tx, pedido(), "55", emitir);
-    expect(r.documento.Observacao).toBe("Operação interna, nos termos do art. 52, § 3º, do RICMS/SP: mercadoria entregue a consumidor final no Estado de São Paulo. Adquirente estabelecido em Aparecida de Goiânia/GO.");
+    expect(r.documento.Observacao).toBe("Operação interna, nos termos do art. 52, § 3º, do RICMS/SP: mercadoria entregue a consumidor final em Rua da Entrega Sintética, 20, Apto 5, Bairro Fictício, São Paulo/SP, CEP 01001-000.");
     preparar(["Imposto Recolhido por Substituição Tributária"]);
     const comSt = await calcularPreviaPedido(tx, pedido(), "55", emitir);
     expect(comSt.documento.Observacao).toMatch(/^Imposto Recolhido por Substituição Tributária; Operação interna/);
@@ -73,13 +74,13 @@ describe("NF-e para contribuinte de outra UF com entrega em São Paulo", () => {
     const payload = JSON.parse(JSON.stringify({ schema: "grazing.fiscal-saida", versao: 2, valores: { total: "165.00" }, tributacao: r }));
     expect(() => validarSnapshotBrasilNfe(payload, { cnpj: CNPJ_EMITENTE, ambiente: "PRODUCAO" })).not.toThrow();
     const enviado = prepararPayloadSnapshotBrasilNfeLocal({ id: "documento-sintetico", hashPayload: "b".repeat(64), versaoPedido: 1, payload } as never, 55, { cnpj: CNPJ_EMITENTE, ambiente: "PRODUCAO" });
-    expect(enviado.payload).toMatchObject({ Cliente: { IndicadorIe: 9, Endereco: { Uf: "SP" } }, Observacao: expect.stringContaining("art. 52") });
+    expect(enviado.payload).toMatchObject({ Cliente: { IndicadorIe: 9, Endereco: { Uf: "GO" } }, Observacao: expect.stringContaining("art. 52") });
     expect(JSON.stringify(enviado.payload)).not.toContain(IE_GO);
   });
-  it("endereço de entrega incompleto bloqueia e aponta a entrega, não a cobrança", async () => {
-    const r = await calcularPreviaPedido(tx, pedido({ entrega: { numero: "" } }), "55", emitir);
+  it("endereço de cobrança incompleto continua bloqueando", async () => {
+    const r = await calcularPreviaPedido(tx, pedido({ cobranca: { numero: "" } }), "55", emitir);
     expect(r.apto).toBe(false); expect(r.documento.Cliente).not.toHaveProperty("Endereco");
-    expect(r.pendencias).toEqual(["Endereço de entrega: numero deve conter de 1 a 60 caracteres."]);
+    expect(r.pendencias).toEqual(["Endereço fiscal de cobrança: numero deve conter de 1 a 60 caracteres."]);
   });
 });
 

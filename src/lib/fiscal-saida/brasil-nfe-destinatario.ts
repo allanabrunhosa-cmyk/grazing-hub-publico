@@ -13,14 +13,14 @@ export type EntradaDestinatarioBrasilNfe = {
   cobranca: unknown;
   /** Decisão da operação no servidor, sem inferir que todo CNPJ é contribuinte. */
   consumidorFinal: boolean;
-  /** Entrega fotografada que substitui o endereço da cobrança no destinatário; a IE da cobrança não a acompanha. */
-  enderecoEntrega?: unknown;
+  /** A nota sai sem a IE da cobrança; só para `entregaInternaSpContribuinteOutraUf`. */
+  omitirInscricaoEstadual?: boolean;
 };
 /** RICMS/SP, art. 52, § 3º, e RC 17268/2018: a entrega em São Paulo torna a venda
- * interna mesmo para contribuinte de outra UF, e a NF-e leva o endereço da entrega.
- * A IE de fora não vale para um endereço paulista, então a nota sai sem ela, com
- * indicador 9. Com o endereço e a IE de fora a SEFAZ recusa (521). Retirada e revenda
- * ficam de fora: a mercadoria pode seguir para a outra UF. */
+ * interna mesmo para contribuinte de outra UF. A NF-e leva o endereço do cadastro,
+ * porque a SEFAZ busca o CNPJ junto com a UF (rejeição 181), e sai sem a IE e com
+ * indicador 9, porque contribuinte de fora em operação interna é recusado (521).
+ * Retirada e revenda ficam de fora: a mercadoria pode seguir para a outra UF. */
 export function entregaInternaSpContribuinteOutraUf(e: {
   modelo: "55" | "65"; atendimento: string | null; consumidorFinal: boolean; ufEmitente: unknown; comprador: unknown; cobranca: unknown; entrega: unknown;
 }): boolean {
@@ -28,17 +28,17 @@ export function entregaInternaSpContribuinteOutraUf(e: {
   return e.modelo === "55" && e.atendimento === "ENTREGA" && e.consumidorFinal && e.ufEmitente === "SP" && uf(e.entrega) === "SP"
     && !!UFS_IBGE[uf(e.cobranca)] && uf(e.cobranca) !== "SP" && !!ie && ie !== "ISENTO";
 }
-/** Informação complementar recomendada pela RC 20809/2019, item 6. */
-export function observacaoEntregaInternaSp(cobranca: unknown): string {
-  const c = objeto(cobranca);
-  return `Operação interna, nos termos do art. 52, § 3º, do RICMS/SP: mercadoria entregue a consumidor final no Estado de São Paulo. Adquirente estabelecido em ${texto(c.cidade)}/${texto(c.uf).toUpperCase()}.`;
+/** Informação complementar recomendada pela RC 20809/2019, item 6, com o local da entrega.
+ * O grupo próprio de local de entrega exige documento e também busca o CNPJ pela UF (185). */
+export function observacaoEntregaInternaSp(entrega: unknown): string {
+  const e = objeto(entrega), rua = [e.logradouro, e.numero, e.complemento, e.bairro].map(texto).filter(Boolean).join(", ");
+  return `Operação interna, nos termos do art. 52, § 3º, do RICMS/SP: mercadoria entregue a consumidor final em ${rua}, ${texto(e.cidade)}/${texto(e.uf).toUpperCase()}, CEP ${texto(e.cep)}.`;
 }
 /** Traduz dados fotografados, nunca consulta/preenche cadastros atuais. Código
  * ausente pode ser resolvido na tabela oficial por cidade/UF exatas e unívocas,
  * sem inferência pelo CEP nem alteração do endereço fotografado. */
 export function resolverDestinatarioBrasilNfe(entrada: EntradaDestinatarioBrasilNfe): { cliente?: DocumentoBrasilNfe["Cliente"]; pendencias: string[] } {
-  const comprador = identidadeFiscalCobranca(objeto(entrada.comprador), entrada.cobranca), endereco = objeto(entrada.enderecoEntrega ?? entrada.cobranca);
-  const rotulo = entrada.enderecoEntrega ? "Endereço de entrega" : "Endereço fiscal de cobrança";
+  const comprador = identidadeFiscalCobranca(objeto(entrada.comprador), entrada.cobranca), endereco = objeto(entrada.cobranca);
   const pendencias: string[] = [];
   const documentoBruto = texto(comprador.documento), documento = documentoBruto.replace(/[.\s/-]/g, "");
   const obrigatorio = entrada.modelo === 55 || entrada.indicadorPresenca === 4;
@@ -46,7 +46,7 @@ export function resolverDestinatarioBrasilNfe(entrada: EntradaDestinatarioBrasil
   if (!/^(?:\d{11}|\d{14})$/.test(documento)) pendencias.push("Destinatário: informar CPF/CNPJ fiscal com 11/14 dígitos, sem letras.");
   const nome = texto(comprador.tipo === "PJ" ? comprador.razaoSocial : comprador.nome);
   if (!nome || nome.length > 60 || /[\u0000-\u001f]/.test(nome)) pendencias.push("Destinatário: nome/razão social fiscal deve conter de 1 a 60 caracteres.");
-  const ie = entrada.enderecoEntrega ? "" : texto(comprador.inscricaoEstadual);
+  const ie = entrada.omitirInscricaoEstadual ? "" : texto(comprador.inscricaoEstadual);
   // IE preenchida comprova necessidade de indicador contribuinte; ausência não
   // transforma automaticamente empresa PJ em contribuinte ou isenta.
   const indicador = comprador.indicadorIe === 1 || comprador.indicadorIe === 2 || comprador.indicadorIe === 9 ? comprador.indicadorIe : ie && ie.toUpperCase() !== "ISENTO" ? 1 : entrada.consumidorFinal ? 9 : undefined;
@@ -57,7 +57,7 @@ export function resolverDestinatarioBrasilNfe(entrada: EntradaDestinatarioBrasil
   let enderecoFiscal: Record<string, unknown> | undefined;
   if (obrigatorio) {
     const pais = texto(endereco.pais).toLocaleUpperCase("pt-BR");
-    if (pais !== "BRASIL" && pais !== "BR") pendencias.push(`${rotulo}: confirmar país Brasil; operação exterior exige contrato fiscal próprio.`);
+    if (pais !== "BRASIL" && pais !== "BR") pendencias.push("Endereço fiscal de cobrança: confirmar país Brasil; operação exterior exige contrato fiscal próprio.");
     const cep = texto(endereco.cep).replace(/[-\s]/g, ""), uf = texto(endereco.uf).toUpperCase();
     const cidade = texto(endereco.cidade);
     const normalizarMunicipio = (v: string) => v.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").trim().toLocaleUpperCase("pt-BR");
@@ -66,14 +66,14 @@ export function resolverDestinatarioBrasilNfe(entrada: EntradaDestinatarioBrasil
     const codigoAusente = codigosInformados.length === 0;
     const codigoMunicipio = codigoAusente ? municipios.length === 1 ? municipios[0].codigo : "" : texto(codigosInformados[0]);
     const codigosCoerentes = codigosInformados.every(v => typeof v === "string" && texto(v) === codigoMunicipio);
-    if (!/^\d{8}$/.test(cep)) pendencias.push(`${rotulo}: CEP deve conter oito dígitos.`);
-    if (!UFS_IBGE[uf]) pendencias.push(`${rotulo}: UF brasileira ausente ou inválida.`);
-    if (!codigosCoerentes || !/^\d{7}$/.test(codigoMunicipio) || codigoMunicipio.slice(0, 2) !== UFS_IBGE[uf] || municipios.length === 1 && codigoMunicipio !== municipios[0].codigo) pendencias.push(`${rotulo}: código IBGE de sete dígitos deve estar comprovado e corresponder à cidade e à UF; não inferir pelo CEP.`);
+    if (!/^\d{8}$/.test(cep)) pendencias.push("Endereço fiscal de cobrança: CEP deve conter oito dígitos.");
+    if (!UFS_IBGE[uf]) pendencias.push("Endereço fiscal de cobrança: UF brasileira ausente ou inválida.");
+    if (!codigosCoerentes || !/^\d{7}$/.test(codigoMunicipio) || codigoMunicipio.slice(0, 2) !== UFS_IBGE[uf] || municipios.length === 1 && codigoMunicipio !== municipios[0].codigo) pendencias.push("Endereço fiscal de cobrança: código IBGE de sete dígitos deve estar comprovado e corresponder à cidade e à UF; não inferir pelo CEP.");
     for (const campo of ["logradouro", "numero", "bairro", "cidade"] as const) {
       const s = texto(endereco[campo]);
-      if (!s || s.length > 60 || /[\u0000-\u001f]/.test(s)) pendencias.push(`${rotulo}: ${campo} deve conter de 1 a 60 caracteres.`);
+      if (!s || s.length > 60 || /[\u0000-\u001f]/.test(s)) pendencias.push(`Endereço fiscal de cobrança: ${campo} deve conter de 1 a 60 caracteres.`);
     }
-    if (texto(endereco.complemento).length > 60) pendencias.push(`${rotulo}: complemento deve conter até 60 caracteres.`);
+    if (texto(endereco.complemento).length > 60) pendencias.push("Endereço fiscal de cobrança: complemento deve conter até 60 caracteres.");
     enderecoFiscal = { Cep: cep, Logradouro: texto(endereco.logradouro), Numero: texto(endereco.numero), Bairro: texto(endereco.bairro), Municipio: texto(endereco.cidade), CodMunicipio: codigoMunicipio, Uf: uf, CodPais: 1058, Pais: "BRASIL", ...(texto(endereco.complemento) ? { Complemento: texto(endereco.complemento) } : {}) };
   }
   if (pendencias.length || indicador === undefined) return { pendencias };
