@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { interpretarConsultaBrasilNfe } from "@/lib/fiscal-saida/brasilnfe/consulta";
-import { interpretarRecuperacaoFiscalBrasilNfe } from "@/lib/fiscal-saida/brasilnfe/resposta-fiscal";
+import { interpretarRecuperacaoFiscalBrasilNfe, mesmaNumeracaoEmOutraChaveBrasilNfe, tentativaSemRespostaSefazBrasilNfe } from "@/lib/fiscal-saida/brasilnfe/resposta-fiscal";
 import { chaveFicticia, identidadeFicticia, notaFicticia, respostaFicticia } from "./brasilnfe-fixtures";
 const rejeitada = (codigo = 181) => ({ ...notaFicticia(), Status: 3, Emitida: false, CodStatusResposta: codigo, NumeroProtocolo: null });
 function recuperar(nota: unknown, historico: unknown[] = [], status = 1) {
@@ -16,7 +16,7 @@ describe("Recuperação de rejeição única com identidade fiscal comprovada", 
     expect(r.retorno).not.toHaveProperty("protocolo"); expect(r.retorno.erro).toContain("reenvio automático permanece bloqueado");
     expect(recuperar(rejeitada(), [], status).retorno.eventoId).toBe(r.retorno.eventoId);
   });
-  it.each([209, 215, 225, 229, 230, 231, 232, 233, 234, 237, 383, 386, 462, 463, 464, 591, 600, 611, 717, 725, 777, 778, 787, 788, 789, 796])("aceita rejeição %s da lista restrita em uma única tentativa", codigo => {
+  it.each([209, 215, 225, 229, 230, 231, 232, 233, 234, 237, 383, 386, 462, 463, 464, 521, 591, 600, 611, 717, 725, 777, 778, 787, 788, 789, 796])("aceita rejeição %s da lista restrita em uma única tentativa", codigo => {
     expect(recuperar(rejeitada(codigo)).retorno.status).toBe("REJEITADO");
   });
   it.each([182, 204, 539, 105, 108])("código não incluído %s exige conferência", codigo => {
@@ -36,6 +36,27 @@ describe("Recuperação de rejeição única com identidade fiscal comprovada", 
   it("rejeição recuperada conserva motivo do CFOP da NFC-e", () => {
     expect(recuperar(rejeitada(717)).retorno).toMatchObject({ status: "REJEITADO", erro: expect.stringContaining("NFC-e em operação não presencial") });
     expect(recuperar(rejeitada(725)).retorno).toMatchObject({ status: "REJEITADO", erro: expect.stringContaining("CFOP inválido para NFC-e") });
+  });
+  it("521 explica a operação interna com contribuinte de outro estado", () => {
+    expect(recuperar(rejeitada(521)).retorno).toMatchObject({ status: "REJEITADO", erro: expect.stringContaining("contribuinte de ICMS de outro estado") });
+  });
+  it("sem resposta da SEFAZ só identifica o número a conferir; sozinha continua em conferência", () => {
+    const r = recuperar(rejeitada(0));
+    expect(r.retorno.status).toBe("PENDENTE_CONFERENCIA");
+    expect(tentativaSemRespostaSefazBrasilNfe(r.evidencia)).toEqual({ chave: chaveFicticia(), numero: "123", serie: "1" });
+  });
+  it.each([
+    ["código da SEFAZ", rejeitada(204), []], ["autorizada", notaFicticia(), []], ["em processamento", { ...rejeitada(0), Status: 2 }, []],
+    ["sem chave", { ...rejeitada(0), Chave: null }, []], ["sem número", { ...rejeitada(0), Numero: null }, []],
+    ["mais de uma tentativa", rejeitada(0), [{ ...rejeitada(0), Chave: chaveFicticia(55, "000000124"), Numero: "124" }]],
+  ] as const)("não usa a prova do número quando %s", (_caso, nota, historico) => {
+    expect(tentativaSemRespostaSefazBrasilNfe(recuperar(nota, [...historico]).evidencia)).toBeNull();
+  });
+  it("mesma numeração exige UF, emitente, modelo, série, número e tipo de emissão iguais em outra chave", () => {
+    const base = chaveFicticia(), trocar = (inicio: number, v: string) => base.slice(0, inicio) + v + base.slice(inicio + v.length), outra = trocar(35, "00000099");
+    expect(mesmaNumeracaoEmOutraChaveBrasilNfe(base, outra)).toBe(true);
+    expect(mesmaNumeracaoEmOutraChaveBrasilNfe(base, trocar(2, "2611"))).toBe(true);
+    for (const v of [base, null, undefined, "123", trocar(0, "33"), trocar(6, "11"), trocar(20, "65"), trocar(22, "002"), trocar(25, "000000124"), trocar(34, "6")]) expect(mesmaNumeracaoEmOutraChaveBrasilNfe(base, v)).toBe(false);
   });
   it("600 com histórico divergente mantém conferência; código sozinho não basta", () => {
     expect(recuperar(rejeitada(600), [{ ...rejeitada(600), Chave: chaveFicticia(55, "000000124"), Numero: "124" }]).retorno.status).toBe("PENDENTE_CONFERENCIA");

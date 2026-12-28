@@ -1,5 +1,26 @@
 # Fiscal
 
+## Tentativa sem resultado que comprovadamente não emitiu — 28/12/2026
+
+NF-e podiam ficar em `PENDENTE_CONFERENCIA` para sempre, sem ação de tela. Consultar resultado, ou um
+novo clique em Emitir, passa a gravar `REJEITADO` e liberar outra revisão com uma destas provas:
+
+- **Envio não iniciado:** o emissor não localiza a nota e não existe o evento
+  `emissao-manual-consumida:<documento>`, gravado antes do único POST. A leitura usa a trava
+  `fiscal-saida` com a consulta em curso; um processo atrasado não consegue mais enviar. Caso
+  visto em 28/12/2026 enquanto a VPS construía uma publicação; a causa exata não ficou registrada.
+- **Número autorizado em outra nota:** o emissor encerrou a única tentativa (Status 3, código 0, não
+  emitida, sem protocolo) porque não obteve resposta da SEFAZ, e outra nota do HUB foi autorizada com
+  a mesma UF, CNPJ, modelo, série, número e tipo de emissão, em outra chave. A SEFAZ não autoriza as
+  duas (rejeição 539). Regra em `tentativaSemRespostaSefazBrasilNfe` e
+  `mesmaNumeracaoEmOutraChaveBrasilNfe` (`resposta-fiscal.ts`); busca em `confirmarNumeroDeOutraNota`
+  (`operacional.ts`).
+- **Rejeição 521** entrou em `rejeicoesComprovadas`: operação interna com destinatário contribuinte de
+  ICMS de outra UF. Libera nova emissão, mas repetir sem corrigir destinatário ou CFOP repete a rejeição.
+
+Sem a prova a nota continua em conferência. Falha de comunicação sozinha nunca libera: a SEFAZ pode ter
+autorizado sem o emissor saber. Enquanto nenhuma outra nota usar o número, aguardar e consultar de novo.
+
 ## Rejeição 717: NFC-e em operação não presencial — 22/12/2026
 
 Pedidos #23492 e #23715 (site, retirada) saíram em NFC-e com presença 2 (internet), valor
@@ -95,7 +116,7 @@ Consulta sem resultado único (`interpretarRecuperacaoFiscalBrasilNfe`) continua
 `PENDENTE_CONFERENCIA` e sem reenvio, mas o texto distingue: nota ainda não
 localizada pelo emissor, nota recebida sem autorização/rejeição definitiva, ou mais
 de uma tentativa registrada. Nos dois primeiros casos basta aguardar e usar
-Consultar resultado. Ausência persistente segue sem liberar novo envio.
+Consultar resultado. Ausência persistente segue sem liberar novo envio, salvo as provas de 28/12/2026.
 
 ## NFS-e pelo MCP — 10/12/2026
 

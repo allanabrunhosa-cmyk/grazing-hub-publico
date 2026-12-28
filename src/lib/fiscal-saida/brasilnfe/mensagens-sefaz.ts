@@ -20,6 +20,7 @@ const emissao: Record<number, string> = {
   462: "Identificador do CSC do QR-Code não cadastrado na SEFAZ. Confira o CSC e o ambiente da NFC-e nas configurações do emissor.",
   463: "Identificador do CSC do QR-Code revogado. Confira o CSC vigente e o ambiente da NFC-e nas configurações do emissor.",
   464: "Hash do QR-Code diferente do calculado pela SEFAZ. Confira o CSC e a configuração da NFC-e no emissor.",
+  521: "O cliente é contribuinte de ICMS de outro estado e a nota saiu como operação interna. Confira com o contador o estado do destinatário, o local de entrega e o CFOP. Emitir de novo sem corrigir repete a rejeição.",
   539: "Duplicidade de nota fiscal com diferença na chave de acesso. Consulte a nota já registrada na SEFAZ antes de qualquer novo envio.",
   591: "CSOSN incompatível com o regime tributário do emitente. Confira o regime da empresa e o ICMS do produto.",
   600: "CSOSN do produto incompatível com destinatário não contribuinte na NF-e. Confira o CSOSN na regra de ICMS dos itens indicados. Corrija o cadastro antes de tentar novamente.",

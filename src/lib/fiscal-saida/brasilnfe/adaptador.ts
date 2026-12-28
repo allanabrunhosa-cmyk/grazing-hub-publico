@@ -5,7 +5,7 @@ import { BLOQUEIO_OPERACIONAL_BRASILNFE_M1 } from "../provedor";
 import { codigoAmbienteBrasilNfe, conferirIdentidadeBrasilNfe, ErroConsultaBrasilNfe, interpretarConsultaBrasilNfe, prepararConsultaBrasilNfe, type EvidenciaConsultaBrasilNfe, type RequisicaoConsultaBrasilNfe } from "./consulta";
 import { normalizarCnpjBrasilNfe } from "./mapeamento";
 import { validarArquivosBrasilNfe, validarXmlCancelamentoBrasilNfe } from "./arquivos";
-import { conferirAutorizacaoBrasilNfe, interpretarEnvioFiscalBrasilNfe, interpretarRecuperacaoFiscalBrasilNfe, respostaFiscalBrasilNfe, type DadosAutorizacaoBrasilNfe } from "./resposta-fiscal";
+import { conferirAutorizacaoBrasilNfe, interpretarEnvioFiscalBrasilNfe, interpretarRecuperacaoFiscalBrasilNfe, respostaFiscalBrasilNfe, tentativaSemRespostaSefazBrasilNfe, type DadosAutorizacaoBrasilNfe } from "./resposta-fiscal";
 import type { ResultadoPayloadLocalBrasilNfe } from "./payload-local-tipos";
 import { ErroHttpBrasilNfe, type ClienteBrasilNfe } from "./cliente";
 import { exigirTransmissaoBrasilNfeLiberada } from "./bloqueio-transmissao";
@@ -20,8 +20,11 @@ export type PortaOperacaoBrasilNfe = {
   preparar(identidade: IdentidadeFiscalSaida, fotografia: Prisma.JsonValue): Promise<ResultadoPayloadLocalBrasilNfe>;
   obterAutorizacao(identidade: IdentidadeFiscalSaida): Promise<DadosAutorizacaoBrasilNfe | null>;
   /** Chamada só quando a consulta não localiza a nota. Devolve o motivo quando há prova de que
-   * o emissor recusou o envio antes da SEFAZ; nulo mantém a conferência. */
+   * o emissor recusou o envio antes da SEFAZ ou de que o envio nem saiu do HUB; nulo mantém a conferência. */
   confirmarRecusaEnvio?(identidade: IdentidadeFiscalSaida): Promise<string | null>;
+  /** Chamada só quando o emissor encerrou a tentativa sem resposta da SEFAZ. Devolve o motivo quando
+   * o mesmo número já foi autorizado em outra nota do HUB; nulo mantém a conferência. */
+  confirmarNumeroDeOutraNota?(identidade: IdentidadeFiscalSaida, tentativa: { chave: string; numero: string; serie: string }): Promise<string | null>;
 };
 export class ErroAdaptadorBrasilNfe extends Error {
   constructor() { super(BLOQUEIO_OPERACIONAL_BRASILNFE_M1); this.name = "ErroAdaptadorBrasilNfe"; }
@@ -82,6 +85,11 @@ export class AdaptadorBrasilNfeM1 implements AdaptadorFiscalSaida {
     if (!evidencia.encontrada && !evidencia.notaPrincipal && !evidencia.historico.length && !autorizacao) {
       const motivo = await this.porta!.confirmarRecusaEnvio?.(i);
       if (motivo) return respostaFiscalBrasilNfe(i, { status: "REJEITADO", erro: motivo });
+    }
+    const tentativa = autorizacao ? null : tentativaSemRespostaSefazBrasilNfe(evidencia);
+    if (tentativa) {
+      const motivo = await this.porta!.confirmarNumeroDeOutraNota?.(i, tentativa);
+      if (motivo) return respostaFiscalBrasilNfe(i, { status: "REJEITADO", referencia: tentativa.chave, ...tentativa, erro: motivo }, 0);
     }
     return interpretarRecuperacaoFiscalBrasilNfe(evidencia, i);
   }
