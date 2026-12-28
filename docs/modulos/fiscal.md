@@ -18,9 +18,10 @@ Pedido, cobrança e cadastro não mudam. A regra prevalece sobre o indicador rec
 conferência antes do envio refaça o mesmo documento. Ficam de fora: retirada, revenda, entrega fora de
 SP, NFC-e, IE vazia ou ISENTO e emitente de outra UF; esses casos conservam o endereço da cobrança.
 
-**Pontos a confirmar com o contador antes de publicar.** A RC 20809/2019, item 7, considerou incorreto o
-indicador 9 em venda de balcão a contribuinte mineiro. As ementas das duas respostas citam o endereço
-do adquirente, e o texto delas manda usar o da entrega. A aceitação pela SEFAZ ainda não foi observada.
+**Decisão de 28/12/2026.** O contador confirmou o formato, conforme informado pelo responsável. Dois pontos
+estavam em aberto nas respostas: a RC 20809/2019, item 7, considerou incorreto o indicador 9 em venda de
+balcão a contribuinte mineiro, e as ementas citam o endereço do adquirente, enquanto o texto manda usar o
+da entrega. A aceitação pela SEFAZ ainda não foi observada.
 
 **Entrega fora de SP** segue sem preparo: não há regra tributária para outra UF, e o motor só aceita
 CFOP 6.101, 6.102 e 6.405, sem 6.107 e 6.108 (venda a não contribuinte).
