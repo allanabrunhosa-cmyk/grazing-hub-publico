@@ -105,9 +105,10 @@ function normalizarCobrancaPedido(d: Record<string, unknown>): EnderecoPedidoEnt
   try { return { ...normalizarEnderecoPedido(d), ...validarIdentidadeCobranca(d) }; }
   catch (erro) { throw new ErroPedidoVenda(erro instanceof Error ? erro.message : "Cobrança inválida."); }
 }
-/** Orçamentos podem omitir pagamento; confirmação exige informação comercial ou condição HUB explícita. */
-export function exigirPagamentoConfirmacao(d: PedidoEntrada, modo: "HUB" | "EXTERNO", condicaoInformada: boolean) {
-  if (!d.pagamentoInformado && !(modo === "HUB" && condicaoInformada)) throw new ErroPedidoVenda("Informe as informações de pagamento antes de confirmar o pedido. Você pode salvar um orçamento sem pagamento.");
+/** Orçamentos podem omitir pagamento; a confirmação exige a forma definida no próprio pedido.
+ * Só o contrato financeiro legado define a forma nas parcelas da condição, em vez do pedido. */
+export function exigirPagamentoConfirmacao(d: PedidoEntrada, formaNaCondicaoLegada = false) {
+  if (!d.pagamentoInformado && !formaNaCondicaoLegada) throw new ErroPedidoVenda("Defina a forma de pagamento antes de confirmar o pedido. Você pode salvar um orçamento sem pagamento.");
 }
 export function validarEntradaPedido(valor: unknown): PedidoEntrada {
   const d = objeto(valor);

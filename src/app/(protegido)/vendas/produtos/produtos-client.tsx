@@ -47,6 +47,7 @@ export const ESTILO_TABELA_CATALOGO = `@media(max-width:639px){.produtos-catalog
 const moeda = (n: number | string) => Number(n).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const classes = { PRINCIPAL: "Produto", COMPLEMENTO: "Complemento" };
 const novo = (categoriaId?: string): ProdutoEntrada => ({ id: "", versao: 0, nome: "", especificacao: null, descricao: null, tipo: "PADRAO", classificacao: "PRINCIPAL", classificacoes: ["PRINCIPAL"], tempoPreparoMinutos: null, codigo: null, unidade: "UN", fotoUrl: null, observacoes: null, modoPreparo: null, ativo: true, categorias: categoriaId ? [categoriaId] : [], grupos: [], preco: "0", componentes: [] });
+const vincularGrupo = (g: DadosProdutos["grupos"][number]) => ({ grupoId: g.id, usarPadrao: g.tipo === "EXTRAS", minimo: 0, maximo: null, opcoesExcluidas: [] });
 
 export function ProdutosVenda({ dados, adicionar, editar, adicionarCatalogo = false, editarCatalogo = false, podeCadastrarInsumo = false, podeVerFiscal = false, podeEditarFiscal = false, situacaoInicial = "ativos", entidadeInicialId, crt }: {
   dados: DadosProdutos; adicionar: boolean; editar: boolean; adicionarCatalogo?: boolean; editarCatalogo?: boolean; podeCadastrarInsumo?: boolean; podeVerFiscal?: boolean; podeEditarFiscal?: boolean; situacaoInicial?: string; entidadeInicialId?: string; crt?: CrtFiscal;
@@ -84,7 +85,8 @@ export function ProdutosVenda({ dados, adicionar, editar, adicionarCatalogo = fa
   const [categoriaRapida, setCategoriaRapida] = useState<CategoriaEntrada | null>(null);
   const [abertos, setAbertos] = useState<string[]>(alvoInicial ? [alvoInicial.id] : []);
   const normal = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const novoItem = novo;
+  // Todo produto novo já oferece Extras; quem cadastra pode retirar o grupo antes de salvar.
+  const novoItem = (categoriaId?: string): ProdutoEntrada => ({ ...novo(categoriaId), grupos: dados.grupos.filter(g => g.tipo === "EXTRAS" && g.ativo).map(vincularGrupo) });
   const filtrados = dados.produtos.filter(p => !ehComplemento(p) && (situacao === "todos" || p.ativo === (situacao === "ativos")) && (!categoria || p.categorias.includes(categoria)) && normal(p.nome + " " + (p.especificacao ?? "") + " " + (p.codigo ?? "")).includes(normal(busca)));
   const categoriaAtual = categoriasDoEscopo.find(c => c.id === categoria);
   if (categoriaAtual) { const posicoes = new Map(categoriaAtual.produtos.map(v => [v.produtoId, v.ordem])); filtrados.sort((a, b) => (posicoes.get(a.id) ?? 0) - (posicoes.get(b.id) ?? 0) || a.nome.localeCompare(b.nome, "pt-BR")); }
@@ -151,7 +153,6 @@ function EditorProduto({ inicial, dados: dadosOriginais, fechar, adicionarCatalo
   const configuracaoObrigatoriaPaga = precoObrigatorioNaConfiguracao(dados.grupos, d.grupos);
   const campo = <K extends keyof ProdutoEntrada>(chave: K, valor: ProdutoEntrada[K]) => setD(a => ({ ...a, [chave]: valor }));
   const abas = [["identificacao","Identificação"],["preco","Preço"],["composicao","Receita"],["disponibilidade","Disponibilidade"],...(podeVerFiscal ? [["fiscal","Fiscal"]] : [])];
-  const vincularGrupo = (g: DadosProdutos["grupos"][number]) => ({ grupoId: g.id, usarPadrao: g.tipo === "EXTRAS", minimo: 0, maximo: null, opcoesExcluidas: [] });
   function blocoGrupo(g: DadosProdutos["grupos"][number], alca?: React.ReactNode) {
     const aberto = gruposAbertos.includes(g.id);
     const conteudoId = `complementos-do-grupo-${g.id}`;

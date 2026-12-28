@@ -28,7 +28,7 @@ export const FUNCOES_NEGOCIO_MCP = [
   funcao("pedidos_consultar", "Pedidos", "Consultar pedidos em páginas de 50, detalhes e histórico operacional", "vendas.pedidos", "visualizar", ConsultaMcp.omit({ ativo: true, tamanho: true }).extend({ de: DataMcp.optional(), ate: DataMcp.optional() }).refine(d=>!d.de || !d.ate || d.de<=d.ate)),
   funcao("pedidos_criar_rascunho", "Pedidos", "Criar orçamento no fluxo normal do HUB", "vendas.pedidos", "adicionar", PedidoMcp),
   funcao("pedidos_salvar_rascunho", "Pedidos", "Atualizar orçamento existente", "vendas.pedidos", "adicionar", alvo.extend({ pedido: PedidoMcp })),
-  funcao("pedidos_confirmar", "Pedidos", "Confirmar orçamento com seus efeitos normais", "vendas.pedidos.confirmar", "editar", alvo.extend({ condicaoFinanceira: CondicaoFinanceiraMcp.optional() }), true),
+  funcao("pedidos_confirmar", "Pedidos", "Confirmar orçamento com seus efeitos normais; o orçamento precisa ter pagamentoInformado com a forma de pagamento", "vendas.pedidos.confirmar", "editar", alvo.extend({ condicaoFinanceira: CondicaoFinanceiraMcp.optional() }), true),
   funcao("pedidos_revisar", "Pedidos", "Revisar pedido confirmado com snapshots preservados", "vendas.pedidos.revisar", "editar", alvo.extend({ pedido: PedidoMcp }), true),
   funcao("pedidos_cancelar", "Pedidos", "Cancelar pedido sem inventar devolução financeira", "vendas.pedidos.cancelar", "editar", alvo.extend({ motivo }), true),
   funcao("pedidos_registrar_entrega", "Pedidos", "Registrar entrega sem registrar pagamento", "vendas.pedidos.revisar", "editar", alvo),

@@ -746,6 +746,9 @@ reutiliza a variante oficial aditiva `salvar`; os demais controles mantêm as pr
   confirmado e operador autorizado, a opção permanece visível na etapa atual
   Entregue, desabilitada com explicação. Após retorno autorizado, ela volta a
   ficar disponível mesmo com primeira entrega registrada; o histórico permanece.
+  Orçamento mostra Cancelar orçamento nessa mesma posição do menu e, no editor, como
+  `Button outline` com X no fim do rodapé (alinhado à direita a partir de 640 px). Os
+  dois abrem o mesmo diálogo de motivo (`cancelar-orcamento.tsx`), com confirmador `saida`.
   Calendário fecha o Popover
   antes de abrir detalhe ou documento.
 - Detalhe usa a variante aditiva `DialogContent painel-direito`, com largura

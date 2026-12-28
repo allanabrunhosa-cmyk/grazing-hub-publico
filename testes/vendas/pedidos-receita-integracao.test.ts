@@ -155,6 +155,18 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Chave Pedidos geram re
     expect(await titulos(rascunho.id)).toEqual([]);
   });
 
+  it("sem forma de pagamento no orçamento, a confirmação é recusada mesmo com condição financeira", async () => {
+    const condicao = { categoriaId, dataCompetencia: "2026-09-20", creditoUtilizado: "0.00", parcelas: [{ valor: "100.00", vencimento: "2026-09-20", formaPagamentoVendaId: formaId }] };
+    const semPagamento = { ...entrada(produto100), pagamentoInformado: null };
+    const legado = await criarRascunhoPedido(semPagamento, chave(), admin, "HUB", 0), atual = await criarRascunhoPedido(semPagamento, chave(), admin, "HUB", 1);
+    for (const r of [legado, atual]) {
+      await expect(confirmarPedido(r.id, r.versao, chave(), admin)).rejects.toThrow("forma de pagamento");
+      await expect(confirmarPedido(r.id, r.versao, chave(), admin, condicao)).rejects.toThrow("forma de pagamento");
+      expect(await sim.prisma.pedidoVenda.findUniqueOrThrow({ where: { id: r.id } })).toMatchObject({ status: "RASCUNHO", versao: r.versao });
+      expect(await sim.prisma.historicoFinanceiroPedido.count({ where: { pedidoId: r.id } })).toBe(0);
+    }
+  });
+
   it("religar vale para novas confirmações e não cria receita retroativa", async () => {
     const semReceita = await confirmado(produto100);
     // Orçamento feito com a chave desligada e confirmado depois de religar gera receita.

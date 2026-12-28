@@ -33,11 +33,10 @@ describe("Contrato compartilhado Clientes / Pedidos", () => {
   it("orçamento sem pagamento é válido, mas a confirmação exige informação explícita", () => {
     const d = validarEntradaPedido(orcamento);
     expect(d.pagamentoInformado).toBeUndefined();
-    expect(() => exigirPagamentoConfirmacao(d, "EXTERNO", false)).toThrow(/pagamento/);
-    expect(() => exigirPagamentoConfirmacao(d, "EXTERNO", true)).toThrow(/pagamento/);
-    expect(() => exigirPagamentoConfirmacao(d, "HUB", false)).toThrow(/pagamento/);
-    expect(() => exigirPagamentoConfirmacao(d, "HUB", true)).not.toThrow();
-    expect(() => exigirPagamentoConfirmacao({ ...d, pagamentoInformado: { formaId: "pix-ficticio", parcelas: 1, vencimentos: [] } }, "EXTERNO", false)).not.toThrow();
+    expect(() => exigirPagamentoConfirmacao(d)).toThrow(/forma de pagamento/);
+    // Somente o contrato financeiro legado define a forma nas parcelas da condição.
+    expect(() => exigirPagamentoConfirmacao(d, true)).not.toThrow();
+    expect(() => exigirPagamentoConfirmacao({ ...d, pagamentoInformado: { formaId: "pix-ficticio", parcelas: 1, vencimentos: [] } })).not.toThrow();
   });
   it("dados padrão de entrega excluem informações próprias do pedido", () => {
     const entrega = validarEntregaPadraoCliente({ destinatario: { nome: "Pessoa fictícia", contato: "+55(11)97658-6412" }, endereco: endereco("3"), atendimento: "RETIRADA", previsaoData: "2026-10-10" });
