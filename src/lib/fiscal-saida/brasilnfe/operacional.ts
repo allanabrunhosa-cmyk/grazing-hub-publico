@@ -354,7 +354,10 @@ export async function prepararEmissaoPedidoBrasilNfe(pedidoId: string, versaoPed
   if (await prisma.$transaction(tx => acompanhamentoDoPedido(tx, pedidoId)) || p.referenciaOrigem || p.origem !== "INTERNO") pendencias.push({ campo: "documentoExterno", mensagem: "Venda originada em sistema externo: conferir e vincular o documento já emitido no sistema de origem antes de qualquer emissão pelo HUB.", href: linkIntegracao });
   const primeira = plano?.evidencia.primeiraEmissaoPendente === true;
   if (!primeira && (d.tentativas || !["SEM_EMISSOR", "PREPARADO"].includes(d.status))) pendencias.push({ campo: "resultado", mensagem: "Documento já processado. Consulte o próprio documento; reenvio automático permanece proibido.", href: linkIntegracao });
-  const dadosEmitente = objeto(payload.emitente), comprador = identidadeFiscalCobranca(objeto(payload.comprador), payload.cobranca), endereco = objeto(payload.cobranca);
+  const dadosEmitente = objeto(payload.emitente), comprador = identidadeFiscalCobranca(objeto(payload.comprador), payload.cobranca), cobranca = objeto(payload.cobranca);
+  // O endereço exibido é o da nota, que na entrega interna em SP não é o da cobrança.
+  const enderecoNota = objeto(objeto(objeto(tributacao.documento).Cliente).Endereco);
+  const enderecoDestinatario = enderecoNota.Uf ? [enderecoNota.Logradouro, enderecoNota.Numero, enderecoNota.Municipio, enderecoNota.Uf] : [cobranca.logradouro, cobranca.numero, cobranca.cidade, cobranca.uf];
   const dataFotografada = texto(objeto(objeto(objeto(payload.tributacao).previa).contexto).data, 10);
   const regime = await obterRegimeFiscalEmpresaBrasilNfe(payload.versao === 2 ? dataFotografada ?? hojeCivilRegraBrasilNfe() : diaOperacaoDocumentoBrasilNfe(payload), sessao);
   const arquivos = await prisma.$queryRaw<{ xmlDisponivel: boolean }[]>`SELECT xml IS NOT NULL AS "xmlDisponivel" FROM "DocumentoFiscalSaida" WHERE id=${d.id}`;
@@ -366,7 +369,7 @@ export async function prepararEmissaoPedidoBrasilNfe(pedidoId: string, versaoPed
   const exigeEscolhaPresenca = ![1, 2, 3, 4, 5, 9].includes(indicadorPresenca as number) || modelo === 55 && indicadorPresenca === 4;
   return { pedidoId, numeroPedido: p.numero, versaoPedido, modelo, ambiente, ambientesDisponiveis: ["HOMOLOGACAO", "PRODUCAO"], modeloSugerido: 65,
     emitente: { nome: texto(dadosEmitente.nome), cnpj: texto(dadosEmitente.cnpj), ie: regime.ie, crtDescricao: regime.crt && regime.descricaoCrt ? `${regime.crt} — ${regime.descricaoCrt}` : null },
-    destinatario: { nome: texto(comprador.tipo === "PJ" ? comprador.razaoSocial : comprador.nome), documento: texto(comprador.documento), endereco: [endereco.logradouro, endereco.numero, endereco.cidade, endereco.uf].map(v => texto(v)).filter(Boolean).join(", ") || null },
+    destinatario: { nome: texto(comprador.tipo === "PJ" ? comprador.razaoSocial : comprador.nome), documento: texto(comprador.documento), endereco: enderecoDestinatario.map(v => texto(v)).filter(Boolean).join(", ") || null },
     itens: (Array.isArray(payload.itens) ? payload.itens : []).map((v, indice) => {
       const i = objeto(v), candidatas = Array.isArray(produtosFiscais) ? produtosFiscais.filter((v, n) => codigoFiscalCorrespondeProduto(payload.tributacao, n, i.produtoId, v)) : [];
       const mesmoIndice = Array.isArray(produtosFiscais) && Array.isArray(payload.itens) && produtosFiscais.length === payload.itens.length && codigoFiscalCorrespondeProduto(payload.tributacao, indice, i.produtoId, produtosFiscais[indice]);

@@ -1,0 +1,116 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Prisma } from "@/generated/prisma/client";
+import type { LinhaFiscalCalculada, PerfilFiscal, VersaoFiscalDto } from "@/lib/tributacao/tipos";
+const s = vi.hoisted(() => ({ versoes: [] as VersaoFiscalDto[], calcular: vi.fn() }));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/tributacao/servico", () => ({ consultarVersoesFiscais: async () => s.versoes, conferirAutorFiscal: vi.fn() }));
+vi.mock("@/lib/tributacao/motor", async original => ({ ...await original<typeof import("@/lib/tributacao/motor")>(), calcularTributacao: s.calcular }));
+vi.mock("@/lib/tributacao/validacao", async original => ({ ...await original<typeof import("@/lib/tributacao/validacao")>(), hojeFiscal: () => "2026-12-28" }));
+import { calcularPreviaPedido } from "@/lib/tributacao/pedidos";
+import { prepararPayloadSnapshotBrasilNfeLocal } from "@/lib/fiscal-saida/brasilnfe/payload-local";
+import { validarSnapshotBrasilNfe } from "@/lib/fiscal-saida/brasil-nfe";
+
+// Massa exclusivamente sintética. Empresa de Goiás com IE compra para consumo e recebe em São Paulo:
+// a venda é interna (RICMS/SP, art. 52, § 3º) e a SEFAZ recusa a nota com o endereço de fora (521).
+const CNPJ_EMITENTE = "00000000000191", IE_GO = "109876547";
+const cobrancaGo = { tipo: "PJ", documento: "12.345.678/0001-95", razaoSocial: "Empresa Sintética de Goiás LTDA", nomeCompleto: "", inscricaoEstadual: IE_GO, inscricaoMunicipal: "", pais: "Brasil", cep: "74000-000", logradouro: "Avenida Sintética", numero: "100", complemento: "Sala 1", bairro: "Setor Fictício", cidade: "Aparecida de Goiânia", uf: "GO" };
+const entregaSp = { pais: "Brasil", cep: "01001-000", logradouro: "Rua da Entrega Sintética", numero: "20", complemento: "Apto 5", bairro: "Bairro Fictício", cidade: "São Paulo", uf: "SP" };
+function pedido(mudar: { atendimento?: string; cobranca?: Record<string, unknown>; entrega?: Record<string, unknown> } = {}) {
+  const d = (v: string) => new Prisma.Decimal(v);
+  return { id: "pedido-sintetico", atendimento: mudar.atendimento ?? "ENTREGA", canalNomeSnapshot: "Site", subtotal: d("139"), total: d("165"), desconto: d("0"), frete: d("26"), outrosCustos: d("0"), formaPagamentoInformada: "PIX", pagamentoInformadoSnapshot: { tipo: "PIX" },
+    compradorSnapshot: { nome: "Contato sintético", tipo: "PJ", documento: "12345678000195", razaoSocial: cobrancaGo.razaoSocial, inscricaoEstadual: IE_GO },
+    cobrancaSnapshot: { ...cobrancaGo, ...mudar.cobranca }, enderecoSnapshot: { ...entregaSp, ...mudar.entrega },
+    itens: [{ id: "item-sintetico", produtoId: "produto-sintetico", produtoSnapshot: { nome: "Produto sintético" }, quantidade: d("1"), unidadeSnapshot: "UN", precoAplicado: d("139"), desconto: d("0"), totalLinha: d("139"), composicaoSnapshot: [], escolhasSnapshot: [], estadoComposicao: "CONHECIDA" }] } as unknown as Parameters<typeof calcularPreviaPedido>[1];
+}
+function linha(justificativas: string[] = []): LinhaFiscalCalculada {
+  const imposto = { cst: "49", base: "139.00", aliquota: null, valor: "0.00" };
+  return { id: "item-sintetico", produtoId: "produto-sintetico", nome: "Produto sintético", quantidade: "1.000000", unidade: "UN", valor: "139.00", ncm: "21069090", origem: "0", cest: null, cfop: "5101", csosn: "102", gtin: "SEM GTIN",
+    impostos: { icms: { ...imposto, cst: "102" }, pis: imposto, cofins: imposto, ipi: null }, reforma: null, segregacaoReceita: "SINTETICA", versoes: [], justificativas } as LinhaFiscalCalculada;
+}
+const tx = { produtoVenda: { findMany: async () => [{ id: "produto-sintetico", nome: "Produto sintético", unidade: "UN", codigo: "P0100001" }] }, insumo: { findMany: async () => [] }, historicoPedidoVenda: { count: async () => 0 } } as unknown as Prisma.TransactionClient;
+const emitir = { ambiente: "PRODUCAO", consumidorFinal: true } as const;
+let ufEmitente = "SP";
+beforeEach(() => {
+  vi.clearAllMocks(); ufEmitente = "SP";
+  preparar();
+});
+function preparar(justificativas: string[] = []) {
+  const dados: PerfilFiscal = { estabelecimento: "singleton", cnpj: CNPJ_EMITENTE, inscricaoEstadual: "000000000000", uf: ufEmitente, codigoMunicipio: "3550308", regime: "SIMPLES_NACIONAL", crt: 1, confirmado: true, evidenciaEnquadramento: "Prova sintética", emissor: "BRASIL_NFE", modelos: ["55", "65"], reforma: "DISPENSADO_SIMPLES_2026", beneficioOpcional: null };
+  s.versoes = [{ id: "perfil-sintetico", tipo: "PERFIL", chave: "singleton", versao: 1, vigenciaInicio: "2026-01-01", status: "ATIVO", dados, hash: "a".repeat(64), fontes: ["FONTE"], justificativa: "Perfil", criadoPorNome: "Pessoa", createdAt: "2026-01-01T12:00:00Z" }];
+  s.calcular.mockImplementation(contexto => ({ apto: true, pendencias: [], contexto, perfilId: "perfil-sintetico", regime: "SIMPLES_NACIONAL", linhas: [linha(justificativas)], totalMercadorias: "139.00", justificativas: [] }));
+}
+
+describe("NF-e para contribuinte de outra UF com entrega em São Paulo", () => {
+  it("usa CNPJ da empresa com o endereço da entrega, sem IE, como não contribuinte", async () => {
+    const p = pedido(), antes = JSON.stringify(p);
+    const r = await calcularPreviaPedido(tx, p, "55", emitir);
+    expect(r.pendencias).toEqual([]); expect(r.apto).toBe(true);
+    expect(r.documento.Cliente).toEqual({ CpfCnpj: "12345678000195", NmCliente: "Empresa Sintética de Goiás LTDA", IndicadorIe: 9,
+      Endereco: { Cep: "01001000", Logradouro: "Rua da Entrega Sintética", Numero: "20", Complemento: "Apto 5", Bairro: "Bairro Fictício", Municipio: "São Paulo", CodMunicipio: "3550308", Uf: "SP", CodPais: 1058, Pais: "BRASIL" } });
+    expect(r.documento.ConsumidorFinal).toBe(true); expect(r.documento.Produtos[0].CFOP).toBe(5101);
+    expect(s.calcular.mock.calls[0][0]).toMatchObject({ ufDestino: "SP", destinatario: "CONSUMIDOR_FINAL" });
+    expect(JSON.stringify(p)).toBe(antes);
+  });
+  it("declara a operação interna e onde a empresa está, preservando a observação de ST", async () => {
+    const r = await calcularPreviaPedido(tx, pedido(), "55", emitir);
+    expect(r.documento.Observacao).toBe("Operação interna, nos termos do art. 52, § 3º, do RICMS/SP: mercadoria entregue a consumidor final no Estado de São Paulo. Adquirente estabelecido em Aparecida de Goiânia/GO.");
+    preparar(["Imposto Recolhido por Substituição Tributária"]);
+    const comSt = await calcularPreviaPedido(tx, pedido(), "55", emitir);
+    expect(comSt.documento.Observacao).toMatch(/^Imposto Recolhido por Substituição Tributária; Operação interna/);
+  });
+  it("a conferência antes do envio refaz a conta com o indicador da nota e chega ao mesmo documento", async () => {
+    const r = await calcularPreviaPedido(tx, pedido(), "55", emitir);
+    const c = r.documento.Cliente!;
+    const refeito = await calcularPreviaPedido(tx, pedido(), "55", { ...emitir, indicadorIe: c.IndicadorIe, indicadorPresenca: r.documento.IndicadorPresenca });
+    expect(refeito).toEqual(r);
+  });
+  it("uma preparação anterior à regra, com indicador 1, diverge e exige nova preparação", async () => {
+    const r = await calcularPreviaPedido(tx, pedido(), "55", { ...emitir, indicadorIe: 1 });
+    expect(r.documento.Cliente?.IndicadorIe).toBe(9); expect(r.documento.Cliente).not.toHaveProperty("Ie");
+  });
+  it("o documento passa na validação e chega ao emissor sem alteração", async () => {
+    const r = await calcularPreviaPedido(tx, pedido(), "55", emitir);
+    const payload = JSON.parse(JSON.stringify({ schema: "grazing.fiscal-saida", versao: 2, valores: { total: "165.00" }, tributacao: r }));
+    expect(() => validarSnapshotBrasilNfe(payload, { cnpj: CNPJ_EMITENTE, ambiente: "PRODUCAO" })).not.toThrow();
+    const enviado = prepararPayloadSnapshotBrasilNfeLocal({ id: "documento-sintetico", hashPayload: "b".repeat(64), versaoPedido: 1, payload } as never, 55, { cnpj: CNPJ_EMITENTE, ambiente: "PRODUCAO" });
+    expect(enviado.payload).toMatchObject({ Cliente: { IndicadorIe: 9, Endereco: { Uf: "SP" } }, Observacao: expect.stringContaining("art. 52") });
+    expect(JSON.stringify(enviado.payload)).not.toContain(IE_GO);
+  });
+  it("endereço de entrega incompleto bloqueia e aponta a entrega, não a cobrança", async () => {
+    const r = await calcularPreviaPedido(tx, pedido({ entrega: { numero: "" } }), "55", emitir);
+    expect(r.apto).toBe(false); expect(r.documento.Cliente).not.toHaveProperty("Endereco");
+    expect(r.pendencias).toEqual(["Endereço de entrega: numero deve conter de 1 a 60 caracteres."]);
+  });
+});
+
+describe("casos vizinhos conservam o destinatário da cobrança", () => {
+  it("contribuinte de São Paulo mantém IE, indicador 1 e endereço da cobrança", async () => {
+    const r = await calcularPreviaPedido(tx, pedido({ cobranca: { inscricaoEstadual: "123456789012", cep: "01002-000", logradouro: "Rua da Sede", cidade: "São Paulo", uf: "SP" } }), "55", emitir);
+    expect(r.documento.Cliente).toMatchObject({ IndicadorIe: 1, Ie: "123456789012", Endereco: { Logradouro: "Rua da Sede", Uf: "SP" } }); expect(r.documento.Observacao).toBeUndefined();
+  });
+  it.each(["", "ISENTO"])("empresa de fora com IE %j continua com o endereço dela e indicador 9", async inscricaoEstadual => {
+    const r = await calcularPreviaPedido(tx, pedido({ cobranca: { inscricaoEstadual } }), "55", { ...emitir, ...(inscricaoEstadual ? { indicadorIe: 2 as const } : {}) });
+    expect(r.documento.Cliente).toMatchObject({ IndicadorIe: inscricaoEstadual ? 2 : 9, Endereco: { Uf: "GO" } }); expect(r.documento.Observacao).toBeUndefined();
+  });
+  it("retirada não entra na regra: levar a mercadoria para fora pode ser operação interestadual", async () => {
+    const r = await calcularPreviaPedido(tx, pedido({ atendimento: "RETIRADA" }), "55", emitir);
+    expect(r.documento.Cliente).toMatchObject({ IndicadorIe: 1, Ie: IE_GO, Endereco: { Uf: "GO" } }); expect(r.documento.Observacao).toBeUndefined();
+  });
+  it("entrega fora de São Paulo não entra na regra e segue para as regras da UF de destino", async () => {
+    const r = await calcularPreviaPedido(tx, pedido({ entrega: { cidade: "Goiânia", uf: "GO", cep: "74000-000" } }), "55", emitir);
+    expect(r.documento.Cliente).toMatchObject({ IndicadorIe: 1, Ie: IE_GO, Endereco: { Uf: "GO" } }); expect(s.calcular.mock.calls[0][0]).toMatchObject({ ufDestino: "GO", destinatario: "CONTRIBUINTE" });
+  });
+  it("compra para revenda não entra na regra", async () => {
+    const r = await calcularPreviaPedido(tx, pedido(), "55", { ...emitir, consumidorFinal: false });
+    expect(r.documento.Cliente).toMatchObject({ IndicadorIe: 1, Ie: IE_GO, Endereco: { Uf: "GO" } });
+  });
+  it("emitente de outra UF não usa a norma paulista", async () => {
+    ufEmitente = "RJ"; preparar();
+    const r = await calcularPreviaPedido(tx, pedido(), "55", emitir);
+    expect(r.documento.Cliente).toMatchObject({ IndicadorIe: 1, Endereco: { Uf: "GO" } });
+  });
+  it("NFC-e continua bloqueada para contribuinte", async () => {
+    const r = await calcularPreviaPedido(tx, pedido(), "65", emitir);
+    expect(r.apto).toBe(false); expect(r.pendencias.join(" ")).toContain("NFC-e exige destinatário não contribuinte");
+  });
+});
