@@ -1,5 +1,33 @@
 # Fiscal
 
+## Cliente de outra UF com IE e entrega em São Paulo — 28/12/2026
+
+NF-e de venda a consumo final, com entrega em SP, para empresa com inscrição estadual de outra UF.
+Para a SEFAZ-SP a entrega define a operação: é **interna**, CFOP 5.xxx, mesmo para contribuinte de fora
+([RC 17268/2018](https://legislacao.fazenda.sp.gov.br/Paginas/RC17268_2018.aspx), itens 4, 5 e 8;
+[RC 20809/2019](https://legislacao.fazenda.sp.gov.br/Paginas/RC20809_2019.aspx), item 6). Com o endereço
+e a IE de fora, a SEFAZ recusa a nota (521).
+
+`entregaInternaSpContribuinteOutraUf` (`fiscal-saida/brasil-nfe-destinatario.ts`), usada por
+`calcularPreviaPedido`, troca somente o destinatário da nota:
+
+- nome e CNPJ da cobrança, com o **endereço da entrega**; sem IE e com indicador 9;
+- observação de operação interna (art. 52, § 3º, do RICMS/SP), com a cidade e a UF do adquirente.
+
+Pedido, cobrança e cadastro não mudam. A regra prevalece sobre o indicador recebido, para que a
+conferência antes do envio refaça o mesmo documento. Ficam de fora: retirada, revenda, entrega fora de
+SP, NFC-e, IE vazia ou ISENTO e emitente de outra UF; esses casos conservam o endereço da cobrança.
+
+**Decisão de 28/12/2026.** O contador confirmou o formato, conforme informado pelo responsável. Dois pontos
+estavam em aberto nas respostas: a RC 20809/2019, item 7, considerou incorreto o indicador 9 em venda de
+balcão a contribuinte mineiro, e as ementas citam o endereço do adquirente, enquanto o texto manda usar o
+da entrega. A aceitação pela SEFAZ ainda não foi observada.
+
+**Entrega fora de SP** segue sem preparo: não há regra tributária para outra UF, e o motor só aceita
+CFOP 6.101, 6.102 e 6.405, sem 6.107 e 6.108 (venda a não contribuinte).
+
+Teste: `testes/tributacao/entrega-sp-cliente-outra-uf.test.ts`.
+
 ## Tentativa sem resultado que comprovadamente não emitiu — 28/12/2026
 
 NF-e podiam ficar em `PENDENTE_CONFERENCIA` para sempre, sem ação de tela. Consultar resultado, ou um
