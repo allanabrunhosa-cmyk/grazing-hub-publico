@@ -9,7 +9,7 @@ import { mensagemRejeicaoXmlNfe } from "./texto-xml";
 /** Códigos deste endpoint que comprovam rejeição de validação, sem autorização.
  * A lista curta é deliberada: duplicidade, indisponibilidade e código desconhecido
  * exigem conferência; código SEFAZ não é status do envelope de outro endpoint. */
-const rejeicoesComprovadas = new Set([209, 215, 225, 229, 230, 231, 232, 233, 234, 237, 383, 386, 462, 463, 464, 591, 600, 611, 717, 725, 777, 778, 787, 788, 789, 796]);
+const rejeicoesComprovadas = new Set([209, 215, 225, 229, 230, 231, 232, 233, 234, 237, 383, 386, 462, 463, 464, 521, 591, 600, 611, 717, 725, 777, 778, 787, 788, 789, 796]);
 // Exclusivo da recuperação: NT 2026.007 v1.10, RV 12E02-10/cStat 181.
 // Não altera a aceitação do envelope nem presume rejeição para código desconhecido.
 // 999 (erro não catalogado; no painel do emissor aparece como falha não tratada): decisão de 11/12/2026 aceita
@@ -49,6 +49,22 @@ export function interpretarEnvioFiscalBrasilNfe(retorno: RetornoEnvioBrasilNfe, 
     erro: `Uso fiscal denegado pela SEFAZ (código ${codigo}); manter numeração e encaminhar à conferência fiscal, sem reenvio.` }, codigo);
   if (retorno.ok === false && rejeicoesComprovadas.has(codigo) && !retorno.protocolo) return respostaFiscalBrasilNfe(i, { status: "REJEITADO", erro: `${mensagemCodigoSefaz(codigo, "EMISSAO")} Revise os dados antes de uma nova emissão; reenvio automático bloqueado.` }, codigo);
   return respostaFiscalBrasilNfe(i, { status: "PENDENTE_CONFERENCIA", erro: `${mensagemCodigoSefaz(codigo, "EMISSAO")} Resposta fiscal sem autorização ou rejeição segura. Consulte esta nota; não repita o envio.` }, codigo);
+}
+
+/** Tentativa única que o emissor encerrou com erro próprio (Status 3, código 0), sem resposta da SEFAZ.
+ * Sozinha não prova nada: a SEFAZ pode ter autorizado sem o emissor saber. Só identifica o número
+ * que precisa ser conferido (ver confirmarNumeroDeOutraNota em operacional.ts). */
+export function tentativaSemRespostaSefazBrasilNfe(evidencia: EvidenciaConsultaBrasilNfe): { chave: string; numero: string; serie: string } | null {
+  const n = evidencia.notaPrincipal;
+  if (!evidencia.encontrada || !n || evidencia.historico.length || evidencia.autorizacoes.length || n.situacaoFornecedor !== 3 || n.emitida || n.protocolo
+    || n.codigoResposta !== 0 || n.motivoValidacaoXml || !n.emitenteComprovado || !n.chave || !n.numero || !n.serie) return null;
+  return { chave: n.chave, numero: n.numero, serie: n.serie };
+}
+/** UF, CNPJ, modelo, série, número e tipo de emissão iguais em chaves diferentes: a SEFAZ autoriza
+ * no máximo uma delas (rejeição 539). Autorizada uma, a outra não foi emitida. */
+export function mesmaNumeracaoEmOutraChaveBrasilNfe(tentativa: string, autorizada: string | null | undefined): boolean {
+  return !!autorizada && /^\d{44}$/.test(tentativa) && /^\d{44}$/.test(autorizada) && tentativa !== autorizada
+    && tentativa.slice(0, 2) === autorizada.slice(0, 2) && tentativa.slice(6, 35) === autorizada.slice(6, 35);
 }
 
 export function interpretarRecuperacaoFiscalBrasilNfe(evidencia: EvidenciaConsultaBrasilNfe, identidade: IdentidadeFiscalSaida): RespostaFiscalSaida {

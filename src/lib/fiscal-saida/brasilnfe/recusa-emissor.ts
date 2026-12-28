@@ -15,6 +15,11 @@ export function classificarRecusaEmissor(texto: unknown): CategoriaRecusaEmissor
   return "OUTRA";
 }
 
+/** O envio só ocorre depois do registro de execução (emissao-manual-consumida). Sem ele, nada saiu do HUB. */
+export const MOTIVO_ENVIO_NAO_INICIADO = "O envio foi interrompido no HUB antes de chegar ao emissor. Nenhuma nota foi emitida. Emita novamente.";
+export const motivoNumeroDeOutraNota = (numero: string, serie: string) =>
+  `O emissor não obteve resposta da SEFAZ nesta tentativa, e o número ${numero} da série ${serie} já foi autorizado em outra nota. Esta nota não foi emitida. Emita novamente.`;
+
 type Objeto = Record<string, unknown>;
 const objeto = (v: unknown): Objeto => v && typeof v === "object" && !Array.isArray(v) ? v as Objeto : {};
 

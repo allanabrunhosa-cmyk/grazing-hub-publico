@@ -365,6 +365,47 @@ describe.skipIf(process.env.BRASILNFE_BANCO_TESTE !== "1")("Revisão consolidada
       expect(s.http.mock.calls.slice(antes).filter(v => String(v[0]).endsWith("/EnviarNotaFiscal"))).toHaveLength(1);
     }, 15000);
   });
+  describe("Tentativa comprovadamente não emitida", () => {
+    const enviosDesde = (n: number) => s.http.mock.calls.slice(n).filter(v => String(v[0]).endsWith("/EnviarNotaFiscal"));
+    const emitir55 = (pedidoId: string) => emitirNotaPedidoDiretaBrasilNfe({ pedidoId, versaoPedido: 1, modelo: 55, indicadorPresenca: 2 }, sessao);
+    async function autorizadaSemEnvio(pedidoId: string) {
+      const previa = await prepararEmissaoPedidoBrasilNfe(pedidoId, 1, 55, "PRODUCAO", sessao, { indicadorPresenca: 2 }, { somenteVersoesAtivas: true });
+      const d = await s.prisma.documentoFiscalSaida.update({ where: { id: previa.documento!.id }, data: { ambiente: "PRODUCAO", provedor: "BRASIL_NFE" } });
+      await s.prisma.eventoFiscalSaida.create({ data: { documentoId: d.id, chave: `emissao-manual-autorizada:${d.id}`, tipo: "EMISSAO_MANUAL_AUTORIZADA", dados: { usuarioId: sessao.userId, hashSnapshot: d.hashPayload, versaoConfiguracao: 1, emitenteHash: s.emitenteHash, sequenciaConferida: { serie: "6", proximoNumero: "1" } } } });
+      return d;
+    }
+    it("envio interrompido antes do registro de execução vira falha e o mesmo clique emite outra nota", async () => {
+      const p = await pedido(), d = await autorizadaSemEnvio(p.id), antes = s.http.mock.calls.length;
+      s.http.mockResolvedValueOnce(consultaAindaNaoLocalizada()).mockResolvedValueOnce(response(empresa())).mockResolvedValueOnce(response(retornoDireto(55, "910")));
+      const nova = await emitir55(p.id);
+      expect(nova).toMatchObject({ ok: true, documento: { status: "AUTORIZADO", numero: "910" } }); expect(nova.documento!.id).not.toBe(d.id);
+      expect(await s.prisma.documentoFiscalSaida.findUniqueOrThrow({ where: { id: d.id } })).toMatchObject({ status: "REJEITADO", chaveFiscal: null, protocolo: null, numero: null, ultimoErro: expect.stringContaining("interrompido no HUB") });
+      expect(enviosDesde(antes).map(v => JSON.parse(String(v[1]?.body)).IdentificadorInterno)).toEqual([nova.documento!.id]);
+    }, 15000);
+    it("com o registro de execução gravado a ausência no emissor não libera outra nota", async () => {
+      const p = await pedido(), d = await autorizadaSemEnvio(p.id), antes = s.http.mock.calls.length;
+      await s.prisma.eventoFiscalSaida.create({ data: { documentoId: d.id, chave: `emissao-manual-consumida:${d.id}`, tipo: "EMISSAO_MANUAL_EXECUCAO_INICIADA", dados: { usuarioId: sessao.userId } } });
+      s.http.mockResolvedValueOnce(consultaAindaNaoLocalizada());
+      expect(await emitir55(p.id)).toMatchObject({ erro: expect.stringContaining("não enviou outra nota"), documento: { status: "PENDENTE_CONFERENCIA" } });
+      expect(enviosDesde(antes)).toHaveLength(0);
+    }, 15000);
+    it("sem resposta da SEFAZ só libera depois que o mesmo número é autorizado em outra nota", async () => {
+      const numero = "920", chaveTentativa = retornoDireto(55, numero).ReturnNF.ChaveNF.replace(/1000000010$/, "1000000990"), p = await pedido(), outro = await pedido();
+      s.http.mockResolvedValueOnce(response(empresa())).mockResolvedValueOnce(response({ contrato: "resposta sintética inválida" })).mockResolvedValueOnce(consultaAindaNaoLocalizada());
+      const tentativa = await emitir55(p.id); expect(tentativa.documento?.status).toBe("PENDENTE_CONFERENCIA");
+      const semResposta = () => response({ status: 1, Encontrada: true, Historico: [], erros: [], avisos: [], Nota: { ModeloDocumento: 55, IdentificadorInterno: tentativa.documento!.id, CodTipoAmbiente: 1, Status: 3, Emitida: false, CodStatusResposta: 0, Chave: chaveTentativa, Numero: numero, Serie: "6", NumeroProtocolo: null, DsStatusResposta: "Não foi possível obter comunicação SEGREDO-EXTERNO-SINTETICO" } });
+      const antes = s.http.mock.calls.length; s.http.mockResolvedValueOnce(semResposta());
+      expect(await emitir55(p.id)).toMatchObject({ erro: expect.stringContaining("não enviou outra nota"), documento: { status: "PENDENTE_CONFERENCIA" } }); expect(enviosDesde(antes)).toHaveLength(0);
+      s.http.mockResolvedValueOnce(response(empresa())).mockResolvedValueOnce(response(retornoDireto(55, numero)));
+      expect(await emitir55(outro.id)).toMatchObject({ ok: true, documento: { status: "AUTORIZADO", numero } });
+      s.http.mockReset(); s.http.mockResolvedValueOnce(semResposta()).mockResolvedValueOnce(response(empresa())).mockResolvedValueOnce(response(retornoDireto(55, "921")));
+      const nova = await emitir55(p.id);
+      expect(nova).toMatchObject({ ok: true, documento: { status: "AUTORIZADO", numero: "921" } });
+      const antiga = await s.prisma.documentoFiscalSaida.findUniqueOrThrow({ where: { id: tentativa.documento!.id } });
+      expect(antiga).toMatchObject({ status: "REJEITADO", chaveFiscal: chaveTentativa, protocolo: null, ultimoErro: expect.stringContaining(`número ${numero} da série 6 já foi autorizado em outra nota`) });
+      expect(JSON.stringify(antiga)).not.toContain("SEGREDO-EXTERNO"); expect(await efeitos()).toEqual({ financeiro: 0, estoque: 0, recebidas: 0 });
+    }, 20000);
+  });
   it.each([600, 777, 383, 232])("novo clique consulta rejeição %s e permite trocar NF-e por NFC-e sem reenvio incerto", async codigo => {
     const numeroRejeitada = String(codigo + 100), numeroNova = String(codigo + 200);
     const p = await pedido(); await s.prisma.pedidoVenda.update({ where: { id: p.id }, data: { canalNomeSnapshot: "Site" } });

@@ -3,7 +3,7 @@ vi.mock("server-only", () => ({}));
 import { AdaptadorBrasilNfeM1 } from "@/lib/fiscal-saida/brasilnfe/adaptador";
 import { ClienteBrasilNfe } from "@/lib/fiscal-saida/brasilnfe/cliente";
 import { obterAdaptadorFiscalSaida } from "@/lib/fiscal-saida/provedor";
-import { identidadeFicticia, respostaFicticia } from "./brasilnfe-fixtures";
+import { chaveFicticia, identidadeFicticia, notaFicticia, respostaFicticia } from "./brasilnfe-fixtures";
 describe("Adaptador técnico Brasil NFe M1", () => {
   it("registro operacional permanece ausente independentemente de credenciais", () => { expect(obterAdaptadorFiscalSaida()).toBeNull(); });
   it("todos os métodos operacionais falham; callback não autentica e nenhuma consulta é enviada", async () => {
@@ -22,6 +22,25 @@ describe("Adaptador técnico Brasil NFe M1", () => {
     await expect(a.consultarEvidencias({ ...identidadeFicticia, emitenteCnpj: "11111111111111" })).rejects.toThrow("bloqueados");
     await expect(a.consultarEvidencias({ ...identidadeFicticia, ambiente: "PRODUCAO" })).rejects.toThrow("bloqueados");
     expect(cliente.consultarNotaFiscal).toHaveBeenCalledTimes(1);
+  });
+  describe("tentativa sem resposta da SEFAZ", () => {
+    const semResposta = { ...respostaFicticia(), Nota: { ...notaFicticia(), Status: 3, Emitida: false, CodStatusResposta: 0, NumeroProtocolo: null } };
+    const consultar = async (resposta: unknown, motivo: string | null, autorizacao: { chave: string; numero: string; serie: string; protocolo: string } | null = null) => {
+      const confirmarNumeroDeOutraNota = vi.fn().mockResolvedValue(motivo), confirmarRecusaEnvio = vi.fn().mockResolvedValue(null);
+      const a = new AdaptadorBrasilNfeM1({ consultarNotaFiscal: vi.fn().mockResolvedValue(resposta) }, identidadeFicticia.emitenteCnpj, { autorizar: async () => {}, preparar: vi.fn(), obterAutorizacao: async () => autorizacao, confirmarRecusaEnvio, confirmarNumeroDeOutraNota });
+      return { retorno: await a.consultar(identidadeFicticia), confirmarNumeroDeOutraNota, confirmarRecusaEnvio };
+    };
+    it("com o número autorizado em outra nota vira falha e conserva a chave da tentativa", async () => {
+      const r = await consultar(semResposta, "Esta nota não foi emitida.");
+      expect(r.retorno).toMatchObject({ status: "REJEITADO", chave: chaveFicticia(), referencia: chaveFicticia(), numero: "123", serie: "1", erro: "Esta nota não foi emitida." });
+      expect(r.retorno).not.toHaveProperty("protocolo"); expect(r.confirmarRecusaEnvio).not.toHaveBeenCalled();
+      expect(r.confirmarNumeroDeOutraNota).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ documentoId: identidadeFicticia.documentoId }), { chave: chaveFicticia(), numero: "123", serie: "1" });
+    });
+    it("sem essa prova continua em conferência", async () => { expect((await consultar(semResposta, null)).retorno.status).toBe("PENDENTE_CONFERENCIA"); });
+    it("nota autorizada ou já com protocolo no HUB nunca usa a prova do número", async () => {
+      const autorizada = await consultar(respostaFicticia(), "indevido"); expect(autorizada.retorno.status).toBe("AUTORIZADO"); expect(autorizada.confirmarNumeroDeOutraNota).not.toHaveBeenCalled();
+      const comProtocolo = await consultar(semResposta, "indevido", { chave: chaveFicticia(), numero: "123", serie: "1", protocolo: "1" }); expect(comProtocolo.retorno.status).toBe("PENDENTE_CONFERENCIA"); expect(comProtocolo.confirmarNumeroDeOutraNota).not.toHaveBeenCalled();
+    });
   });
   it("timeout/credencial inválida não vira documento ausente ou sucesso", async () => {
     const cliente = { consultarNotaFiscal: vi.fn().mockRejectedValue(new Error("token-ficticio-nao-pode-vazar")) }, a = new AdaptadorBrasilNfeM1(cliente, identidadeFicticia.emitenteCnpj);
