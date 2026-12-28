@@ -107,7 +107,7 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Pedidos M1 no PostgreS
     const d = { ...entrada(), atendimento: "RETIRADA", prazo: "IMEDIATO", previsaoData: null, previsaoJanela: null, pagamentoInformado: null };
     const r = await criarRascunhoBase(d, chave(), sessao, "EXTERNO");
     const financeiros = await sim.prisma.lancamentoFinanceiro.count();
-    await expect(confirmarPedido(r.id, r.versao, chave(), sessao)).rejects.toThrow(/informações de pagamento/);
+    await expect(confirmarPedido(r.id, r.versao, chave(), sessao)).rejects.toThrow(/forma de pagamento/);
     expect(await sim.prisma.pedidoVenda.findUniqueOrThrow({ where: { id: r.id } })).toMatchObject({ status: "RASCUNHO", versao: r.versao });
     expect(await sim.prisma.lancamentoFinanceiro.count()).toBe(financeiros);
     expect(await sim.prisma.historicoPedidoVenda.count({ where: { pedidoId: r.id, tipo: "CONFIRMADO" } })).toBe(0);
@@ -823,6 +823,26 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Pedidos M1 no PostgreS
     expect(salvo.total.toString()).toBe(foto.total.toString()); expect(salvo.compradorSnapshot).toEqual(foto.compradorSnapshot);
     expect((await consultarGestorPedidos()).pedidos.some(x => [p.id, d.id].includes(x.id))).toBe(false);
     expect(await contagens()).toEqual(antes);
+  });
+  it("cancelar orçamento vale para pedidos do Financeiro do HUB, sem efeitos e sem reabrir ou confirmar depois", async () => {
+    const lancamentos = await sim.prisma.lancamentoFinanceiro.count();
+    const o = await criarRascunhoBase({ ...entrada(), previsaoJanela: "14:00–15:00" }, chave(), sessao, "HUB", 1);
+    await expect(encerrarPedidoManual(o.id, o.versao, "DECLINADO", "Cliente desistiu", "", chave(), bloqueado)).rejects.toThrow("acesso");
+    for (const motivo of ["", "   ", "a".repeat(1001), "texto\u0007"]) await expect(encerrarPedidoManual(o.id, o.versao, "DECLINADO", motivo, "", chave(), sessao)).rejects.toThrow("motivo");
+    await expect(encerrarPedidoManual(o.id, o.versao + 1, "DECLINADO", "Cliente desistiu", "", chave(), sessao)).rejects.toThrow("orçamento mudou");
+    await expect(encerrarPedidoManual(o.id, o.versao, "ESTORNADO", "Cliente desistiu", "referência fictícia", chave(), sessao)).rejects.toThrow("Estado incompatível");
+    const antes = await sim.prisma.pedidoVenda.findUniqueOrThrow({ where: { id: o.id } });
+    const k = chave();
+    const cancelado = await encerrarPedidoManual(o.id, o.versao, "DECLINADO", "  Cliente desistiu  ", "", k, sessao);
+    expect(cancelado).toMatchObject({ status: "DECLINADO", versao: o.versao + 1 });
+    expect(await encerrarPedidoManual(o.id, o.versao, "DECLINADO", "Cliente desistiu", "", k, sessao)).toEqual(cancelado);
+    const depois = await sim.prisma.pedidoVenda.findUniqueOrThrow({ where: { id: o.id } });
+    expect(depois).toMatchObject({ statusOperacional: "INTERROMPIDO", confirmadoEm: null, modoFinanceiro: "HUB" }); expect(depois.rascunho).toEqual(antes.rascunho);
+    expect(await sim.prisma.historicoPedidoVenda.findMany({ where: { pedidoId: o.id, tipo: "DECLINADO" }, select: { motivo: true, usuarioId: true } })).toEqual([{ motivo: "Cliente desistiu", usuarioId: sessao.userId }]);
+    expect(await sim.prisma.lancamentoFinanceiro.count()).toBe(lancamentos);
+    await expect(confirmarPedido(o.id, cancelado.versao, chave(), sessao)).rejects.toThrow("Reabra");
+    await expect(encerrarPedidoManual(o.id, cancelado.versao, "DECLINADO", "Outra vez", "", chave(), sessao)).rejects.toThrow("cancelado");
+    expect((await consultarGestorPedidos()).pedidos.some(p => p.id === o.id)).toBe(false);
   });
   it("gestor: limite de preparo e horário validado no servidor; configuração concorrente e permissões", async () => {
     const hoje = diaNoFuso(new Date(), "America/Manaus");

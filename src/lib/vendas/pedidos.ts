@@ -559,7 +559,7 @@ export async function confirmarPedido(pedidoId: unknown, versaoAtual: unknown, o
     const dataCompra = dataCompraCivil(pedido.dataCompra);
     if ((d.dataCompra ?? null) !== dataCompra) throw new ErroPedidoVenda("A data da compra mudou. Reabra o orçamento antes de confirmar.");
     exigirTelefoneDestinatario(d);
-    exigirPagamentoConfirmacao(d, pedido.modoFinanceiro as "HUB" | "EXTERNO", !!condicao);
+    exigirPagamentoConfirmacao(d, pedido.modoFinanceiro === "HUB" && pedido.versaoFinanceiro === 0 && !!condicao);
     if (pedido.modoFinanceiro === "EXTERNO") await conferirJanela(tx, d.previsaoData, d.previsaoJanela);
     const autor = await conferirAcesso(tx, sessao, ["confirmar", ...exigePermissoesComerciais(d)], id);
     const calculado = { ...await calcularPedido(tx, d, pedido.pagamentoInformadoSnapshot), ...await referenciaUnica(tx, d, id), numeroCanal: await conferirNumeroCanal(tx, d, true) };
@@ -573,6 +573,8 @@ export async function confirmarPedido(pedidoId: unknown, versaoAtual: unknown, o
     if (pedido.modoFinanceiro === "EXTERNO" && condicao) throw new ErroPedidoVenda("Financeiro controlado externamente. Confirme sem condição financeira no HUB.");
     // Chave "Pedidos geram receita" desligada: confirma sem título, crédito ou cobrança no HUB.
     const semReceita = pedido.modoFinanceiro === "HUB" && !await pedidosGeramReceita(tx);
+    // Sem receita a condição é descartada: a forma precisa estar gravada no pedido.
+    if (semReceita) exigirPagamentoConfirmacao(d);
     if (semReceita && Number(condicao?.creditoUtilizado ?? 0) > 0) throw new ErroPedidoVenda("Crédito do cliente não pode ser usado enquanto pedidos não geram receita no financeiro.");
     let condicaoEfetiva = semReceita ? undefined : condicao && dataCompra ? { ...condicao, dataCompetencia: dataCompra } : condicao;
     const confirmadoEm = new Date();
@@ -1717,9 +1719,10 @@ export async function obterPedido(idValor: string) {
   return JSON.parse(JSON.stringify({ ...pedido, dataCompra: dataCompraCivil(pedido.dataCompra), financeiro, cobertura: coberturaPendenteRevisao ? null : cobertura, coberturaPendenteRevisao }, (chave, valor) => ["fotografiaKitFiscal", "receitaFiscalDocumentadaSnapshot"].includes(chave) ? undefined : valor)) as Record<string, unknown>;
 }
 
+/** DECLINADO cancela o orçamento antes da venda; ESTORNADO declara devolução feita fora do HUB. */
 export async function encerrarPedidoManual(pedidoId: unknown, versaoAtual: unknown, estado: "DECLINADO" | "ESTORNADO", motivoValor: unknown, referenciaValor: unknown, operacao: unknown, sessao: SessaoAtual) {
-  const id = identificador(pedidoId), v = versao(versaoAtual), motivo = typeof motivoValor === "string" ? motivoValor.trim() : "", referencia = typeof referenciaValor === "string" ? referenciaValor.trim() : "";
-  if (!["DECLINADO", "ESTORNADO"].includes(estado) || !motivo || motivo.length > 1000 || referencia.length > 500 || (estado === "ESTORNADO" && !referencia)) throw new ErroPedidoVenda("Informe motivo e, para estorno, referência da devolução realizada externamente.");
+  const id = identificador(pedidoId), v = versao(versaoAtual), motivo = validarMotivoCancelamento(motivoValor), referencia = typeof referenciaValor === "string" ? referenciaValor.trim() : "";
+  if (!["DECLINADO", "ESTORNADO"].includes(estado) || referencia.length > 500 || (estado === "ESTORNADO" && !referencia)) throw new ErroPedidoVenda("Informe motivo e, para estorno, referência da devolução realizada externamente.");
   const k = chave(operacao), h = hash({ id, v, estado, motivo, referencia });
   return prisma.$transaction(async tx => {
     const autor = await conferirAcesso(tx, sessao, ["cancelar"], id);
@@ -1727,7 +1730,9 @@ export async function encerrarPedidoManual(pedidoId: unknown, versaoAtual: unkno
     const anterior = await repetida(tx, k, h); if (anterior) return anterior;
     await tx.$queryRaw`SELECT id FROM "PedidoVenda" WHERE id = ${id} FOR UPDATE`;
     const p = await tx.pedidoVenda.findUniqueOrThrow({ where: { id } });
-    if (p.modoFinanceiro !== "EXTERNO" || p.versao !== v || !(estado === "DECLINADO" ? p.status === "RASCUNHO" : ["CONFIRMADO", "CANCELADO"].includes(p.status))) throw new ErroPedidoVenda("Estado incompatível ou pedido alterado. Reabra para conferir. Pedidos do Financeiro usam o tratamento financeiro existente.");
+    // Orçamento ainda não tem título, cobrança nem baixa: pode ser cancelado em qualquer modo financeiro.
+    if (estado === "DECLINADO" && (p.versao !== v || p.status !== "RASCUNHO")) throw new ErroPedidoVenda("Este orçamento mudou ou já foi confirmado ou cancelado. Reabra para conferir.");
+    if (estado === "ESTORNADO" && (p.modoFinanceiro !== "EXTERNO" || p.versao !== v || !["CONFIRMADO", "CANCELADO"].includes(p.status))) throw new ErroPedidoVenda("Estado incompatível ou pedido alterado. Reabra para conferir. Pedidos do Financeiro usam o tratamento financeiro existente.");
     const antes = await fotografia(tx, id);
     await liberarReservasCancelamento(tx, id);
     const salvo = await tx.pedidoVenda.update({ where: { id }, data: { status: estado, statusOperacional: "INTERROMPIDO", versao: { increment: 1 } }, select: { id: true, numero: true, versao: true, status: true } });

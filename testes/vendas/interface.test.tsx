@@ -74,6 +74,22 @@ describe("interface de cadastros de Vendas", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Nome *" }), { target: { value: "Produto novo" } });
     expect((screen.getByRole("textbox", { name: "Nome *" }) as HTMLInputElement).checkValidity()).toBe(true);
   });
+  it("produto novo já nasce com Extras ativo, que pode ser retirado antes de salvar", async () => {
+    const extras = { id: "extras", nome: "Extras", tipo: "EXTRAS" as const, categoriaId: null, versao: 1, ativo: true, minimo: 0, maximo: null, repetir: true, produtos: [], opcoes: [] };
+    const outro = { ...extras, id: "opcional", nome: "Grupo opcional", tipo: "COMPLEMENTAR" as const, maximo: 1, repetir: false };
+    const tela = render(<ProdutosVenda dados={{ ...vazio, grupos: [outro, extras] }} adicionar editar />);
+    sim.salvar.mockResolvedValue({ erro: "Falha simulada" });
+    await userEvent.click(screen.getByRole("button", { name: "Novo produto" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Nome *" }), { target: { value: "Produto novo" } });
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(sim.salvar).toHaveBeenCalledWith(expect.objectContaining({ nome: "Produto novo", grupos: [expect.objectContaining({ grupoId: "extras", usarPadrao: true, minimo: 0, maximo: null, opcoesExcluidas: [] })] })));
+    tela.unmount();
+    render(<ProdutosVenda dados={{ ...vazio, grupos: [{ ...extras, ativo: false }] }} adicionar editar />);
+    await userEvent.click(screen.getByRole("button", { name: "Novo produto" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Nome *" }), { target: { value: "Sem extras ativo" } });
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(sim.salvar).toHaveBeenLastCalledWith(expect.objectContaining({ nome: "Sem extras ativo", grupos: [] })));
+  });
   it("Extras não apresenta limite máximo editável", async () => {
     render(<CatalogoVenda dados={{ ...vazio, produtos: [{ ...catalogo.produtos[0], id: "produto-extra", nome: "Produto sintético", preco: "12", grupos: [] }], grupos: [{ id: "extras", nome: "Extras", tipo: "EXTRAS", categoriaId: null, versao: 1, ativo: true, minimo: 0, maximo: null, repetir: true, produtos: ["p"], opcoes: [] }] }} adicionar editar />);
     expect(screen.queryByRole("tab")).toBeNull();

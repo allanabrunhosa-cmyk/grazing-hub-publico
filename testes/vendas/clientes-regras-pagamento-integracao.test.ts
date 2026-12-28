@@ -1,4 +1,4 @@
-import { prepararSqlMigrationFiscal } from "../../scripts/lib/reconciliacao-migrations-fiscais.mjs";
+import { prepararMigrationHubIsolada, limparIntegracaoHubIsolada } from "../login/migrations-hub-isoladas";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { config } from "dotenv";
 import { Client } from "pg";
@@ -39,7 +39,7 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Regras de clientes no 
     await banco.connect(); await banco.query(`CREATE SCHEMA "${esquema}"`); criado = true;
     await banco.query(`SET search_path TO "${esquema}"`);
     const pastas = (await readdir("prisma/migrations", { withFileTypes: true })).filter(p => p.isDirectory()).sort((a, b) => a.name.localeCompare(b.name));
-    for (const pasta of pastas) await banco.query(prepararSqlMigrationFiscal(pasta.name, await readFile(`prisma/migrations/${pasta.name}/migration.sql`, "utf8")));
+    for (const pasta of pastas) await banco.query(await prepararMigrationHubIsolada(banco, esquema, pasta.name, await readFile(`prisma/migrations/${pasta.name}/migration.sql`, "utf8")));
     sim.prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url.toString(), options: `-c search_path=${esquema}` }, { schema: esquema }) });
     expect(await sim.prisma.$queryRaw`SELECT current_schema() AS esquema`).toEqual([{ esquema }]);
     const perfil = await sim.prisma.perfilAcesso.findUniqueOrThrow({ where: { sistema: "ADMINISTRADOR" } });
@@ -58,6 +58,7 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Regras de clientes no 
   afterAll(async () => {
     await sim.prisma?.$disconnect();
     if (!banco) return;
+    await limparIntegracaoHubIsolada(banco, esquema);
     if (criado && /^teste_clientes_regras_[a-f0-9]{32}$/.test(esquema)) await banco.query(`DROP SCHEMA "${esquema}" CASCADE`);
     await banco.end();
   });
@@ -112,7 +113,7 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Regras de clientes no 
     const clienteId = await novoCliente({ formasPagamentoIds: [pixId] });
     const pedido = await rascunho(clienteId);
     await expect(confirmarPedido(pedido.id, 1, chave(), admin, condicao(boletoId))).rejects.toThrow("não está habilitada");
-    await expect(confirmarPedido(pedido.id, 1, chave(), admin)).rejects.toThrow("informações de pagamento");
+    await expect(confirmarPedido(pedido.id, 1, chave(), admin)).rejects.toThrow("forma de pagamento");
     await expect(confirmarPedido(pedido.id, 1, chave(), restrito, condicao(pixId))).rejects.toThrow("acesso");
     expect(await sim.prisma.lancamentoFinanceiro.count({ where: { pedidoVendaId: pedido.id } })).toBe(0);
     const operacao = chave();
@@ -148,8 +149,10 @@ describe.skipIf(process.env.PEDIDOS_BANCO_TESTE !== "1")("Regras de clientes no 
     await salvarCliente({ ...clienteEntrada("Limite revisto sintético"), id: clienteId, versao: 1, regrasPagamento: { formasPagamentoIds: null, boletoDiasAposEntrega: null, limiteCreditoAberto: "0" } }, { userId: admin.userId, nome: admin.nome });
     const novo = await rascunho(clienteId);
     await expect(confirmarPedido(novo.id, 1, chave(), admin, condicao(pixId))).rejects.toThrow("limite total");
-    await expect(revisarPedido(pedido.id, 2, entradaPedido(clienteId, "2026-10-10", "50"), chave(), admin)).rejects.toThrow("cancele o pedido e crie um novo");
-    expect((await sim.prisma.pedidoVenda.findUniqueOrThrow({ where: { id: pedido.id } })).versao).toBe(2);
+    // Salvar o cliente atualiza o cadastro no pedido em aberto e avança a versão dele.
+    const { versao } = await sim.prisma.pedidoVenda.findUniqueOrThrow({ where: { id: pedido.id } });
+    await expect(revisarPedido(pedido.id, versao, entradaPedido(clienteId, "2026-10-10", "50"), chave(), admin)).rejects.toThrow("cancele o pedido e crie um novo");
+    expect((await sim.prisma.pedidoVenda.findUniqueOrThrow({ where: { id: pedido.id } })).versao).toBe(versao);
     expect((await sim.prisma.lancamentoFinanceiro.findFirstOrThrow({ where: { pedidoVendaId: pedido.id } })).valor.toFixed(2)).toBe("100.00");
   });
   it("revalida prazo na confirmação, ajuste, emissão, revisão e reagendamento", async () => {

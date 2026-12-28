@@ -42,3 +42,14 @@ export async function cancelarPedidoVendaAction(id: string, versao: number, moti
   pedido.versao += 1;
   return { ok: true as const, id, numero: pedido.numero, versao: pedido.versao, status: "CANCELADO" };
 }
+
+export async function encerrarPedidoManualAction(id: string, versao: number, estado: "DECLINADO" | "ESTORNADO", motivo: string, _referencia: string, _chave: string) {
+  if (!_chave.trim()) return { erro: "Informe a chave do cancelamento fictício." };
+  const pedido = fixtureGestorVisual.resultado.pedidos.find(p => p.id === id);
+  if (!pedido) return { erro: "Pedido fictício não encontrado." };
+  if (estado !== "DECLINADO" || pedido.status !== "RASCUNHO" || pedido.versao !== versao) return { erro: "Este orçamento mudou ou já foi confirmado ou cancelado. Reabra para conferir." };
+  try { validarMotivoCancelamento(motivo); } catch (erro) { return { erro: erro instanceof Error ? erro.message : "Confira o motivo antes de cancelar." }; }
+  pedido.status = "DECLINADO";
+  pedido.versao += 1;
+  return { ok: true as const, id, numero: pedido.numero, versao: pedido.versao, status: "DECLINADO" };
+}

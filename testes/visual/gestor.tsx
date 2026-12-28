@@ -7,7 +7,7 @@ import { CabecalhoConteudo } from "@/components/layout/cabecalho-conteudo";
 import { GestorPedidos } from "@/app/(protegido)/vendas/pedidos/gestor-client";
 import { ModalPedido } from "@/app/(protegido)/vendas/pedidos/modal-pedido";
 import { DetalhePedido, type PedidoDetalhado } from "@/app/(protegido)/vendas/pedidos/detalhe-pedido";
-import type { Dados } from "@/app/(protegido)/vendas/pedidos/editor-pedido";
+import { EditorPedido, type Dados } from "@/app/(protegido)/vendas/pedidos/editor-pedido";
 import { fixtureGestorVisual } from "./gestor-estado";
 import { criarDetalheFixture, dadosDetalhe, capacidadesDetalhe } from "./pedido-detalhe-fixture";
 import { etapaDoPedido, type GestorFiltros } from "@/app/(protegido)/vendas/pedidos/gestor-dominio";
@@ -56,6 +56,10 @@ function detalheFixture(p: PedidoGestor): PedidoDetalhado {
 function dadosDoDetalhe(p: PedidoGestor): Dados {
   return { ...dadosDetalhe, catalogo: { ...dadosDetalhe.catalogo, produtos: p.itensDetalhes.filter(i => i.produtoId).map(i => ({ id: i.produtoId, nome: i.nome, unidade: i.unidade, fotoUrl: i.fotoUrl }) as Dados["catalogo"]["produtos"][number]) } };
 }
+/** Orçamento abre no editor, como na página do pedido. */
+function orcamentoFixture(p: PedidoGestor) {
+  return { ...detalheFixture(p), itens: [], confirmadoEm: null, financeiro: undefined, historicoFinanceiro: [], historico: [{ id: "historico-orcamento", tipo: "CRIADO", usuarioNome: "Operador Exemplo", createdAt: p.criadoEm, motivo: null }], rascunho: { clienteId: null, canalId: null, atendimento: "RETIRADA", prazo: "IMEDIATO", previsaoData: null, previsaoJanela: null, destinatario: null, endereco: null, cobranca: null, observacoes: p.observacoes ?? "", desconto: p.desconto, frete: "0.00", outrosCustos: "0.00", itens: [] } };
+}
 function PreviaGestor() {
   const [dados, setDados] = useState(() => consultaFixture(fixture.filtros));
   const [pedidoAberto, setPedidoAberto] = useState<PedidoGestor | null>(null), [retorno, setRetorno] = useState("/vendas/pedidos"), [abrirCancelamentoInicial, setAbrirCancelamentoInicial] = useState(false);
@@ -76,7 +80,8 @@ function PreviaGestor() {
     window.addEventListener("gestor-consulta-simulada", consultar);
     return () => window.removeEventListener("gestor-consulta-simulada", consultar);
   }, []);
-  return <><GestorPedidos {...dados} configurarIfood />{pedidoAberto && <ModalPedido key={pedidoAberto.id} detalhe protegerAlteracoes titulo={`Pedido #${pedidoAberto.numeroCanal ?? pedidoAberto.numero}`} descricao="Acompanhe cliente, entrega, pagamento e itens do pedido." retorno={retorno}><DetalhePedido key={`${pedidoAberto.id}:${abrirCancelamentoInicial ? "cancelar" : "detalhe"}`} pedido={detalheFixture(pedidoAberto)} dados={dadosDoDetalhe(pedidoAberto)} capacidades={capacidadesDetalhe} preparar responsavel="Operador Exemplo" abrirCancelamentoInicial={abrirCancelamentoInicial} /></ModalPedido>}</>;
+  return <><GestorPedidos {...dados} configurarIfood />{pedidoAberto && ["RASCUNHO", "DECLINADO"].includes(pedidoAberto.status) && <ModalPedido key={pedidoAberto.id} protegerAlteracoes titulo={`Pedido #${pedidoAberto.numeroCanal ?? pedidoAberto.numero}`} descricao={pedidoAberto.status === "DECLINADO" ? "Orçamento cancelado. Dados e histórico preservados para consulta." : "Confira e salve o orçamento para confirmar o pedido."} retorno={retorno}><EditorPedido emDialogo key={pedidoAberto.id} pedido={orcamentoFixture(pedidoAberto)} dados={dadosDoDetalhe(pedidoAberto)} capacidades={capacidadesDetalhe} abrirCancelamentoInicial={abrirCancelamentoInicial} /></ModalPedido>}
+  {pedidoAberto && !["RASCUNHO", "DECLINADO"].includes(pedidoAberto.status) && <ModalPedido key={pedidoAberto.id} detalhe protegerAlteracoes titulo={`Pedido #${pedidoAberto.numeroCanal ?? pedidoAberto.numero}`} descricao="Acompanhe cliente, entrega, pagamento e itens do pedido." retorno={retorno}><DetalhePedido key={`${pedidoAberto.id}:${abrirCancelamentoInicial ? "cancelar" : "detalhe"}`} pedido={detalheFixture(pedidoAberto)} dados={dadosDoDetalhe(pedidoAberto)} capacidades={capacidadesDetalhe} preparar responsavel="Operador Exemplo" abrirCancelamentoInicial={abrirCancelamentoInicial} /></ModalPedido>}</>;
 }
 document.body.dataset.identidade = "pedidos";
 createRoot(document.getElementById("root")!).render(<ThemeProvider attribute="class" defaultTheme={parametros.has("escuro") ? "dark" : "light"}><ProvedorAcesso acesso={{ admin: true, permissoes: {}, excecoes: {} }}><div className="estrutura-sistema"><div className="painel-sistema"><CabecalhoConteudo identidade="pedidos" sessao={{ nome: "Equipe Exemplo", email: "equipe@example.com", admin: true }} /><main className="conteudo-sistema"><PreviaGestor /></main></div></div></ProvedorAcesso></ThemeProvider>);

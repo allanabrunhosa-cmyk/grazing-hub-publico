@@ -11,5 +11,6 @@ if (parametros.has("ifood")) {
   fixtureGestorVisual.resultado.pedidos[0] = { ...fixtureGestorVisual.resultado.pedidos[0], origem: "IFOOD", status: "RECEBIDO_EXTERNO", operacional: "PENDENTE", confirmadoEm: null };
 }
 if (parametros.has("orcamento")) {
+  fixtureGestorVisual.capacidades.cancelar = true;
   fixtureGestorVisual.resultado.pedidos[0] = { ...fixtureGestorVisual.resultado.pedidos[0], status: "RASCUNHO", operacional: "PENDENTE", confirmadoEm: null };
 }

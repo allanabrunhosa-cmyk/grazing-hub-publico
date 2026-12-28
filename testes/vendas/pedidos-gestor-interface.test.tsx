@@ -141,6 +141,19 @@ describe("Interface do gestor de pedidos", () => {
     expect(sim.push.mock.lastCall?.[0]).toContain("cancelar=1");
   });
 
+  it.each([true, false])("cancelar orçamento pelo menu respeita a permissão (%s)", async permitido => {
+    const props = criarGestorFixture(); props.capacidades.cancelar = permitido;
+    props.resultado.pedidos = [{ ...props.resultado.pedidos[0], status: "RASCUNHO", operacional: "PENDENTE" }];
+    props.filtros = { ...props.filtros, modo: "lista" };
+    render(<GestorPedidos {...props} />);
+    await userEvent.click(screen.getByRole("button", { name: "Mais ações do pedido #101" }));
+    const menu = await screen.findByRole("menu", { name: "Mais ações do pedido #101" });
+    expect(within(menu).queryByRole("menuitem", { name: "Cancelar pedido" })).toBeNull();
+    if (!permitido) { expect(within(menu).queryByRole("menuitem", { name: "Cancelar orçamento" })).toBeNull(); return; }
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Cancelar orçamento" }));
+    expect(sim.push.mock.lastCall?.[0]).toContain("cancelar=1");
+  });
+
   it("mantém o quadro quando a navegação para cancelar depende de descarte", async () => {
     const props = criarGestorFixture(); props.capacidades.cancelar = true;
     sim.guard.mockReturnValue(true);
