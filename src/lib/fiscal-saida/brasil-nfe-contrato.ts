@@ -53,6 +53,8 @@ export type DocumentoBrasilNfe = {
   Produtos: ProdutoBrasilNfe[];
   Pagamentos: { FormaPagamento: string; VlPago: DecimalBrasilNfe; TipoIntegracao?: boolean; [campo: string]: unknown }[];
   Cliente?: { CpfCnpj: string; NmCliente: string; IndicadorIe: 1 | 2 | 9; Endereco?: Record<string, unknown>; [campo: string]: unknown };
+  /** Grupo G, local de entrega. CpfCnpj vazio gera o CNPJ sem conteúdo, aceito pelo leiaute (G02). */
+  Entrega?: { CpfCnpj: string; Nome: string; Endereco: Record<string, unknown> };
   ValorTotal: DecimalBrasilNfe;
   [campo: string]: unknown;
 };

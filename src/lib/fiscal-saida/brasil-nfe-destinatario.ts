@@ -28,17 +28,46 @@ export function entregaInternaSpContribuinteOutraUf(e: {
   return e.modelo === "55" && e.atendimento === "ENTREGA" && e.consumidorFinal && e.ufEmitente === "SP" && uf(e.entrega) === "SP"
     && !!UFS_IBGE[uf(e.cobranca)] && uf(e.cobranca) !== "SP" && !!ie && ie !== "ISENTO";
 }
-/** Informação complementar recomendada pela RC 20809/2019, item 6, com o local da entrega.
- * O grupo próprio de local de entrega exige documento e também busca o CNPJ pela UF (185). */
+/** Informação complementar recomendada pela RC 20809/2019, item 6. Acompanha o grupo G, não o substitui. */
 export function observacaoEntregaInternaSp(entrega: unknown): string {
   const e = objeto(entrega), rua = [e.logradouro, e.numero, e.complemento, e.bairro].map(texto).filter(Boolean).join(", ");
   return `Operação interna, nos termos do art. 52, § 3º, do RICMS/SP: mercadoria entregue a consumidor final em ${rua}, ${texto(e.cidade)}/${texto(e.uf).toUpperCase()}, CEP ${texto(e.cep)}.`;
+}
+/** Endereço fotografado no formato do emissor, com o código IBGE obtido por cidade e UF exatas. */
+function traduzirEndereco(valor: unknown, rotulo: string): { endereco: Record<string, unknown>; pendencias: string[] } {
+  const endereco = objeto(valor), pendencias: string[] = [];
+  const pais = texto(endereco.pais).toLocaleUpperCase("pt-BR");
+  if (pais !== "BRASIL" && pais !== "BR") pendencias.push(`${rotulo}: confirmar país Brasil; operação exterior exige contrato fiscal próprio.`);
+  const cep = texto(endereco.cep).replace(/[-\s]/g, ""), uf = texto(endereco.uf).toUpperCase();
+  const cidade = texto(endereco.cidade);
+  const normalizarMunicipio = (v: string) => v.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").trim().toLocaleUpperCase("pt-BR");
+  const municipios = cidade && UFS_IBGE[uf] ? MUNICIPIOS_NFSE.filter(m => m.uf === uf && normalizarMunicipio(m.nome) === normalizarMunicipio(cidade)) : [];
+  const codigosInformados = [endereco.codigoMunicipio, endereco.codigoIbge].filter(v => v != null && !(typeof v === "string" && !v.trim()));
+  const codigoAusente = codigosInformados.length === 0;
+  const codigoMunicipio = codigoAusente ? municipios.length === 1 ? municipios[0].codigo : "" : texto(codigosInformados[0]);
+  const codigosCoerentes = codigosInformados.every(v => typeof v === "string" && texto(v) === codigoMunicipio);
+  if (!/^\d{8}$/.test(cep)) pendencias.push(`${rotulo}: CEP deve conter oito dígitos.`);
+  if (!UFS_IBGE[uf]) pendencias.push(`${rotulo}: UF brasileira ausente ou inválida.`);
+  if (!codigosCoerentes || !/^\d{7}$/.test(codigoMunicipio) || codigoMunicipio.slice(0, 2) !== UFS_IBGE[uf] || municipios.length === 1 && codigoMunicipio !== municipios[0].codigo) pendencias.push(`${rotulo}: código IBGE de sete dígitos deve estar comprovado e corresponder à cidade e à UF; não inferir pelo CEP.`);
+  for (const campo of ["logradouro", "numero", "bairro", "cidade"] as const) {
+    const s = texto(endereco[campo]);
+    if (!s || s.length > 60 || /[\u0000-\u001f]/.test(s)) pendencias.push(`${rotulo}: ${campo} deve conter de 1 a 60 caracteres.`);
+  }
+  if (texto(endereco.complemento).length > 60) pendencias.push(`${rotulo}: complemento deve conter até 60 caracteres.`);
+  return { pendencias, endereco: { Cep: cep, Logradouro: texto(endereco.logradouro), Numero: texto(endereco.numero), Bairro: texto(endereco.bairro), Municipio: cidade, CodMunicipio: codigoMunicipio, Uf: uf, CodPais: 1058, Pais: "BRASIL", ...(texto(endereco.complemento) ? { Complemento: texto(endereco.complemento) } : {}) } };
+}
+/** Grupo G (local de entrega), confirmado pela contabilidade em 29/12/2026. O CNPJ vai vazio, como o
+ * leiaute aceita (G02, 0 ou 14): informado, a SEFAZ o busca junto com a UF da entrega e recusa o de
+ * outra UF (185, regra 12G02-10). */
+export function localEntregaInternaSp(entrega: unknown, nome: string): { entrega?: DocumentoBrasilNfe["Entrega"]; pendencias: string[] } {
+  const { endereco, pendencias } = traduzirEndereco(entrega, "Endereço de entrega");
+  return pendencias.length || !nome ? { pendencias } : { pendencias, entrega: { CpfCnpj: "", Nome: nome, Endereco: endereco } };
 }
 /** Traduz dados fotografados, nunca consulta/preenche cadastros atuais. Código
  * ausente pode ser resolvido na tabela oficial por cidade/UF exatas e unívocas,
  * sem inferência pelo CEP nem alteração do endereço fotografado. */
 export function resolverDestinatarioBrasilNfe(entrada: EntradaDestinatarioBrasilNfe): { cliente?: DocumentoBrasilNfe["Cliente"]; pendencias: string[] } {
-  const comprador = identidadeFiscalCobranca(objeto(entrada.comprador), entrada.cobranca), endereco = objeto(entrada.cobranca);
+  const comprador = identidadeFiscalCobranca(objeto(entrada.comprador), entrada.cobranca);
   const pendencias: string[] = [];
   const documentoBruto = texto(comprador.documento), documento = documentoBruto.replace(/[.\s/-]/g, "");
   const obrigatorio = entrada.modelo === 55 || entrada.indicadorPresenca === 4;
@@ -56,25 +85,8 @@ export function resolverDestinatarioBrasilNfe(entrada: EntradaDestinatarioBrasil
   if (indicador === 9 && ie && ie.toUpperCase() !== "ISENTO") pendencias.push("Destinatário não contribuinte: inscrição estadual preenchida exige conferência do indicador.");
   let enderecoFiscal: Record<string, unknown> | undefined;
   if (obrigatorio) {
-    const pais = texto(endereco.pais).toLocaleUpperCase("pt-BR");
-    if (pais !== "BRASIL" && pais !== "BR") pendencias.push("Endereço fiscal de cobrança: confirmar país Brasil; operação exterior exige contrato fiscal próprio.");
-    const cep = texto(endereco.cep).replace(/[-\s]/g, ""), uf = texto(endereco.uf).toUpperCase();
-    const cidade = texto(endereco.cidade);
-    const normalizarMunicipio = (v: string) => v.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").trim().toLocaleUpperCase("pt-BR");
-    const municipios = cidade && UFS_IBGE[uf] ? MUNICIPIOS_NFSE.filter(m => m.uf === uf && normalizarMunicipio(m.nome) === normalizarMunicipio(cidade)) : [];
-    const codigosInformados = [endereco.codigoMunicipio, endereco.codigoIbge].filter(v => v != null && !(typeof v === "string" && !v.trim()));
-    const codigoAusente = codigosInformados.length === 0;
-    const codigoMunicipio = codigoAusente ? municipios.length === 1 ? municipios[0].codigo : "" : texto(codigosInformados[0]);
-    const codigosCoerentes = codigosInformados.every(v => typeof v === "string" && texto(v) === codigoMunicipio);
-    if (!/^\d{8}$/.test(cep)) pendencias.push("Endereço fiscal de cobrança: CEP deve conter oito dígitos.");
-    if (!UFS_IBGE[uf]) pendencias.push("Endereço fiscal de cobrança: UF brasileira ausente ou inválida.");
-    if (!codigosCoerentes || !/^\d{7}$/.test(codigoMunicipio) || codigoMunicipio.slice(0, 2) !== UFS_IBGE[uf] || municipios.length === 1 && codigoMunicipio !== municipios[0].codigo) pendencias.push("Endereço fiscal de cobrança: código IBGE de sete dígitos deve estar comprovado e corresponder à cidade e à UF; não inferir pelo CEP.");
-    for (const campo of ["logradouro", "numero", "bairro", "cidade"] as const) {
-      const s = texto(endereco[campo]);
-      if (!s || s.length > 60 || /[\u0000-\u001f]/.test(s)) pendencias.push(`Endereço fiscal de cobrança: ${campo} deve conter de 1 a 60 caracteres.`);
-    }
-    if (texto(endereco.complemento).length > 60) pendencias.push("Endereço fiscal de cobrança: complemento deve conter até 60 caracteres.");
-    enderecoFiscal = { Cep: cep, Logradouro: texto(endereco.logradouro), Numero: texto(endereco.numero), Bairro: texto(endereco.bairro), Municipio: texto(endereco.cidade), CodMunicipio: codigoMunicipio, Uf: uf, CodPais: 1058, Pais: "BRASIL", ...(texto(endereco.complemento) ? { Complemento: texto(endereco.complemento) } : {}) };
+    const traduzido = traduzirEndereco(entrada.cobranca, "Endereço fiscal de cobrança");
+    pendencias.push(...traduzido.pendencias); enderecoFiscal = traduzido.endereco;
   }
   if (pendencias.length || indicador === undefined) return { pendencias };
   return { pendencias, cliente: { CpfCnpj: documento, NmCliente: nome, IndicadorIe: indicador, ...(indicador === 1 ? { Ie: ie.replace(/[.\s/-]/g, "") } : {}), ...(enderecoFiscal ? { Endereco: enderecoFiscal } : {}) } };

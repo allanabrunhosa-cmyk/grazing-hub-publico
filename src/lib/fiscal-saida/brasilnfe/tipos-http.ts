@@ -1,4 +1,5 @@
 /** DTOs internos: nenhuma resposta completa nem credencial do fornecedor sai do cliente. */
+import type { MotivoValidacaoXmlNfe } from "./texto-xml";
 export type { MetadadosErroBrasilNfe } from "./diagnostico-http";
 export type EmpresaBrasilNfeSanitizada = {
   cnpj: string;
@@ -47,7 +48,7 @@ export type RequisicaoConsultaBrasilNfeHttp = {
 
 /** A evidência externa não é um evento ordenado do HUB nem autorização de reenvio. */
 export type NotaConsultadaBrasilNfe = {
-  motivoValidacaoXml?: "DESCRICAO_PRODUTO";
+  motivoValidacaoXml?: MotivoValidacaoXmlNfe;
   ModeloDocumento: 55 | 65;
   IdentificadorInterno: string;
   CodTipoAmbiente: 1 | 2;

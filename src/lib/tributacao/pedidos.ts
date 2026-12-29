@@ -10,7 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { conferirAcesso } from "@/lib/vendas/pedidos";
 import { ErroPedidoVenda } from "@/lib/vendas/pedidos-dominio";
 import type { DocumentoBrasilNfe, SnapshotTributacaoBrasilNfe } from "@/lib/fiscal-saida/brasil-nfe-contrato";
-import { entregaInternaSpContribuinteOutraUf, observacaoEntregaInternaSp, resolverDestinatarioBrasilNfe } from "@/lib/fiscal-saida/brasil-nfe-destinatario";
+import { entregaInternaSpContribuinteOutraUf, localEntregaInternaSp, observacaoEntregaInternaSp, resolverDestinatarioBrasilNfe } from "@/lib/fiscal-saida/brasil-nfe-destinatario";
 import { traduzirImpostosBrasilNfe } from "@/lib/fiscal-saida/brasil-nfe-impostos";
 import { calcularTributacao, ratearFiscal, valorFiscal, versoesVigentes } from "./motor";
 import { conferirAutorFiscal, consultarVersoesFiscais } from "./servico";
@@ -157,6 +157,8 @@ async function calcularPreviaPedidoBase(tx: Prisma.TransactionClient, p: PedidoF
   if (modelo === "55" && (!/^\d{11}$|^\d{14}$/.test(doc) || !String(comprador.nome ?? "").trim())) pendencia("NF-e exige documento e identificação fiscal do destinatário.");
   const destinatario = resolverDestinatarioBrasilNfe({ modelo: Number(modelo) as 55 | 65, indicadorPresenca: presenca, comprador: { ...comprador, indicadorIe }, cobranca: p.cobrancaSnapshot, consumidorFinal, omitirInscricaoEstadual: entregaInternaSp });
   destinatario.pendencias.forEach(pendencia);
+  const localEntrega = entregaInternaSp ? localEntregaInternaSp(endereco, destinatario.cliente?.NmCliente ?? "") : null;
+  localEntrega?.pendencias.forEach(pendencia);
   const pesos = previa.linhas.map(l => l.valor);
   const rateio = (v: Prisma.Decimal) => pesos.length && v.gt(0) ? ratearFiscal(v.toFixed(2), pesos.map(x => new Prisma.Decimal(x).gt(0) ? x : "0.000001")) : pesos.map(() => "0.00");
   const fretes = rateio(p.frete); const custos = rateio(p.outrosCustos);
@@ -173,6 +175,7 @@ async function calcularPreviaPedidoBase(tx: Prisma.TransactionClient, p: PedidoF
   if (entregaInternaSp) indicacoes.push(observacaoEntregaInternaSp(endereco));
   if (indicacoes.length) documento.Observacao = indicacoes.join("; ").slice(0, 5000);
   if (destinatario.cliente) documento.Cliente = destinatario.cliente;
+  if (localEntrega?.entrega) documento.Entrega = localEntrega.entrega;
   // MOC7, E04-20: somente o nome fiscal de homologação. A identidade e a
   // fotografia comercial do comprador permanecem preservadas.
   if (modelo === "55" && documento.TipoAmbiente === 2 && documento.Cliente) documento.Cliente = { ...documento.Cliente, NmCliente: "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL" };
