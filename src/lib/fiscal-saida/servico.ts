@@ -15,6 +15,7 @@ import { sanitizarHtmlNfceBrasilNfe, validarXmlCancelamentoBrasilNfe } from "./b
 import { conferirIdentidadeBrasilNfe, ErroConsultaBrasilNfe } from "./brasilnfe/consulta";
 import { ErroHttpBrasilNfe } from "./brasilnfe/cliente";
 import { ErroValidacaoSnapshotBrasilNfe } from "./brasil-nfe";
+import { cpfRecebedorFotografado } from "./brasil-nfe-destinatario";
 import { exigirBaseHomologacaoControlada, conferirCapacidadeHomologacao } from "./brasilnfe/capacidade-homologacao";
 import { conferirCapacidadeEmissaoManualBrasilNfe, possuiCapacidadeEmissaoManualBrasilNfe } from "./brasilnfe/capacidade-operacional";
 import { calcularPreviaPedido, calcularPreviaPedidoComRevisaoConsolidada, type OpcoesOperacaoFiscal } from "@/lib/tributacao/pedidos";
@@ -44,7 +45,7 @@ export async function conferirCalculoAtualFiscalSaida(tx: Prisma.TransactionClie
     }
   } else await conferirVigenciaSnapshotFiscal(tx, d.payload);
   const p = await tx.pedidoVenda.findUniqueOrThrow({ where: { id: d.pedidoId }, include: { itens: { where: { vigente: true }, orderBy: { ordem: "asc" } } } });
-  const contexto: OpcoesOperacaoFiscal = { consumidorFinal: t.documento.ConsumidorFinal, indicadorPresenca: t.documento.IndicadorPresenca, indicadorIe: t.documento.Cliente?.IndicadorIe, ambiente: t.documento.TipoAmbiente === 1 ? "PRODUCAO" : "HOMOLOGACAO", ...(t.previa.contexto.modelo === "65" && t.pagamentoCartaoNaoIntegrado === true ? { pagamentoCartaoNaoIntegrado: true } : {}) };
+  const contexto: OpcoesOperacaoFiscal = { consumidorFinal: t.documento.ConsumidorFinal, indicadorPresenca: t.documento.IndicadorPresenca, indicadorIe: t.documento.Cliente?.IndicadorIe, cpfRecebedor: cpfRecebedorFotografado(t.documento), ambiente: t.documento.TipoAmbiente === 1 ? "PRODUCAO" : "HOMOLOGACAO", ...(t.previa.contexto.modelo === "65" && t.pagamentoCartaoNaoIntegrado === true ? { pagamentoCartaoNaoIntegrado: true } : {}) };
   const calculado = revisao ? await calcularPreviaPedidoComRevisaoConsolidada(tx, p, t.previa.contexto.modelo, contexto, revisao.versoes.map(v => ({ id: v.id, hash: v.hash }))) : await calcularPreviaPedido(tx, p, t.previa.contexto.modelo, contexto);
   const novo = fotografarDatasEmissaoBrasilNfe(calculado, (t.documento as { DataEmissao?: string }).DataEmissao);
   if (hashFiscal(novo) !== hashFiscal((d.payload as { tributacao: unknown }).tributacao)) throw new ErroPedidoVenda("O cálculo fiscal vigente mudou. Reprepare uma nova fotografia antes de enviar.");

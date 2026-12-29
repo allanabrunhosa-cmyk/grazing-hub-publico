@@ -23,12 +23,17 @@ export async function consultarEmissaoPedidoBrasilNfeAction() {
 export async function obterDocumentosEmissaoPedidoBrasilNfeAction() { return { erro: "A prévia de testes não obtém arquivos externos." }; }
 export async function cancelarNotaPedidoBrasilNfeAction() { return { erro: "Cancelamento rejeitado: prazo legal encerrado. Código 501. Nenhuma operação externa foi realizada." }; }
 
-export async function emitirNotaPedidoDiretaBrasilNfeAction(entrada: { modelo: 55 | 65; versaoPedido: number; indicadorPresenca?: number; pagamentoCartaoNaoIntegrado?: true }) {
+export async function emitirNotaPedidoDiretaBrasilNfeAction(entrada: { modelo: 55 | 65; versaoPedido: number; indicadorPresenca?: number; pagamentoCartaoNaoIntegrado?: true; cpfRecebedor?: string }) {
   const estado = new URLSearchParams(location.search).get("fiscal");
   if (estado === "csosn" && entrada.modelo === 55) return {
     erro: "A nota não foi emitida. Corrija os pontos indicados.", documento: null, conferirAntesDeRepetir: false,
     exigeEscolhaPresenca: false, exigeEscolhaCartao: false,
     pendencias: [{ campo: "tributacao", mensagem: "Item fiscal 3 — Caixa Grazing média / produto de exemplo: CSOSN 900 incompatível com destinatário não contribuinte na NF-e (SEFAZ 600). Corrija o CSOSN na regra de ICMS deste produto e tente novamente.", href: "/financeiro/fiscal/cobertura" }],
+  };
+  if (estado === "recebedor" && entrada.modelo === 55 && !entrada.cpfRecebedor) return {
+    erro: "A nota não foi emitida. Corrija os pontos indicados.", documento: null, conferirAntesDeRepetir: false,
+    exigeEscolhaPresenca: false, exigeEscolhaCartao: false, recebedorEntrega: { nome: "Pessoa Exclusivamente Fictícia de Sobrenome Longo" },
+    pendencias: [{ campo: "recebedorEntrega", mensagem: "Informe o CPF de quem recebeu o pedido em São Paulo. A NF-e exige um documento no local de entrega, e o CNPJ do cliente é de outro estado.", href: "" }],
   };
   if (estado === "rede") throw new Error("Falha exclusivamente sintética de conexão.");
   if (estado === "erro" || estado === "presenca" && !entrada.indicadorPresenca) return {

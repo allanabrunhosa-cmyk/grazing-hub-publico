@@ -38,6 +38,8 @@ describe("Um clique produtivo por pedido, sem parâmetros fiscais privilegiados 
     { ...entrada, hashSnapshot: "a".repeat(64) }, { ...entrada, autorizarUmaTransmissao: true },
     { ...entrada, indicadorPresenca: 0 }, { ...entrada, indicadorPresenca: 8 }, { ...entrada, modelo: 55, indicadorPresenca: 4 },
     { ...entrada, pagamentoCartaoNaoIntegrado: false }, { ...entrada, pagamentoCartaoNaoIntegrado: "true" }, { ...entrada, modelo: 55, pagamentoCartaoNaoIntegrado: true },
+    { ...entrada, cpfRecebedor: "52998224725" }, { ...entrada, modelo: 55, cpfRecebedor: "52998224726" }, { ...entrada, modelo: 55, cpfRecebedor: "529.982.247-25" },
+    { ...entrada, modelo: 55, cpfRecebedor: "" }, { ...entrada, modelo: 55, cpfRecebedor: 52998224725 }, { ...entrada, modelo: 55, cpfRecebedor: null },
   ])("recusa entrada adulterada antes de preparar: %j", async valor => {
     await expect(emitirNotaPedidoDiretaBrasilNfe(valor, sessao)).rejects.toThrow();
     expect(s.preparar).not.toHaveBeenCalled(); expect(s.emitir).not.toHaveBeenCalled(); expect(s.consultar).not.toHaveBeenCalled();
@@ -53,6 +55,16 @@ describe("Um clique produtivo por pedido, sem parâmetros fiscais privilegiados 
     expect(await emitirNotaPedidoDiretaBrasilNfe(entrada, sessao)).toMatchObject({ erro: expect.any(String), exigeEscolhaPresenca: true, conferirAntesDeRepetir: false,
       pendencias: [expect.objectContaining({ campo: "indicadorPresenca", mensagem: expect.stringContaining("como a venda foi realizada") })] });
     expect(s.preparar.mock.calls[0][5]).toEqual({}); expect(s.emitir).not.toHaveBeenCalled();
+  });
+  it("pede o CPF de quem recebeu e o leva à preparação, sem repeti-lo no comando de envio", async () => {
+    const p = previa(); p.modelo = 55; p.contextoOperacao = { indicadorPresenca: 2, exigeEscolhaPresenca: false, recebedorEntrega: { nome: "Recebedora Sintética" } };
+    const sem = { ...p, podeEmitir: false, pendencias: [{ campo: "recebedorEntrega", mensagem: "Informe o CPF de quem recebeu.", href: "" }] };
+    s.preparar.mockResolvedValueOnce(sem).mockResolvedValueOnce(p);
+    expect(await emitirNotaPedidoDiretaBrasilNfe({ ...entrada, modelo: 55 }, sessao)).toMatchObject({ pendencias: sem.pendencias, recebedorEntrega: { nome: "Recebedora Sintética" }, conferirAntesDeRepetir: false });
+    expect(s.preparar.mock.calls[0][5]).toEqual({}); expect(s.emitir).not.toHaveBeenCalled();
+    expect(await emitirNotaPedidoDiretaBrasilNfe({ ...entrada, modelo: 55, cpfRecebedor: "52998224725" }, sessao)).toMatchObject({ ok: true });
+    expect(s.preparar.mock.calls[1][5]).toEqual({ cpfRecebedor: "52998224725" }); expect(s.emitir).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(s.emitir.mock.calls)).not.toContain("52998224725");
   });
   it("devolve motivos fiscais por produto e configuração sem esconder a causa", async () => {
     const p = previa(); p.pendencias = [{ campo: "itens.ncm", mensagem: "Produto sintético: falta NCM de 8 dígitos.", href: "/financeiro/fiscal/vinculos" }, { campo: "csc", mensagem: "Falta o CSC de produção.", href: "/financeiro/fiscal/configuracoes" }]; p.podeEmitir = false; s.preparar.mockResolvedValue(p);

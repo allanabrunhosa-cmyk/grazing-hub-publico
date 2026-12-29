@@ -24,6 +24,7 @@ const emissao: Record<number, string> = {
   514: "CNPJ do local de entrega inválido. Emitir de novo sem corrigir repete a rejeição.",
   521: "O cliente é contribuinte de ICMS de outro estado e a nota saiu como operação interna. Confira com o contador o estado do destinatário, o local de entrega e o CFOP. Emitir de novo sem corrigir repete a rejeição.",
   539: "Duplicidade de nota fiscal com diferença na chave de acesso. Consulte a nota já registrada na SEFAZ antes de qualquer novo envio.",
+  541: "CPF do local de entrega inválido. Confira o CPF de quem recebeu e emita de novo.",
   591: "CSOSN incompatível com o regime tributário do emitente. Confira o regime da empresa e o ICMS do produto.",
   600: "CSOSN do produto incompatível com destinatário não contribuinte na NF-e. Confira o CSOSN na regra de ICMS dos itens indicados. Corrija o cadastro antes de tentar novamente.",
   611: "Código de barras do produto inválido. Confira o cadastro do item.",

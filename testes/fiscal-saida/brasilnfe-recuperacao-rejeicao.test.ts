@@ -40,7 +40,7 @@ describe("Recuperação de rejeição única com identidade fiscal comprovada", 
   it("521 explica a operação interna com contribuinte de outro estado", () => {
     expect(recuperar(rejeitada(521)).retorno).toMatchObject({ status: "REJEITADO", erro: expect.stringContaining("contribuinte de ICMS de outro estado") });
   });
-  it.each([[185, "não encontrado na Receita Federal"], [514, "local de entrega inválido"]])("%s, CNPJ do local de entrega, libera nova emissão com o motivo", (codigo, motivo) => {
+  it.each([[185, "não encontrado na Receita Federal"], [514, "local de entrega inválido"], [541, "CPF do local de entrega inválido"]])("%s, documento do local de entrega, libera nova emissão com o motivo", (codigo, motivo) => {
     const r = recuperar(rejeitada(codigo)).retorno;
     expect(r).toMatchObject({ status: "REJEITADO", erro: expect.stringContaining(motivo) }); expect(r).not.toHaveProperty("protocolo");
   });

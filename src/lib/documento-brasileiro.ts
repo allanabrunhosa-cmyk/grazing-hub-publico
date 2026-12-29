@@ -17,6 +17,14 @@ export function formatarCpfCnpj(valor: string) {
     .replace(/(\/\d{4})(\d)/, "$1-$2");
 }
 
+/** Confere tamanho e dígitos verificadores; recusa sequência de um só número. */
+export function cpfValido(cpf: unknown) {
+  const d = somenteDigitos(String(cpf ?? ""));
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+  const dv = (n: number) => { let s = 0; for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
+  return dv(9) === Number(d[9]) && dv(10) === Number(d[10]);
+}
+
 export function documentoValidoOuVazio(valor: string) {
   const tamanho = somenteDigitos(valor).length;
   return tamanho === 0 || tamanho === 11 || tamanho === 14;

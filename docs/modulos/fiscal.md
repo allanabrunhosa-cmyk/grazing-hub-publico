@@ -21,13 +21,20 @@ produção**. A partir daí a 181 deixa de impedir o endereço da entrega, que �
 `calcularPreviaPedido`, define hoje:
 
 - nome, CNPJ e **endereço da cobrança**, sem IE e com indicador 9;
-- **grupo G (local de entrega)** com o endereço de São Paulo, a razão social e o CNPJ **vazio**;
+- **grupo G (local de entrega)** com o endereço de São Paulo e o **nome e CPF de quem recebeu**;
 - observação de operação interna (art. 52, § 3º, do RICMS/SP), que acompanha o grupo G.
 
-**CNPJ vazio no grupo G.** O leiaute exige a tag, mas aceita 0 ou 14 dígitos (G02, MOC 7.0, Anexo I; tipo
-`TCnpjOpc` do esquema). Preenchido com o CNPJ de outra UF, a SEFAZ recusa com 185: a regra 12G02-10 faz a
-mesma busca por UF e CNPJ, até a v1.12 entrar em produção. O emissor recebe `Entrega.CpfCnpj: ""`. As recusas
-desse grupo (185, 514 ou erro de XML no emissor) viram `REJEITADO` e permitem nova emissão.
+**Documento do grupo G.** O leiaute exige CNPJ (0 ou 14 dígitos, G02) ou CPF (G02a), MOC 7.0, Anexo I. Só o
+CPF de quem recebeu serve hoje:
+
+- CNPJ do cliente: a SEFAZ recusa com 185. A regra 12G02-10 faz a mesma busca por UF e CNPJ, até a v1.12.
+- CNPJ vazio: o emissor omite a tag e recusa o próprio XML (observado em produção em 29/12/2026).
+
+O nome vem de quem recebe no pedido, e o CPF é digitado na emissão (`cpfRecebedor`), só quando a regra se
+aplica: sem ele, a prévia fica pendente com `PENDENCIA_CPF_RECEBEDOR` e a tela mostra o campo. O servidor confere
+os dígitos. O CPF fica apenas no documento fiscal (fotografia e XML), de onde a conferência antes do envio o relê;
+não vai para pedido, cadastro nem eventos. As recusas desse grupo (185, 514, 541 ou erro de XML no emissor) viram
+`REJEITADO` e permitem nova emissão, que pede o CPF de novo.
 Pedido, cobrança e cadastro não mudam. A regra prevalece sobre o indicador recebido, para que a
 conferência antes do envio refaça o mesmo documento. Ficam de fora: retirada, revenda, entrega fora de
 SP, NFC-e, IE vazia ou ISENTO e emitente de outra UF.
@@ -36,7 +43,7 @@ SP, NFC-e, IE vazia ou ISENTO e emitente de outra UF.
 grupo G e não só nas informações complementares, CFOP 5.101 ou 5.102 conforme a origem da mercadoria. O
 indicador 9 foi confirmado em 28/12/2026.
 
-**Pendências.** Falta observar se o emissor gera a tag CNPJ vazia e se a SEFAZ a aceita. A SEFAZ ainda pode recusar por IE não informada (232,
+**Pendências.** Falta observar se a SEFAZ aceita o recebedor com CPF. Ela ainda pode recusar por IE não informada (232,
 regra 5E17-50) se consultar o cadastro da outra UF: a NT 2019.001 diz que essa consulta é possível na
 operação interestadual ou na SEFAZ Virtual, e aqui a operação é interna. Aceitação ainda não observada.
 

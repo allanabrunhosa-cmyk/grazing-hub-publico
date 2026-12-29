@@ -1,5 +1,6 @@
 import "server-only";
 import { rejeicaoFiscalCorrigivel } from "../rejeicao";
+import { cpfValido } from "@/lib/documento-brasileiro";
 import type { SessaoAtual } from "@/lib/session";
 import { consultarFiscalSaida } from "../servico";
 import { consultarEmissaoPedidoBrasilNfe, emitirNotaPedidoBrasilNfe, prepararEmissaoPedidoBrasilNfe, type PendenciaEmissaoPedidoBrasilNfe } from "./operacional";
@@ -11,11 +12,13 @@ export type EntradaEmissaoDiretaPedidoBrasilNfe = {
   modelo: 55 | 65;
   indicadorPresenca?: 1 | 2 | 3 | 4 | 5 | 9;
   pagamentoCartaoNaoIntegrado?: true;
+  /** Só números. Vai no local de entrega da NF-e quando o servidor o exige. */
+  cpfRecebedor?: string;
 };
 type DocumentoPedido = Awaited<ReturnType<typeof consultarFiscalSaida>>[number];
 export type ResultadoEmissaoDiretaPedidoBrasilNfe =
   | { ok: true; documento: DocumentoPedido; conferirAntesDeRepetir: boolean }
-  | { erro: string; pendencias: PendenciaEmissaoPedidoBrasilNfe[]; documento: DocumentoPedido | null; conferirAntesDeRepetir: boolean; exigeEscolhaPresenca: boolean; exigeEscolhaCartao: boolean };
+  | { erro: string; pendencias: PendenciaEmissaoPedidoBrasilNfe[]; documento: DocumentoPedido | null; conferirAntesDeRepetir: boolean; exigeEscolhaPresenca: boolean; exigeEscolhaCartao: boolean; recebedorEntrega?: { nome: string | null } };
 
 function validarPedido(pedidoId: unknown): asserts pedidoId is string {
   if (typeof pedidoId !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(pedidoId)) throw new ErroEmissaoPedidoBrasilNfe("Pedido inválido. Reabra o pedido antes de emitir.");
@@ -23,12 +26,13 @@ function validarPedido(pedidoId: unknown): asserts pedidoId is string {
 function validarEntrada(entrada: unknown): EntradaEmissaoDiretaPedidoBrasilNfe {
   const e = entrada && typeof entrada === "object" && !Array.isArray(entrada) ? entrada as Record<string, unknown> : {};
   validarPedido(e.pedidoId);
-  if (Object.keys(e).some(k => !["pedidoId", "versaoPedido", "modelo", "indicadorPresenca", "pagamentoCartaoNaoIntegrado"].includes(k))
+  if (Object.keys(e).some(k => !["pedidoId", "versaoPedido", "modelo", "indicadorPresenca", "pagamentoCartaoNaoIntegrado", "cpfRecebedor"].includes(k))
     || !Number.isSafeInteger(e.versaoPedido) || (e.versaoPedido as number) < 1 || (e.versaoPedido as number) > 2_147_483_647
     || ![55, 65].includes(e.modelo as number)
     || e.indicadorPresenca !== undefined && ![1, 2, 3, 4, 5, 9].includes(e.indicadorPresenca as number)
     || e.pagamentoCartaoNaoIntegrado !== undefined && (e.pagamentoCartaoNaoIntegrado !== true || e.modelo !== 65)
     || e.modelo === 55 && e.indicadorPresenca === 4) throw new ErroEmissaoPedidoBrasilNfe("Confira a revisão do pedido, o modelo da nota e a presença do comprador. NFC-e com entrega usa o indicador 4; NF-e exige o canal efetivo da venda.");
+  if (e.cpfRecebedor !== undefined && (e.modelo !== 55 || typeof e.cpfRecebedor !== "string" || !/^\d{11}$/.test(e.cpfRecebedor) || !cpfValido(e.cpfRecebedor))) throw new ErroEmissaoPedidoBrasilNfe("CPF de quem recebeu inválido. Confira os 11 números. Nenhuma nota foi enviada.");
   return e as EntradaEmissaoDiretaPedidoBrasilNfe;
 }
 function possuiResultado(documento: DocumentoPedido): boolean {
@@ -80,7 +84,7 @@ export async function emitirNotaPedidoDiretaBrasilNfe(entrada: unknown, sessao: 
     }
   }
   const previa = await prepararEmissaoPedidoBrasilNfe(e.pedidoId, e.versaoPedido, e.modelo, "PRODUCAO", sessao,
-    { ...(e.indicadorPresenca === undefined ? {} : { indicadorPresenca: e.indicadorPresenca }), ...(e.pagamentoCartaoNaoIntegrado === true ? { pagamentoCartaoNaoIntegrado: true } : {}) }, { somenteVersoesAtivas: true });
+    { ...(e.indicadorPresenca === undefined ? {} : { indicadorPresenca: e.indicadorPresenca }), ...(e.pagamentoCartaoNaoIntegrado === true ? { pagamentoCartaoNaoIntegrado: true } : {}), ...(e.cpfRecebedor === undefined ? {} : { cpfRecebedor: e.cpfRecebedor }) }, { somenteVersoesAtivas: true });
   const pendencias = [...previa.pendencias];
   // Rejeição 717 da SEFAZ: NFC-e só é aceita como presencial (1) ou entrega a domicílio (4).
   // Presença automática do canal (site = 2) não é enviada; a pessoa escolhe ou emite NF-e.
@@ -94,7 +98,7 @@ export async function emitirNotaPedidoDiretaBrasilNfe(entrada: unknown, sessao: 
   if (!pendencias.length && (!previa.podeEmitir || !previa.documento?.hashPayloadFiscal || !previa.liberacaoTransmissao.liberada || previa.controleManual?.suspensa)) pendencias.push({ campo: "emissao", mensagem: previa.liberacaoTransmissao.motivo ?? previa.controleManual?.motivo ?? "A revisão fiscal não está liberada para emissão. Confira a configuração e o resultado fiscal deste pedido.", href: "/financeiro/fiscal/configuracoes" });
   if (pendencias.length) {
     const local = await obterResultadoLocalEmissaoPedidoBrasilNfe(e.pedidoId, sessao);
-    return { erro: "A nota não foi emitida. Corrija os pontos indicados.", pendencias, documento: local.documento, conferirAntesDeRepetir: local.conferirAntesDeRepetir, exigeEscolhaPresenca, exigeEscolhaCartao };
+    return { erro: "A nota não foi emitida. Corrija os pontos indicados.", pendencias, documento: local.documento, conferirAntesDeRepetir: local.conferirAntesDeRepetir, exigeEscolhaPresenca, exigeEscolhaCartao, ...(previa.contextoOperacao?.recebedorEntrega ? { recebedorEntrega: previa.contextoOperacao.recebedorEntrega } : {}) };
   }
   const comando: ComandoEmissaoPedidoBrasilNfe = {
     documentoId: previa.documento!.id, modelo: e.modelo, ambiente: "PRODUCAO", hashSnapshot: previa.documento!.hashSnapshot,

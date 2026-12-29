@@ -5,6 +5,7 @@ import { instanteEmissaoRecenteBrasilNfe, MENSAGEM_PREVIA_NFCE_EXPIRADA } from "
 import { presencaAutomaticaPedido } from "@/lib/tributacao/pedidos";
 import { MENSAGEM_BLOQUEIO_PEDIDO_SEM_VALOR, pedidoSemValor } from "../pedido-sem-valor";
 import { rejeicaoFiscalCorrigivel } from "../rejeicao";
+import { cpfRecebedorFotografado, PENDENCIA_CPF_RECEBEDOR, PENDENCIA_NOME_RECEBEDOR } from "../brasil-nfe-destinatario";
 import { createHash } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -87,7 +88,7 @@ async function obterComplementosAprovadosDocumentoBrasilNfe(id: string, sessao: 
   }).then(async resultado => resultado ?? obterPlanoLegado(id, sessao));
 }
 export type PendenciaEmissaoPedidoBrasilNfe = { campo: string; mensagem: string; href: string };
-export type ContextoPreparacaoFiscalPedido = { indicadorPresenca?: 1 | 2 | 3 | 4 | 5 | 9; pagamentoCartaoNaoIntegrado?: true; revisaoConsolidada?: { versoes: { id: string; hash: string }[]; confirmarAprovacao: boolean } };
+export type ContextoPreparacaoFiscalPedido = { indicadorPresenca?: 1 | 2 | 3 | 4 | 5 | 9; pagamentoCartaoNaoIntegrado?: true; cpfRecebedor?: string; revisaoConsolidada?: { versoes: { id: string; hash: string }[]; confirmarAprovacao: boolean } };
 export type PreviaEmissaoPedidoBrasilNfe = {
   pedidoId: string; numeroPedido: number; versaoPedido: number; modelo: 55 | 65; ambiente: AmbienteEmissaoBrasilNfe;
   ambientesDisponiveis: AmbienteEmissaoBrasilNfe[]; modeloSugerido: 55 | 65;
@@ -97,7 +98,7 @@ export type PreviaEmissaoPedidoBrasilNfe = {
     fiscal?: { ncm: string | null; cfop: string | null; origem: string | null; icms: string | null; pis: string | null; cofins: string | null } | null }[];
   liberacaoTransmissao: { liberada: boolean; motivo: string | null };
   avisoHabilitacao?: string;
-  contextoOperacao?: { indicadorPresenca: 1 | 2 | 3 | 4 | 5 | 9 | null; exigeEscolhaPresenca: boolean; consumidorFinal?: boolean | null };
+  contextoOperacao?: { indicadorPresenca: 1 | 2 | 3 | 4 | 5 | 9 | null; exigeEscolhaPresenca: boolean; consumidorFinal?: boolean | null; recebedorEntrega?: { nome: string | null } };
   revisaoConsolidada?: { hash: string; pendente: boolean; podeAprovar: boolean; versoes: { id: string; hash: string; tipo: string; rotulo: string; status: string }[]; parametros: { campo: string; rotulo: string; valor: string }[]; declaracoes: string[] };
   controleManual?: { suspensa: boolean; motivo: string | null };
   numeracao?: NumeracaoFiscalBrasilNfeDto | null;
@@ -303,7 +304,7 @@ export async function prepararEmissaoPedidoBrasilNfe(pedidoId: string, versaoPed
   identidadeRegraBrasilNfe(pedidoId);
   if (!Number.isSafeInteger(versaoPedido) || versaoPedido < 1 || versaoPedido > 2_147_483_647) return falhar("Revisão do pedido inválida.");
   if (![55, 65].includes(modelo) || !["HOMOLOGACAO", "PRODUCAO"].includes(ambiente)) return falhar("Selecione um modelo e ambiente válidos.");
-  if (Object.keys(contextoPreparacao).some(k => !["indicadorPresenca", "pagamentoCartaoNaoIntegrado", "revisaoConsolidada"].includes(k)) || contextoPreparacao.indicadorPresenca !== undefined && ![1, 2, 3, 4, 5, 9].includes(contextoPreparacao.indicadorPresenca)
+  if (Object.keys(contextoPreparacao).some(k => !["indicadorPresenca", "pagamentoCartaoNaoIntegrado", "cpfRecebedor", "revisaoConsolidada"].includes(k)) || contextoPreparacao.indicadorPresenca !== undefined && ![1, 2, 3, 4, 5, 9].includes(contextoPreparacao.indicadorPresenca)
     || contextoPreparacao.pagamentoCartaoNaoIntegrado !== undefined && (contextoPreparacao.pagamentoCartaoNaoIntegrado !== true || modelo !== 65)
     || contextoPreparacao.revisaoConsolidada?.confirmarAprovacao === true) return falhar("A preparação não aprova regras. Confira a presença e aprove somente no clique final de emissão.");
   const p = await prisma.$transaction(async tx => { await conferirAcesso(tx, sessao, ["consultar", "fiscal"], pedidoId); return tx.pedidoVenda.findUniqueOrThrow({ where: { id: pedidoId } }); });
@@ -320,12 +321,12 @@ export async function prepararEmissaoPedidoBrasilNfe(pedidoId: string, versaoPed
   // Rejeição certa pode originar outra revisão; a tentativa rejeitada permanece
   // imutável. Identidade autorizada, lease e resultado incerto nunca são liberados.
   const rejeicaoCerta = rejeicaoFiscalCorrigivel(preservado) && !preservado?.acao && !preservado?.leaseToken;
-  const d = preservado && !rejeicaoCerta && (objeto(preservado.payload).versao === 1 || preservado.tentativas || preservado.acao || !["SEM_EMISSOR", "PREPARADO"].includes(preservado.status)) ? preservado : await prepararFiscalSaida(pedidoId, versaoPedido, sessao, String(modelo) as "55" | "65", { ambiente, consumidorFinal: true, ...(indicadorPresencaPreparacao === undefined ? {} : { indicadorPresenca: indicadorPresencaPreparacao }), ...(pagamentoCartaoNaoIntegrado ? { pagamentoCartaoNaoIntegrado: true } : {}), ...(selecoes.length ? { revisaoConsolidada: true, versoesRevisao: selecoes } : {}) }), payload = objeto(d.payload);
+  const d = preservado && !rejeicaoCerta && (objeto(preservado.payload).versao === 1 || preservado.tentativas || preservado.acao || !["SEM_EMISSOR", "PREPARADO"].includes(preservado.status)) ? preservado : await prepararFiscalSaida(pedidoId, versaoPedido, sessao, String(modelo) as "55" | "65", { ambiente, consumidorFinal: true, ...(indicadorPresencaPreparacao === undefined ? {} : { indicadorPresenca: indicadorPresencaPreparacao }), ...(pagamentoCartaoNaoIntegrado ? { pagamentoCartaoNaoIntegrado: true } : {}), ...(contextoPreparacao.cpfRecebedor === undefined ? {} : { cpfRecebedor: contextoPreparacao.cpfRecebedor }), ...(selecoes.length ? { revisaoConsolidada: true, versoesRevisao: selecoes } : {}) }), payload = objeto(d.payload);
   const pendencias = await montarPlanoAutomaticamente(d.id, modelo, ambiente, sessao);
   const tributacao = objeto(payload.tributacao);
   if (payload.versao === 2 && tributacao.apto !== true) {
     const motivos = Array.isArray(tributacao.pendencias) ? tributacao.pendencias.filter((v): v is string => typeof v === "string" && v.length <= 2000) : [];
-    pendencias.push(...(motivos.length ? motivos : ["Completar e aprovar a configuração fiscal vigente para preparar este documento."]).map(mensagem => ({ campo: "tributacao", mensagem, href: linkRegras })));
+    pendencias.push(...(motivos.length ? motivos : ["Completar e aprovar a configuração fiscal vigente para preparar este documento."]).map(mensagem => mensagem === PENDENCIA_CPF_RECEBEDOR || mensagem === PENDENCIA_NOME_RECEBEDOR ? { campo: "recebedorEntrega", mensagem, href: "" } : { campo: "tributacao", mensagem, href: linkRegras }));
   }
   let plano: Awaited<ReturnType<typeof obterComplementosAprovadosDocumentoBrasilNfe>> = null;
   try { plano = await obterComplementosAprovadosDocumentoBrasilNfe(d.id, sessao, { somentePrevia: true }); } catch (e) { if (e instanceof ErroRegraFiscalBrasilNfe) pendencias.push({ campo: e.campo, mensagem: e.message, href: linkRegras }); else throw e; }
@@ -364,6 +365,7 @@ export async function prepararEmissaoPedidoBrasilNfe(pedidoId: string, versaoPed
   const revisaoConsolidada = await resumoRevisaoConsolidada(tributacao, sessao);
   const indicadorPresenca = objeto(tributacao.documento).IndicadorPresenca;
   const exigeEscolhaPresenca = ![1, 2, 3, 4, 5, 9].includes(indicadorPresenca as number) || modelo === 55 && indicadorPresenca === 4;
+  const exigeRecebedor = objeto(tributacao.documento).Entrega !== undefined || pendencias.some(p => p.mensagem === PENDENCIA_CPF_RECEBEDOR);
   return { pedidoId, numeroPedido: p.numero, versaoPedido, modelo, ambiente, ambientesDisponiveis: ["HOMOLOGACAO", "PRODUCAO"], modeloSugerido: 65,
     emitente: { nome: texto(dadosEmitente.nome), cnpj: texto(dadosEmitente.cnpj), ie: regime.ie, crtDescricao: regime.crt && regime.descricaoCrt ? `${regime.crt} — ${regime.descricaoCrt}` : null },
     destinatario: { nome: texto(comprador.tipo === "PJ" ? comprador.razaoSocial : comprador.nome), documento: texto(comprador.documento), endereco: [endereco.logradouro, endereco.numero, endereco.cidade, endereco.uf].map(v => texto(v)).filter(Boolean).join(", ") || null },
@@ -378,7 +380,7 @@ export async function prepararEmissaoPedidoBrasilNfe(pedidoId: string, versaoPed
     liberacaoTransmissao: { liberada: habilitada, motivo: habilitada ? null : "Emissão manual não habilitada para este modelo e ambiente." },
     ...(habilitada && modelo === 65 && ambiente === "PRODUCAO" && h?.decisaoProducao65 ? { avisoHabilitacao: "NFC-e manual liberada por decisão administrativa do responsável. A homologação externa do modelo 65 no HUB ainda não foi comprovada. Esta habilitação não aprova os parâmetros fiscais da venda." } : {}),
     numeracao: await obterNumeracaoFiscalBrasilNfe(sessao), podeEmitir: habilitada && primeira && !!hashFiscal && !pendencias.length,
-    contextoOperacao: { indicadorPresenca: exigeEscolhaPresenca ? null : indicadorPresenca as 1 | 2 | 3 | 4 | 5 | 9, exigeEscolhaPresenca, consumidorFinal: typeof objeto(tributacao.documento).ConsumidorFinal === "boolean" ? objeto(tributacao.documento).ConsumidorFinal as boolean : null },
+    contextoOperacao: { indicadorPresenca: exigeEscolhaPresenca ? null : indicadorPresenca as 1 | 2 | 3 | 4 | 5 | 9, exigeEscolhaPresenca, consumidorFinal: typeof objeto(tributacao.documento).ConsumidorFinal === "boolean" ? objeto(tributacao.documento).ConsumidorFinal as boolean : null, ...(exigeRecebedor ? { recebedorEntrega: { nome: texto(objeto(payload.destinatario).nome, 60) } } : {}) },
     revisaoConsolidada, controleManual: { suspensa: h?.habilitada === false, motivo: h?.habilitada === false ? "Novos envios suspensos pela administração." : null },
     documento: { id: d.id, versaoPedido: resumo.versaoPedido, provedor: resumo.provedor, referenciaProvedor: resumo.referenciaProvedor, modeloDocumento: d.modeloDocumento ?? plano?.modelo ?? null, status: resumo.status, ambiente: resumo.ambiente, hashSnapshot: d.hashPayload, hashPayloadFiscal: hashFiscal,
       numero: resumo.numero, serie: resumo.serie, chaveFiscal: resumo.chaveFiscal, protocolo: resumo.protocolo, ultimoErro: resumo.ultimoErro, xmlDisponivel: arquivos[0]?.xmlDisponivel ?? false, formatoImpressao: resumo.formatoImpressao, tentativas: resumo.tentativas, cancelamentoPendente: resumo.cancelamentoPendente, cancelamentoSolicitado: resumo.cancelamentoSolicitado, eventos: resumo.eventos } };
@@ -533,7 +535,8 @@ export async function emitirNotaPedidoBrasilNfe(entrada: unknown, sessao: Sessao
       });
     } else {
       await prisma.$transaction(async tx => { await conferirAcesso(tx, sessao, ["fiscal"]); await aprovarRevisaoConsolidadaNaTransacao(tx, confirmacao.versoes, confirmacao.hash, sessao); }, { timeout: 30000 });
-      const nova = await prepararEmissaoPedidoBrasilNfe(original.pedidoId, original.versaoPedido, e.modelo, e.ambiente, sessao, e.indicadorPresenca === undefined ? {} : { indicadorPresenca: e.indicadorPresenca });
+      const cpfRecebedor = cpfRecebedorFotografado(t.documento);
+      const nova = await prepararEmissaoPedidoBrasilNfe(original.pedidoId, original.versaoPedido, e.modelo, e.ambiente, sessao, { ...(e.indicadorPresenca === undefined ? {} : { indicadorPresenca: e.indicadorPresenca }), ...(cpfRecebedor === undefined ? {} : { cpfRecebedor }) });
       if (!nova.documento?.hashPayloadFiscal || nova.pendencias.length) return falhar("Revisão aprovada. Confira a nova prévia antes da transmissão; nenhum envio foi realizado.");
       const final = await obterComplementosAprovadosDocumentoBrasilNfe(nova.documento.id, sessao);
       const conteudo = (v: ResultadoPayloadLocalBrasilNfe) => hashFiscal(Object.fromEntries(Object.entries(v.payload ?? {}).filter(([k]) => k !== "IdentificadorInterno")));
