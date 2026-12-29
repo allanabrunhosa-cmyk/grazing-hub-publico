@@ -57,6 +57,16 @@ describe("XML fiscal e nova revisão após rejeição comprovada", () => {
     expect(r.erro).not.toContain("DADO-PRIVADO");
     expect(rejeicaoFiscalCorrigivel({ status: r.status, protocolo: r.protocolo, chaveFiscal: r.chave } as never)).toBe(true);
   });
+  it.each([
+    "Validação XML: The element 'entrega' in namespace 'http://www.portalfiscal.inf.br/nfe' has invalid child element 'xNome'. List of possible elements expected: 'CNPJ, CPF'.",
+    "Validação XML: The 'http://www.portalfiscal.inf.br/nfe:CNPJ' element is invalid. The Pattern constraint failed.",
+  ])("recusa do local de entrega no XML vira rejeição com motivo próprio: %s", texto => {
+    expect(motivoValidacaoXmlNfe(texto)).toBe("LOCAL_ENTREGA");
+    const wire = { ...rejeitada(), Nota: { ...rejeitada().Nota, motivoValidacaoXml: "LOCAL_ENTREGA" as const } };
+    const r = interpretarRecuperacaoFiscalBrasilNfe(interpretarConsultaBrasilNfe(wire, identidadeFicticia), identidadeFicticia);
+    expect(r).toMatchObject({ status: "REJEITADO", erro: expect.stringContaining("grupo G") });
+    expect(motivoValidacaoXmlNfe("Tempo de entrega esgotado")).toBeUndefined();
+  });
   it.each([204, 539])("mantém código %s não conclusivo em conferência", codigo => {
     const wire = rejeitada(); wire.Nota.CodStatusResposta = codigo;
     expect(interpretarRecuperacaoFiscalBrasilNfe(interpretarConsultaBrasilNfe(wire, identidadeFicticia), identidadeFicticia).status).toBe("PENDENTE_CONFERENCIA");

@@ -15,7 +15,8 @@ const rejeicoesComprovadas = new Set([209, 215, 225, 229, 230, 231, 232, 233, 23
 // 999 (erro não catalogado; no painel do emissor aparece como falha não tratada): decisão de 11/12/2026 aceita
 // como rejeição somente na consulta, com as mesmas provas de tentativa única, sem
 // protocolo e não emitida. No retorno direto do envio continua em conferência.
-const rejeicoesConsultaComprovadas = new Set([181, 999, ...rejeicoesComprovadas]);
+// 185 (mesma NT, 12G02-10) e 514 (MOC 7.0, G02-10): CNPJ do local de entrega.
+const rejeicoesConsultaComprovadas = new Set([181, 185, 514, 999, ...rejeicoesComprovadas]);
 const denegacoes = new Set([110, 301, 302, 303]);
 export type DadosAutorizacaoBrasilNfe = { chave: string; numero: string; serie: string; protocolo: string; protocoloCancelamento?: string; cancelamentoPendente?: boolean };
 type Projecao = Pick<RespostaFiscalSaida, "status" | "referencia" | "chave" | "numero" | "serie" | "protocolo" | "protocoloCancelamento" | "erro">;
@@ -89,7 +90,7 @@ export function interpretarRecuperacaoFiscalBrasilNfe(evidencia: EvidenciaConsul
   if (evidencia.encontrada && !autorizacoes.length && todas.length === 1 && evidencia.notaPrincipal
     && todas[0].situacaoFornecedor === 3 && todas[0].emitida === false && !todas[0].protocolo
     && todas[0].emitenteComprovado && todas[0].codigoResposta !== null
-    && (todas[0].codigoResposta === 0 && todas[0].motivoValidacaoXml === "DESCRICAO_PRODUTO" || rejeicoesConsultaComprovadas.has(todas[0].codigoResposta))) {
+    && (todas[0].codigoResposta === 0 && !!todas[0].motivoValidacaoXml || rejeicoesConsultaComprovadas.has(todas[0].codigoResposta))) {
     const r = todas[0];
     if (r.chave) { conferirChaveBrasilNfe(r.chave, i); conferirNumeroSerieChaveBrasilNfe(r.chave, r.numero, r.serie); }
     return respostaFiscalBrasilNfe(i, { status: "REJEITADO", ...(r.chave ? { chave: r.chave, referencia: r.chave } : {}), ...(r.numero ? { numero: r.numero } : {}), ...(r.serie ? { serie: r.serie } : {}),

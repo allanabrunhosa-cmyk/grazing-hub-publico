@@ -3,6 +3,7 @@
  * Fontes: MOC7/Visão Geral, NT2019.001 e rejeições oficiais NF-e/NFC-e. */
 const emissao: Record<number, string> = {
   181: "CNPJ do destinatário não cadastrado na Receita Federal. Confira o documento do cliente.",
+  185: "CNPJ do local de entrega não encontrado na Receita Federal para o estado da entrega. Emitir de novo sem corrigir repete a rejeição.",
   204: "Duplicidade de nota fiscal na SEFAZ. Consulte a nota existente e concilie o resultado antes de qualquer novo envio.",
   205: "A nota já consta como denegada na SEFAZ. Confira a nota existente; não repita a emissão.",
   209: "Inscrição estadual do emitente inválida. Confira os dados fiscais da empresa.",
@@ -20,6 +21,7 @@ const emissao: Record<number, string> = {
   462: "Identificador do CSC do QR-Code não cadastrado na SEFAZ. Confira o CSC e o ambiente da NFC-e nas configurações do emissor.",
   463: "Identificador do CSC do QR-Code revogado. Confira o CSC vigente e o ambiente da NFC-e nas configurações do emissor.",
   464: "Hash do QR-Code diferente do calculado pela SEFAZ. Confira o CSC e a configuração da NFC-e no emissor.",
+  514: "CNPJ do local de entrega inválido. Emitir de novo sem corrigir repete a rejeição.",
   521: "O cliente é contribuinte de ICMS de outro estado e a nota saiu como operação interna. Confira com o contador o estado do destinatário, o local de entrega e o CFOP. Emitir de novo sem corrigir repete a rejeição.",
   539: "Duplicidade de nota fiscal com diferença na chave de acesso. Consulte a nota já registrada na SEFAZ antes de qualquer novo envio.",
   591: "CSOSN incompatível com o regime tributário do emitente. Confira o regime da empresa e o ICMS do produto.",
