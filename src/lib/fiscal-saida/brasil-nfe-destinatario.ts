@@ -1,5 +1,6 @@
 import { identidadeFiscalCobranca } from "@/lib/vendas/cliente-cobranca";
 import type { DocumentoBrasilNfe } from "./brasil-nfe-contrato";
+import { cpfValido } from "@/lib/documento-brasileiro";
 import { MUNICIPIOS_NFSE } from "@/lib/nfse/municipios";
 
 type Registro = Record<string, unknown>;
@@ -56,12 +57,21 @@ function traduzirEndereco(valor: unknown, rotulo: string): { endereco: Record<st
   if (texto(endereco.complemento).length > 60) pendencias.push(`${rotulo}: complemento deve conter até 60 caracteres.`);
   return { pendencias, endereco: { Cep: cep, Logradouro: texto(endereco.logradouro), Numero: texto(endereco.numero), Bairro: texto(endereco.bairro), Municipio: cidade, CodMunicipio: codigoMunicipio, Uf: uf, CodPais: 1058, Pais: "BRASIL", ...(texto(endereco.complemento) ? { Complemento: texto(endereco.complemento) } : {}) } };
 }
-/** Grupo G (local de entrega), confirmado pela contabilidade em 29/12/2026. O CNPJ vai vazio, como o
- * leiaute aceita (G02, 0 ou 14): informado, a SEFAZ o busca junto com a UF da entrega e recusa o de
- * outra UF (185, regra 12G02-10). */
-export function localEntregaInternaSp(entrega: unknown, nome: string): { entrega?: DocumentoBrasilNfe["Entrega"]; pendencias: string[] } {
-  const { endereco, pendencias } = traduzirEndereco(entrega, "Endereço de entrega");
-  return pendencias.length || !nome ? { pendencias } : { pendencias, entrega: { CpfCnpj: "", Nome: nome, Endereco: endereco } };
+export const PENDENCIA_CPF_RECEBEDOR = "Informe o CPF de quem recebeu o pedido em São Paulo. A NF-e exige um documento no local de entrega, e o CNPJ do cliente é de outro estado.";
+export const PENDENCIA_NOME_RECEBEDOR = "Local de entrega: informe no pedido o nome de quem recebe, com 2 a 60 caracteres.";
+/** Grupo G (local de entrega), confirmado pela contabilidade em 29/12/2026. Leva o recebedor, com o CPF
+ * informado na emissão: o CNPJ de outra UF é recusado pela SEFAZ (185, regra 12G02-10), e o emissor não
+ * gera a tag quando o documento vai vazio. */
+export function localEntregaInternaSp(entrega: unknown, destinatario: unknown, cpfRecebedor?: string): { entrega?: DocumentoBrasilNfe["Entrega"]; pendencias: string[] } {
+  const { endereco, pendencias } = traduzirEndereco(entrega, "Endereço de entrega"), nome = texto(objeto(destinatario).nome);
+  if (nome.length < 2 || nome.length > 60 || /[\u0000-\u001f]/.test(nome)) pendencias.push(PENDENCIA_NOME_RECEBEDOR);
+  if (!cpfRecebedor || !cpfValido(cpfRecebedor)) pendencias.push(PENDENCIA_CPF_RECEBEDOR);
+  return pendencias.length || !cpfRecebedor ? { pendencias } : { pendencias, entrega: { CpfCnpj: cpfRecebedor, Nome: nome, Endereco: endereco } };
+}
+/** CPF já fotografado no grupo G, para refazer a mesma conta sem pedi-lo de novo. */
+export function cpfRecebedorFotografado(documento: unknown): string | undefined {
+  const cpf = objeto(objeto(documento).Entrega).CpfCnpj;
+  return typeof cpf === "string" && /^\d{11}$/.test(cpf) ? cpf : undefined;
 }
 /** Traduz dados fotografados, nunca consulta/preenche cadastros atuais. Código
  * ausente pode ser resolvido na tabela oficial por cidade/UF exatas e unívocas,

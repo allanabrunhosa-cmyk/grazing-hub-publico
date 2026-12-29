@@ -148,6 +148,32 @@ it("presença faltante é escolhida inline sem inferir um canal", async () => {
   await userEvent.click(await screen.findByRole("option", { name: "Não presencial, internet" })); await clicarEmitir();
   expect(sim.emitir).toHaveBeenLastCalledWith({ pedidoId: base.pedidoId, versaoPedido: 2, modelo: 55, indicadorPresenca: 2 }); expect(screen.queryByRole("dialog")).toBeNull();
 });
+it("CPF de quem recebeu só aparece quando o servidor pede, é conferido e segue só com números", async () => {
+  sim.emitir.mockResolvedValueOnce({ erro: "A nota não foi emitida.", recebedorEntrega: { nome: "Recebedora Sintética" }, conferirAntesDeRepetir: false });
+  render(<EmitirNotaPedido {...base} modeloSugerido={55} />);
+  expect(screen.queryByRole("textbox", { name: "CPF de quem recebeu em São Paulo" })).toBeNull(); await clicarEmitir();
+  const campo = await screen.findByRole<HTMLInputElement>("textbox", { name: "CPF de quem recebeu em São Paulo" });
+  expect(screen.getByText(/junto com o nome Recebedora Sintética/)).toBeTruthy();
+  await waitFor(() => expect(campo.disabled).toBe(false)); await clicarEmitir();
+  expect(screen.getByText("Informe o CPF para emitir.")).toBeTruthy(); expect(document.activeElement).toBe(campo); expect(campo.getAttribute("aria-invalid")).toBe("true");
+  await userEvent.type(campo, "abc529982247269"); expect(campo.value).toBe("529.982.247-26"); expect(screen.queryByText("Informe o CPF para emitir.")).toBeNull();
+  await clicarEmitir(); expect(screen.getByText("CPF inválido. Confira os 11 números.")).toBeTruthy(); expect(sim.emitir).toHaveBeenCalledTimes(1);
+  await userEvent.clear(campo); await userEvent.click(campo); await userEvent.paste("529.982.247-25"); expect(campo.value).toBe("529.982.247-25"); await clicarEmitir();
+  expect(sim.emitir).toHaveBeenLastCalledWith({ pedidoId: base.pedidoId, versaoPedido: 2, modelo: 55, cpfRecebedor: "52998224725" });
+  expect(await screen.findByText("Nota fiscal emitida com sucesso.")).toBeTruthy(); expect(screen.queryByRole("textbox", { name: "CPF de quem recebeu em São Paulo" })).toBeNull();
+});
+it("rejeição da SEFAZ mantém o CPF na tela para corrigir; NFC-e não o envia", async () => {
+  sim.emitir.mockResolvedValueOnce({ erro: "A nota não foi emitida.", recebedorEntrega: { nome: null }, conferirAntesDeRepetir: false })
+    .mockResolvedValueOnce({ ok: true, documento: { ...documento, modeloDocumento: 55, status: "REJEITADO", tentativas: 1, ultimoErro: "CPF do local de entrega inválido." }, conferirAntesDeRepetir: false });
+  render(<EmitirNotaPedido {...base} modeloSugerido={55} />); await clicarEmitir();
+  await waitFor(() => expect(screen.getByRole<HTMLInputElement>("textbox", { name: "CPF de quem recebeu em São Paulo" }).disabled).toBe(false));
+  await userEvent.type(screen.getByRole("textbox", { name: "CPF de quem recebeu em São Paulo" }), "52998224725"); await clicarEmitir();
+  expect(await screen.findByText("CPF do local de entrega inválido.")).toBeTruthy();
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "CPF de quem recebeu em São Paulo" }).value).toBe("529.982.247-25");
+  await userEvent.click(screen.getByRole("combobox", { name: "Modelo da nota" })); await userEvent.click(await screen.findByRole("option", { name: "NFC-e (65)" }));
+  expect(screen.queryByRole("textbox", { name: "CPF de quem recebeu em São Paulo" })).toBeNull(); await clicarEmitir();
+  expect(sim.emitir).toHaveBeenLastCalledWith({ pedidoId: base.pedidoId, versaoPedido: 2, modelo: 65 });
+});
 it("erro local permite corrigir e repetir sem consultar ou reabrir o pedido", async () => {
   sim.emitir.mockResolvedValueOnce({ erro: "Corrija os campos.", conferirAntesDeRepetir: false, pendencias: [{ campo: "ncm", mensagem: "Item 1 — Produto sintético: falta preencher NCM (8 dígitos) e Origem ICMS.", href: null }] });
   render(<EmitirNotaPedido {...base} />); await clicarEmitir();

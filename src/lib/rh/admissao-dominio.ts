@@ -1,6 +1,9 @@
 // Regras puras da admissão por link. A lista do que trava a conclusão é calculada aqui,
 // sempre no servidor; a tela só mostra. Documentos exigidos dependem do contador.
+import { cpfValido } from "@/lib/documento-brasileiro";
 import { DIA_CIVIL, HORA_MINUTO, diaValido, falhar, minutosDaHora } from "./datas";
+
+export { cpfValido };
 
 export const VALIDADE_LINK_DIAS = 7;
 export const MENSAGEM_LINK_RECUSADO = "Este link não está mais válido. Peça um novo ao RH.";
@@ -25,12 +28,6 @@ export const podeIr = (de: StatusAdmissao, para: StatusAdmissao) => FLUXO[de]?.i
 const texto = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 export const digitos = (v: unknown) => String(v ?? "").replace(/\D/g, "");
 
-export function cpfValido(cpf: unknown) {
-  const d = digitos(cpf);
-  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
-  const dv = (n: number) => { let s = 0; for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
-  return dv(9) === Number(d[9]) && dv(10) === Number(d[10]);
-}
 export const mascararCpf = (cpf: unknown) => { const d = digitos(cpf); return d.length === 11 ? `***.***.${d.slice(6, 9)}-**` : ""; };
 
 export type LinkAdmissao = { finalidade: string; expiraEm: Date | string; usadoEm?: Date | string | null; revogadoEm?: Date | string | null };

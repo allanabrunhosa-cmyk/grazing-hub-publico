@@ -16,6 +16,7 @@ vi.mock("@/lib/fiscal-saida/brasilnfe/regras-tributarias", async original => ({ 
 vi.mock("@/lib/fiscal-saida/servico", () => ({ prepararFiscalSaida: s.preparar, consultarFiscalSaida: s.consultar, whereAmbienteConflitanteFiscalSaida: s.conflito,
   conferirCalculoAtualFiscalSaida: vi.fn(), executarFiscalSaidaManual: vi.fn(), obterArquivosFiscalSaidaManual: vi.fn() }));
 import { prepararEmissaoPedidoBrasilNfe } from "@/lib/fiscal-saida/brasilnfe/operacional";
+import { PENDENCIA_CPF_RECEBEDOR } from "@/lib/fiscal-saida/brasil-nfe-destinatario";
 const sessao = { userId: "operador-sintetico", versao: 1 } as SessaoAtual;
 const pedido = () => ({ id: "pedido-ficticio", numero: 20, versao: 5, status: "CONFIRMADO", origem: "INTERNO", referenciaOrigem: null,
   total: new Prisma.Decimal("165"), subtotal: new Prisma.Decimal("139"), desconto: new Prisma.Decimal("0"), frete: new Prisma.Decimal("26"), outrosCustos: new Prisma.Decimal("0"),
@@ -25,7 +26,7 @@ function documento(modelo: 55 | 65 = 55, ambiente: Ambiente = "HOMOLOGACAO", tri
   return { id: "documento-anterior", versaoPedido: 5, provedor: "BRASIL_NFE", referenciaProvedor: "referencia-anterior" as string | null, modeloDocumento: modelo, status: "PENDENTE_CONFERENCIA", ambiente, hashPayload: "a".repeat(64),
     numero: "1" as string | null, serie: modelo === 55 ? "6" : "7", chaveFiscal: null, protocolo: null, ultimoErro: "Resultado incerto exige conferência." as string | null, tentativas: 1,
     eventos: [{ id: "evento-anterior", tipo: "RESULTADO_INCERTO", createdAt: new Date("2026-10-14T12:00:00Z") }],
-    payload: { versao: 2, emitente: { nome: "Empresa exclusivamente sintética", cnpj: "00000000000000" }, comprador: pedido().compradorSnapshot, cobranca: {},
+    payload: { versao: 2, emitente: { nome: "Empresa exclusivamente sintética", cnpj: "00000000000000" }, comprador: pedido().compradorSnapshot, cobranca: {}, destinatario: { nome: "Recebedora Sintética" },
       itens: [{ id: "item-ficticio", produtoId: "produto-ficticio", produto: { nome: "Produto exclusivamente sintético" }, quantidade: "1", unidade: "UN", total: "139.00" }],
       tributacao: { apto: false, pendencias: ["Produto exclusivamente sintético: origem e CI não comprovados."], ...tributacao } } };
 }
@@ -75,6 +76,19 @@ describe("Prévia local prepara fotografia e histórico sem transmissão ou efei
     s.pedido.mockResolvedValue({ ...pedido(), total: new Prisma.Decimal("0.00") });
     await expect(prepararEmissaoPedidoBrasilNfe("pedido-ficticio", 5, modelo, ambiente, sessao)).rejects.toThrow(/pedido sem valor.*R\$ 0,00.*Não é possível gerar nota fiscal de venda sem valor/);
     expect(s.preparar).not.toHaveBeenCalled(); expect(s.escrita).not.toHaveBeenCalled(); expect(s.rede).not.toHaveBeenCalled();
+  });
+  it("falta do CPF de quem recebeu vira pedido do campo, com o nome, sem link de configuração", async () => {
+    s.calcular.mockResolvedValue({ apto: false, pendencias: [PENDENCIA_CPF_RECEBEDOR], documento: { Produtos: [] } });
+    const r = await prepararEmissaoPedidoBrasilNfe("pedido-ficticio", 5, 55, "PRODUCAO", sessao, { indicadorPresenca: 2 });
+    expect(r.contextoOperacao?.recebedorEntrega).toEqual({ nome: "Recebedora Sintética" });
+    expect(r.pendencias).toContainEqual({ campo: "recebedorEntrega", mensagem: PENDENCIA_CPF_RECEBEDOR, href: "" }); expect(r.podeEmitir).toBe(false);
+  });
+  it("CPF informado segue para o cálculo e o campo continua disponível para correção", async () => {
+    s.calcular.mockResolvedValue({ apto: false, pendencias: ["Outra pendência sintética."], documento: { Produtos: [], Entrega: { CpfCnpj: "52998224725", Nome: "Recebedora Sintética", Endereco: {} } } });
+    const r = await prepararEmissaoPedidoBrasilNfe("pedido-ficticio", 5, 55, "PRODUCAO", sessao, { indicadorPresenca: 2, cpfRecebedor: "52998224725" });
+    expect(s.preparar).toHaveBeenCalledExactlyOnceWith("pedido-ficticio", 5, sessao, "55", { ambiente: "PRODUCAO", consumidorFinal: true, indicadorPresenca: 2, cpfRecebedor: "52998224725" });
+    expect(r.contextoOperacao?.recebedorEntrega).toEqual({ nome: "Recebedora Sintética" }); expect(r.pendencias.some(p => p.campo === "recebedorEntrega")).toBe(false);
+    expect(JSON.stringify(r)).not.toContain("52998224725");
   });
   it("preserva identidade, tentativas e histórico de resultado incerto no mesmo contexto", async () => {
     const d = documento(); s.fotografias = [d]; const anterior = structuredClone(d);

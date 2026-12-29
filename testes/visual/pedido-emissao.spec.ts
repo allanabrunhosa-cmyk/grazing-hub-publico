@@ -50,6 +50,28 @@ test("pedido sem valor mostra o motivo do bloqueio no lugar de Emitir", async ({
   const auditoria = await page.evaluate(fonte => (0, eval)(`(${fonte})(document)`), auditorFonte); expect(auditoria.problemas).toEqual([]);
 });
 
+test("CPF de quem recebeu é pedido na própria emissão, alinhado aos campos e conferido antes do envio", async ({ page }, info) => {
+  await page.route("**/*", rota => new URL(rota.request().url()).origin === origem ? rota.continue() : rota.abort());
+  await page.goto(`/pedido-detalhe.html?fiscal=recebedor&tema=${info.project.metadata.tema}`);
+  const fiscal = page.getByRole("region", { name: "Nota fiscal", exact: true }), modelo = fiscal.getByRole("combobox", { name: "Modelo da nota", exact: true });
+  const cpf = fiscal.getByRole("textbox", { name: "CPF de quem recebeu em São Paulo", exact: true }), emitir = fiscal.getByRole("button", { name: "Emitir NF-e", exact: true });
+  await modelo.press("Enter"); await page.getByRole("option", { name: "NF-e (55)", exact: true }).click();
+  await expect(cpf).toHaveCount(0); await emitir.click();
+  await expect(cpf).toBeEnabled(); await expect(fiscal.getByRole("link", { name: "Corrigir informação", exact: true })).toHaveCount(0);
+  const [a, b, botao] = [await modelo.boundingBox(), await cpf.boundingBox(), await emitir.boundingBox()];
+  expect(Math.abs(a!.x - b!.x)).toBeLessThanOrEqual(1); expect(Math.abs(a!.height - b!.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(b!.x + b!.width - botao!.x - botao!.width)).toBeLessThanOrEqual(1);
+  await mkdir(evidencia, { recursive: true }); await fiscal.scrollIntoViewIfNeeded();
+  await fiscal.screenshot({ path: resolve(evidencia, `${info.project.name}-cpf-pedido.png`) });
+  await cpf.pressSequentially("52998224726"); await expect(cpf).toHaveValue("529.982.247-26"); await emitir.click();
+  await expect(fiscal.getByText("CPF inválido. Confira os 11 números.", { exact: true })).toBeVisible(); await expect(cpf).toBeFocused();
+  await fiscal.screenshot({ path: resolve(evidencia, `${info.project.name}-cpf-invalido.png`) });
+  const auditorFonte = (await readFile(resolve(raiz, "scripts/auditar-interface.mjs"), "utf8")).replace(/^[\s\S]*?(export function auditarInterface)/, "function auditarInterface");
+  const auditoria = await page.evaluate(fonte => (0, eval)(`(${fonte})(document)`), auditorFonte); expect(auditoria.problemas).toEqual([]);
+  await cpf.press("Control+A"); await cpf.press("Delete"); await cpf.pressSequentially("52998224725"); await emitir.click();
+  await expect(fiscal.getByText("Nota fiscal emitida com sucesso.", { exact: true })).toBeVisible(); await expect(cpf).toHaveCount(0);
+});
+
 test("pendência fiscal é clara e cartão não exige conferência de quitação", async ({ page }, info) => {
   await page.route("**/*", rota => new URL(rota.request().url()).origin === origem ? rota.continue() : rota.abort());
   await page.goto(`/pedido-detalhe.html?fiscal=erro&tema=${info.project.metadata.tema}`);

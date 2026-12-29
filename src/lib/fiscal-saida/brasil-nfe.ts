@@ -159,7 +159,7 @@ export function validarSnapshotBrasilNfe(payload: Prisma.JsonValue, c: Pick<Conf
   if (d.Entrega !== undefined) {
     const entrega = objeto(d.Entrega, "Local de entrega"), e = objeto(entrega.Endereco, "Endereço do local de entrega");
     if (d.ModeloDocumento !== 55) throw new ErroValidacaoSnapshotBrasilNfe("Local de entrega é exclusivo da NF-e (55).");
-    if (typeof entrega.CpfCnpj !== "string" || !/^(?:|\d{11}|\d{14})$/.test(entrega.CpfCnpj)) throw new ErroValidacaoSnapshotBrasilNfe("CPF/CNPJ do local de entrega fora do formato oficial.");
+    if (typeof entrega.CpfCnpj !== "string" || !/^(?:\d{11}|\d{14})$/.test(entrega.CpfCnpj)) throw new ErroValidacaoSnapshotBrasilNfe("CPF/CNPJ do local de entrega fora do formato oficial.");
     texto(entrega.Nome, 60, undefined, "Nome do local de entrega");
     texto(e.Cep, 8, /^\d{8}$/, "CEP do local de entrega"); texto(e.Logradouro, 60, undefined, "Logradouro do local de entrega"); texto(e.Numero, 60, undefined, "Número do local de entrega"); texto(e.Bairro, 60, undefined, "Bairro do local de entrega"); texto(e.Municipio, 60, undefined, "Município do local de entrega"); texto(e.CodMunicipio, 7, /^\d{7}$/, "Código IBGE do município do local de entrega"); texto(e.Uf, 2, /^[A-Z]{2}$/, "UF do local de entrega");
   }

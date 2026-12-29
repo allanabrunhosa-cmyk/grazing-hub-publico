@@ -51,6 +51,11 @@ describe("Revisão fotografada para o único teste55 de homologação", () => {
     await conferirCalculoAtualFiscalSaida(tx, d, { enviar: true });
     expect(s.vigente).toHaveBeenCalledWith(tx, d.payload); expect(s.normal).toHaveBeenCalledOnce(); expect(s.propostas).not.toHaveBeenCalled(); expect(s.evento).not.toHaveBeenCalled();
   });
+  it.each([["52998224725", "52998224725"], ["", undefined], ["12345678000195", undefined]])("relê do grupo G fotografado só o CPF de quem recebeu: %j", async (CpfCnpj, cpfRecebedor) => {
+    const d = documento(), t = tributacao(), normal = { previa: t.previa, documento: { ...t.documento, Entrega: { CpfCnpj, Nome: "Recebedora Sintética", Endereco: {} } } }; d.payload = { versao: 2, tributacao: normal }; s.normal.mockResolvedValue(normal);
+    await conferirCalculoAtualFiscalSaida(tx, d, { enviar: true });
+    expect(s.normal.mock.calls[0][3].cpfRecebedor).toBe(cpfRecebedor);
+  });
   it("revalida o mesmo instante fotografado sem trocar emissão pelo relógio atual", async () => {
     const d = documento(), t = tributacao(), instante = "2026-11-13T10:00:00-03:00";
     const calculado = { previa: t.previa, documento: t.documento };

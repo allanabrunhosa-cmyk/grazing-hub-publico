@@ -11,6 +11,7 @@ import { conferirAcesso } from "@/lib/vendas/pedidos";
 import { ErroPedidoVenda } from "@/lib/vendas/pedidos-dominio";
 import type { DocumentoBrasilNfe, SnapshotTributacaoBrasilNfe } from "@/lib/fiscal-saida/brasil-nfe-contrato";
 import { entregaInternaSpContribuinteOutraUf, localEntregaInternaSp, observacaoEntregaInternaSp, resolverDestinatarioBrasilNfe } from "@/lib/fiscal-saida/brasil-nfe-destinatario";
+import { cpfValido } from "@/lib/documento-brasileiro";
 import { traduzirImpostosBrasilNfe } from "@/lib/fiscal-saida/brasil-nfe-impostos";
 import { calcularTributacao, ratearFiscal, valorFiscal, versoesVigentes } from "./motor";
 import { conferirAutorFiscal, consultarVersoesFiscais } from "./servico";
@@ -21,7 +22,7 @@ import { fotografarClassificacaoNormal, fotografarMercadoriaOpcao, fotografarRec
 import type { ClassificacaoFiscal, ComportamentoFiscal, ComprovacaoFisicaFiscal, FotografiaKitFiscal, ItemComercialFiscal, MateriaisFiscaisFotografados, PerfilFiscal, PreviaTributacao, ReceitaFiscalDocumentadaSnapshot } from "./tipos";
 type PedidoFiscal = Prisma.PedidoVendaGetPayload<{ include: { itens: true } }>;
 type EscolhaSnapshot = { opcaoId: string; grupoId?: string; grupoTipo?: string; produtoId: string | null; opcaoNome: string; quantidade: number; multiplicador?: string; preco: string; unidadeProduto?: string; modoPreparoProduto?: string | null; composicaoFiscalComprovada?: boolean };
-export type OpcoesOperacaoFiscal = { consumidorFinal?: boolean; indicadorIe?: 1 | 2 | 9; indicadorPresenca?: 0 | 1 | 2 | 3 | 4 | 5 | 9; ambiente?: "HOMOLOGACAO" | "PRODUCAO"; pagamentoCartaoNaoIntegrado?: true };
+export type OpcoesOperacaoFiscal = { consumidorFinal?: boolean; indicadorIe?: 1 | 2 | 9; indicadorPresenca?: 0 | 1 | 2 | 3 | 4 | 5 | 9; ambiente?: "HOMOLOGACAO" | "PRODUCAO"; pagamentoCartaoNaoIntegrado?: true; cpfRecebedor?: string };
 /** Usa o canal fotografado no fechamento, sem consultar o nome atual do cadastro.
  * NFC-e com entrega conserva o indicador específico 4. Decisão de 22/12/2026: NFC-e de
  * retirada sai como presencial (1), pois a SEFAZ recusa NFC-e não presencial (rejeição 717). */
@@ -31,7 +32,7 @@ export function presencaAutomaticaPedido(p: Pick<PedidoFiscal, "atendimento" | "
   return apresentacaoCanalVenda(p.canalNomeSnapshot).conhecido === "site" ? 2 : undefined;
 }
 function validarOpcoes(v: OpcoesOperacaoFiscal) {
-  if (!v || typeof v !== "object" || v.consumidorFinal !== undefined && typeof v.consumidorFinal !== "boolean" || v.indicadorIe !== undefined && ![1, 2, 9].includes(v.indicadorIe) || v.indicadorPresenca !== undefined && ![0, 1, 2, 3, 4, 5, 9].includes(v.indicadorPresenca) || v.ambiente !== undefined && !["HOMOLOGACAO", "PRODUCAO"].includes(v.ambiente) || v.pagamentoCartaoNaoIntegrado !== undefined && v.pagamentoCartaoNaoIntegrado !== true) throw new ErroPedidoVenda("Contexto fiscal da operação inválido.");
+  if (!v || typeof v !== "object" || v.consumidorFinal !== undefined && typeof v.consumidorFinal !== "boolean" || v.indicadorIe !== undefined && ![1, 2, 9].includes(v.indicadorIe) || v.indicadorPresenca !== undefined && ![0, 1, 2, 3, 4, 5, 9].includes(v.indicadorPresenca) || v.ambiente !== undefined && !["HOMOLOGACAO", "PRODUCAO"].includes(v.ambiente) || v.pagamentoCartaoNaoIntegrado !== undefined && v.pagamentoCartaoNaoIntegrado !== true || v.cpfRecebedor !== undefined && !(typeof v.cpfRecebedor === "string" && /^\d{11}$/.test(v.cpfRecebedor) && cpfValido(v.cpfRecebedor))) throw new ErroPedidoVenda("Contexto fiscal da operação inválido.");
 }
 const objeto = (v: unknown): Record<string, unknown> => v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
 function decimalExato(d: Prisma.Decimal, campo: string) { if (d.lte(0) || d.decimalPlaces() > 6) throw new ErroPedidoVenda(`${campo}: quantidade fiscal não representável com seis casas; confirme unidade e conversão.`); return d.toFixed(6); }
@@ -157,7 +158,7 @@ async function calcularPreviaPedidoBase(tx: Prisma.TransactionClient, p: PedidoF
   if (modelo === "55" && (!/^\d{11}$|^\d{14}$/.test(doc) || !String(comprador.nome ?? "").trim())) pendencia("NF-e exige documento e identificação fiscal do destinatário.");
   const destinatario = resolverDestinatarioBrasilNfe({ modelo: Number(modelo) as 55 | 65, indicadorPresenca: presenca, comprador: { ...comprador, indicadorIe }, cobranca: p.cobrancaSnapshot, consumidorFinal, omitirInscricaoEstadual: entregaInternaSp });
   destinatario.pendencias.forEach(pendencia);
-  const localEntrega = entregaInternaSp ? localEntregaInternaSp(endereco, destinatario.cliente?.NmCliente ?? "") : null;
+  const localEntrega = entregaInternaSp ? localEntregaInternaSp(endereco, p.destinatarioSnapshot, opcoes.cpfRecebedor) : null;
   localEntrega?.pendencias.forEach(pendencia);
   const pesos = previa.linhas.map(l => l.valor);
   const rateio = (v: Prisma.Decimal) => pesos.length && v.gt(0) ? ratearFiscal(v.toFixed(2), pesos.map(x => new Prisma.Decimal(x).gt(0) ? x : "0.000001")) : pesos.map(() => "0.00");

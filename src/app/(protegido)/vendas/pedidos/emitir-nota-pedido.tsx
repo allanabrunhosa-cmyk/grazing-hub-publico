@@ -4,11 +4,13 @@ import { useContext, useEffect, useId, useRef, useState, useTransition } from "r
 import Link from "next/link";
 import { MOTIVO_BLOQUEIO_PEDIDO_SEM_VALOR, TITULO_BLOQUEIO_PEDIDO_SEM_VALOR, pedidoSemValor } from "@/lib/fiscal-saida/pedido-sem-valor";
 import { rejeicaoFiscalCorrigivel } from "@/lib/fiscal-saida/rejeicao";
+import { cpfValido, formatarCpfCnpj, somenteDigitos } from "@/lib/documento-brasileiro";
 import { useRouter } from "next/navigation";
 import { CircleAlert, CircleCheck, CircleX, FileCode2, FileDown, FileText, RefreshCw, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { SelecaoFormulario } from "@/components/ui/select";
@@ -88,12 +90,13 @@ export function EmitirNotaPedido({ pedidoId, versao, confirmado, total, modeloSu
   const [modelo, setModelo] = useState<55 | 65>(modeloSugerido), [erro, setErro] = useState("");
   const [pendencias, setPendencias] = useState<PendenciaEmissao[]>([]);
   const [presenca, setPresenca] = useState<IndicadorPresenca | null>(null), [exigePresenca, setExigePresenca] = useState(false);
+  const [recebedor, setRecebedor] = useState<{ nome: string | null } | null>(null), [cpf, setCpf] = useState(""), [erroCpf, setErroCpf] = useState("");
   const [conferirAntesDeRepetir, setConferirAntesDeRepetir] = useState(false);
   const [cancelando, setCancelando] = useState<DocumentoPedido | null>(null), [justificativa, setJustificativa] = useState("");
   const [cancelamentosIniciados, setCancelamentosIniciados] = useState<string[]>([]);
   const [resultadoLocal, setResultadoLocal] = useState<{ documento: DocumentoPedido; base: string | undefined } | null>(null);
   const [ocupado, iniciar] = useTransition();
-  const trava = useRef(false), modeloResumoId = useId(), presencaId = useId(), justificativaId = useId();
+  const trava = useRef(false), modeloResumoId = useId(), presencaId = useId(), cpfId = useId(), campoCpf = useRef<HTMLInputElement>(null), justificativaId = useId();
   const bloquearSaida = popup?.bloquearSaida;
   useEffect(() => { bloquearSaida?.("fiscal", ocupado); return () => bloquearSaida?.("fiscal", false); }, [ocupado, bloquearSaida]);
   const documentos = resultadoLocal && JSON.stringify(fiscal.documentos.find(d => d.id === resultadoLocal.documento.id)) === resultadoLocal.base
@@ -107,6 +110,7 @@ export function EmitirNotaPedido({ pedidoId, versao, confirmado, total, modeloSu
   const revisoesNcm = fiscal.revisoesNcm ?? [];
   const destinoRevisaoNcm = revisoesNcm.length && podeRota("/financeiro/fiscal") ? destinoHubFiscalPedido("/financeiro/fiscal#revisao-ncm", fiscal.origemHub) : null;
   const semResultadoFinal = atual?.ambiente !== "PRODUCAO" || !["AUTORIZADO", "CANCELADO", "DENEGADO"].includes(atual?.status ?? "");
+  const pedirCpf = recebedor !== null && modelo === 55;
   const mostrarControles = podeEmitir && semResultadoFinal, mostrarBloqueio = semValor && confirmado && semResultadoFinal;
   function guardarResultado(documento: DocumentoPedido) {
     setResultadoLocal({ documento, base: JSON.stringify(fiscal.documentos.find(d => d.id === documento.id)) });
@@ -119,16 +123,18 @@ export function EmitirNotaPedido({ pedidoId, versao, confirmado, total, modeloSu
   }
   function emitir() {
     if (!podeEmitir) return;
+    if (pedirCpf && !cpfValido(cpf)) { setErroCpf(cpf ? "CPF inválido. Confira os 11 números." : "Informe o CPF para emitir."); campoCpf.current?.focus(); return; }
     agir(async () => {
       setPendencias([]);
       // Uma resposta perdida nunca autoriza um novo envio pelo navegador.
       setConferirAntesDeRepetir(true);
-      const r = await emitirNotaPedidoDiretaBrasilNfeAction({ pedidoId, versaoPedido: versao, modelo, ...(presenca === null ? {} : { indicadorPresenca: presenca }) });
+      const r = await emitirNotaPedidoDiretaBrasilNfeAction({ pedidoId, versaoPedido: versao, modelo, ...(presenca === null ? {} : { indicadorPresenca: presenca }), ...(pedirCpf ? { cpfRecebedor: somenteDigitos(cpf) } : {}) });
       if (r.documento) guardarResultado(r.documento);
       if ("erro" in r) {
         setErro(r.erro ?? "A emissão não foi confirmada. Consulte o resultado fiscal.");
         setPendencias("pendencias" in r ? r.pendencias ?? [] : []);
         setExigePresenca("exigeEscolhaPresenca" in r && r.exigeEscolhaPresenca === true);
+        if ("recebedorEntrega" in r && r.recebedorEntrega) setRecebedor(r.recebedorEntrega);
         setConferirAntesDeRepetir(r.conferirAntesDeRepetir !== false);
       } else { setConferirAntesDeRepetir(r.conferirAntesDeRepetir); setExigePresenca(false); }
       router.refresh();
@@ -186,7 +192,12 @@ export function EmitirNotaPedido({ pedidoId, versao, confirmado, total, modeloSu
             <option value="">Selecione o canal efetivo da venda</option>{opcoesPresenca.filter(o => modelo === 65 || o.valor !== 4).map(o => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
           </SelecaoFormulario>
         </div>}
-
+        {pedirCpf && <div className="grid gap-1">
+          <Label htmlFor={cpfId}>CPF de quem recebeu em São Paulo</Label>
+          <Input ref={campoCpf} id={cpfId} inputMode="numeric" autoComplete="off" maxLength={14} value={cpf} disabled={ocupado} aria-required="true" aria-invalid={!!erroCpf} aria-describedby={`${cpfId}-ajuda${erroCpf ? ` ${cpfId}-erro` : ""}`} onChange={e => { setCpf(formatarCpfCnpj(somenteDigitos(e.target.value).slice(0, 11))); setErroCpf(""); }} />
+          <p id={`${cpfId}-ajuda`} className="text-xs text-muted-foreground break-words">{recebedor.nome ? `Vai na nota, no local de entrega, junto com o nome ${recebedor.nome}.` : "Vai na nota, no local de entrega, junto com o nome de quem recebe."}</p>
+          {erroCpf && <p id={`${cpfId}-erro`} role="alert" className="text-sm text-destructive">{erroCpf}</p>}
+        </div>}
       </>}
       {ocupado && <p role="status" className="text-sm text-muted-foreground">Processando a ação fiscal. Aguarde o resultado…</p>}
       {atual && <DadosDocumento documento={atual} editar={fiscal.editar} ocupado={ocupado} consultar={consultar} arquivos={arquivos} cancelar={!fiscal.cancelar || cancelamentosIniciados.includes(atual.id) ? undefined : pedirCancelamento} mostrarIdentificacao={false} />}

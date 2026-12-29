@@ -9,18 +9,20 @@ vi.mock("@/lib/tributacao/validacao", async original => ({ ...await original<typ
 import { calcularPreviaPedido } from "@/lib/tributacao/pedidos";
 import { prepararPayloadSnapshotBrasilNfeLocal, serializarPayloadLocalBrasilNfe } from "@/lib/fiscal-saida/brasilnfe/payload-local";
 import { validarSnapshotBrasilNfe } from "@/lib/fiscal-saida/brasil-nfe";
+import { cpfRecebedorFotografado, PENDENCIA_CPF_RECEBEDOR, PENDENCIA_NOME_RECEBEDOR } from "@/lib/fiscal-saida/brasil-nfe-destinatario";
 
 // Massa exclusivamente sintética. Empresa de Goiás com IE compra para consumo e recebe em São Paulo:
 // a venda é interna (RICMS/SP, art. 52, § 3º). A SEFAZ recusa a IE de fora (521) e o CNPJ com UF diferente da do cadastro,
-// no destinatário (181) e no local de entrega (185).
+// no destinatário (181) e no local de entrega (185). O local de entrega leva o CPF de quem recebeu.
 const CNPJ_EMITENTE = "00000000000191", IE_GO = "109876547";
 const cobrancaGo = { tipo: "PJ", documento: "12.345.678/0001-95", razaoSocial: "Empresa Sintética de Goiás LTDA", nomeCompleto: "", inscricaoEstadual: IE_GO, inscricaoMunicipal: "", pais: "Brasil", cep: "74000-000", logradouro: "Avenida Sintética", numero: "100", complemento: "Sala 1", bairro: "Setor Fictício", cidade: "Aparecida de Goiânia", uf: "GO" };
 const entregaSp = { pais: "Brasil", cep: "01001-000", logradouro: "Rua da Entrega Sintética", numero: "20", complemento: "Apto 5", bairro: "Bairro Fictício", cidade: "São Paulo", uf: "SP" };
-function pedido(mudar: { atendimento?: string; cobranca?: Record<string, unknown>; entrega?: Record<string, unknown> } = {}) {
+const CPF_RECEBEDOR = "52998224725";
+function pedido(mudar: { atendimento?: string; cobranca?: Record<string, unknown>; entrega?: Record<string, unknown>; recebedor?: unknown } = {}) {
   const d = (v: string) => new Prisma.Decimal(v);
   return { id: "pedido-sintetico", atendimento: mudar.atendimento ?? "ENTREGA", canalNomeSnapshot: "Site", subtotal: d("139"), total: d("165"), desconto: d("0"), frete: d("26"), outrosCustos: d("0"), formaPagamentoInformada: "PIX", pagamentoInformadoSnapshot: { tipo: "PIX" },
     compradorSnapshot: { nome: "Contato sintético", tipo: "PJ", documento: "12345678000195", razaoSocial: cobrancaGo.razaoSocial, inscricaoEstadual: IE_GO },
-    cobrancaSnapshot: { ...cobrancaGo, ...mudar.cobranca }, enderecoSnapshot: { ...entregaSp, ...mudar.entrega },
+    cobrancaSnapshot: { ...cobrancaGo, ...mudar.cobranca }, enderecoSnapshot: { ...entregaSp, ...mudar.entrega }, destinatarioSnapshot: { nome: "recebedor" in mudar ? mudar.recebedor : "Recebedora Sintética", contato: "" },
     itens: [{ id: "item-sintetico", produtoId: "produto-sintetico", produtoSnapshot: { nome: "Produto sintético" }, quantidade: d("1"), unidadeSnapshot: "UN", precoAplicado: d("139"), desconto: d("0"), totalLinha: d("139"), composicaoSnapshot: [], escolhasSnapshot: [], estadoComposicao: "CONHECIDA" }] } as unknown as Parameters<typeof calcularPreviaPedido>[1];
 }
 function linha(justificativas: string[] = []): LinhaFiscalCalculada {
@@ -29,7 +31,7 @@ function linha(justificativas: string[] = []): LinhaFiscalCalculada {
     impostos: { icms: { ...imposto, cst: "102" }, pis: imposto, cofins: imposto, ipi: null }, reforma: null, segregacaoReceita: "SINTETICA", versoes: [], justificativas } as LinhaFiscalCalculada;
 }
 const tx = { produtoVenda: { findMany: async () => [{ id: "produto-sintetico", nome: "Produto sintético", unidade: "UN", codigo: "P0100001" }] }, insumo: { findMany: async () => [] }, historicoPedidoVenda: { count: async () => 0 } } as unknown as Prisma.TransactionClient;
-const emitir = { ambiente: "PRODUCAO", consumidorFinal: true } as const;
+const semCpf = { ambiente: "PRODUCAO", consumidorFinal: true } as const, emitir = { ...semCpf, cpfRecebedor: CPF_RECEBEDOR } as const;
 let ufEmitente = "SP";
 beforeEach(() => {
   vi.clearAllMocks(); ufEmitente = "SP";
@@ -52,10 +54,22 @@ describe("NF-e para contribuinte de outra UF com entrega em São Paulo", () => {
     expect(s.calcular.mock.calls[0][0]).toMatchObject({ ufDestino: "SP", destinatario: "CONSUMIDOR_FINAL" });
     expect(JSON.stringify(p)).toBe(antes);
   });
-  it("informa a entrega em São Paulo no grupo G, com o CNPJ vazio para não cair na 185", async () => {
+  it("informa a entrega em São Paulo no grupo G, com nome e CPF de quem recebeu", async () => {
     const r = await calcularPreviaPedido(tx, pedido(), "55", emitir);
-    expect(r.documento.Entrega).toEqual({ CpfCnpj: "", Nome: "Empresa Sintética de Goiás LTDA",
+    expect(r.documento.Entrega).toEqual({ CpfCnpj: CPF_RECEBEDOR, Nome: "Recebedora Sintética",
       Endereco: { Cep: "01001000", Logradouro: "Rua da Entrega Sintética", Numero: "20", Complemento: "Apto 5", Bairro: "Bairro Fictício", Municipio: "São Paulo", CodMunicipio: "3550308", Uf: "SP", CodPais: 1058, Pais: "BRASIL" } });
+  });
+  it("sem o CPF a nota fica bloqueada e o motivo pede só esse dado", async () => {
+    const r = await calcularPreviaPedido(tx, pedido(), "55", semCpf);
+    expect(r.apto).toBe(false); expect(r.pendencias).toEqual([PENDENCIA_CPF_RECEBEDOR]); expect(r.documento).not.toHaveProperty("Entrega");
+  });
+  it.each(["", " ", "A", "N".repeat(61), undefined])("nome de quem recebe %j bloqueia, sem trocar pelo nome da empresa", async recebedor => {
+    const r = await calcularPreviaPedido(tx, pedido({ recebedor }), "55", emitir);
+    expect(r.apto).toBe(false); expect(r.pendencias).toEqual([PENDENCIA_NOME_RECEBEDOR]); expect(r.documento).not.toHaveProperty("Entrega");
+  });
+  it.each(["52998224726", "11111111111", "529.982.247-25", "5299822472", "12345678000195", "", 52998224725, null])("recusa %j como CPF antes de calcular", async cpfRecebedor => {
+    await expect(calcularPreviaPedido(tx, pedido(), "55", { ...semCpf, cpfRecebedor: cpfRecebedor as string })).rejects.toThrow("Contexto fiscal da operação inválido.");
+    expect(s.calcular).not.toHaveBeenCalled();
   });
   it("endereço de entrega incompleto bloqueia, sem enviar o grupo G pela metade", async () => {
     const r = await calcularPreviaPedido(tx, pedido({ entrega: { bairro: "", cep: "0100" } }), "55", emitir);
@@ -72,8 +86,10 @@ describe("NF-e para contribuinte de outra UF com entrega em São Paulo", () => {
   it("a conferência antes do envio refaz a conta com o indicador da nota e chega ao mesmo documento", async () => {
     const r = await calcularPreviaPedido(tx, pedido(), "55", emitir);
     const c = r.documento.Cliente!;
-    const refeito = await calcularPreviaPedido(tx, pedido(), "55", { ...emitir, indicadorIe: c.IndicadorIe, indicadorPresenca: r.documento.IndicadorPresenca });
+    const refeito = await calcularPreviaPedido(tx, pedido(), "55", { ...semCpf, cpfRecebedor: cpfRecebedorFotografado(r.documento), indicadorIe: c.IndicadorIe, indicadorPresenca: r.documento.IndicadorPresenca });
     expect(refeito).toEqual(r);
+    const semEntrega = await calcularPreviaPedido(tx, pedido({ cobranca: { inscricaoEstadual: "" } }), "55", semCpf);
+    expect(cpfRecebedorFotografado(semEntrega.documento)).toBeUndefined();
   });
   it("uma preparação anterior à regra, com indicador 1, diverge e exige nova preparação", async () => {
     const r = await calcularPreviaPedido(tx, pedido(), "55", { ...emitir, indicadorIe: 1 });
@@ -89,7 +105,7 @@ describe("NF-e para contribuinte de outra UF com entrega em São Paulo", () => {
     expect(JSON.parse(serializarPayloadLocalBrasilNfe(enviado)).Entrega).toEqual(r.documento.Entrega);
   });
   it.each([
-    ["CNPJ incompleto", { CpfCnpj: "123" }], ["CNPJ ausente", { CpfCnpj: undefined }], ["sem nome", { Nome: "" }], ["sem endereço", { Endereco: undefined }],
+    ["documento incompleto", { CpfCnpj: "123" }], ["documento vazio, que o emissor omite", { CpfCnpj: "" }], ["documento ausente", { CpfCnpj: undefined }], ["sem nome", { Nome: "" }], ["sem endereço", { Endereco: undefined }],
   ])("a validação antes do envio recusa grupo G com %s", async (_caso, mudanca) => {
     const r = await calcularPreviaPedido(tx, pedido(), "55", emitir);
     const payload = JSON.parse(JSON.stringify({ schema: "grazing.fiscal-saida", versao: 2, valores: { total: "165.00" }, tributacao: { ...r, documento: { ...r.documento, Entrega: { ...r.documento.Entrega, ...mudanca } } } }));
@@ -107,8 +123,9 @@ describe("casos vizinhos conservam o destinatário da cobrança", () => {
     ["contribuinte de São Paulo", { cobranca: { inscricaoEstadual: "123456789012", cep: "01002-000", cidade: "São Paulo", uf: "SP" } }, emitir],
     ["empresa de fora sem IE", { cobranca: { inscricaoEstadual: "" } }, emitir], ["retirada", { atendimento: "RETIRADA" }, emitir],
     ["entrega fora de São Paulo", { entrega: { cidade: "Goiânia", uf: "GO", cep: "74000-000" } }, emitir], ["revenda", {}, { ...emitir, consumidorFinal: false }],
-  ])("%s não recebe o grupo G", async (_caso, mudar, opcoes) => {
-    expect((await calcularPreviaPedido(tx, pedido(mudar), "55", opcoes)).documento).not.toHaveProperty("Entrega");
+  ])("%s não recebe o grupo G nem pede CPF", async (_caso, mudar, opcoes) => {
+    const r = await calcularPreviaPedido(tx, pedido(mudar), "55", opcoes), semInformar = await calcularPreviaPedido(tx, pedido(mudar), "55", { ...opcoes, cpfRecebedor: undefined });
+    expect(r.documento).not.toHaveProperty("Entrega"); expect(semInformar).toEqual(r); expect(r.pendencias).not.toContain(PENDENCIA_CPF_RECEBEDOR);
   });
   it("contribuinte de São Paulo mantém IE, indicador 1 e endereço da cobrança", async () => {
     const r = await calcularPreviaPedido(tx, pedido({ cobranca: { inscricaoEstadual: "123456789012", cep: "01002-000", logradouro: "Rua da Sede", cidade: "São Paulo", uf: "SP" } }), "55", emitir);
